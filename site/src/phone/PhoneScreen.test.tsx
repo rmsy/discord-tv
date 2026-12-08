@@ -885,18 +885,15 @@ describe("turning the phone", () => {
       const [main, star] = within(row!).getAllByRole("button");
       return { main: main!, star: star! };
     };
-    const channelsPill = () =>
-      within(screen.getByRole("banner")).getByRole("button", {
-        name: "Channels",
-      });
+    const barButton = (name: string) =>
+      within(screen.getByRole("banner")).getByRole("button", { name });
+    const channelsPill = () => barButton("Channels");
     /** Stopped, with the drawer open: the page leaves it open as it turns. */
     const nothingOn: GrantedScene = {
       ...scenes.firstVisit,
       tuning: null,
       open: { panel: "drawer" },
     };
-    /** Where focus is: on the body, it is lost. */
-    const focused = () => document.activeElement;
 
     describe("from the drawer, turned upright", () => {
       it("goes to the row of the channel on screen", () => {
@@ -1020,9 +1017,7 @@ describe("turning the phone", () => {
 
     it("goes to the guide when it lies over the page upright", () => {
       const { change } = draw(scenes.guideToday, SIDEWAYS);
-      within(screen.getByRole("banner"))
-        .getByRole("button", { name: "Guide" })
-        .focus();
+      barButton("Guide").focus();
       change({}, UPRIGHT);
       expect(dialog("Guide")).toHaveFocus();
     });
@@ -1037,7 +1032,16 @@ describe("turning the phone", () => {
     it("takes no focus when the phone had none", () => {
       const { change } = draw(scenes.playing, SIDEWAYS);
       change({}, UPRIGHT);
-      expect(focused()).toBe(document.body);
+      expect(document.body).toHaveFocus();
+    });
+
+    it("leaves alone focus that was lost before the phone turned", () => {
+      const { change } = draw(scenes.muted, UPRIGHT);
+      // The invitation over the picture goes once the sound is on.
+      button("Tap to unmute").focus();
+      change({ muted: false });
+      change({ muted: false }, SIDEWAYS);
+      expect(document.body).toHaveFocus();
     });
 
     it("never leaves it on the body, from any control turned either way", () => {
@@ -1057,7 +1061,7 @@ describe("turning the phone", () => {
           const control = document.querySelectorAll("button")[index]!;
           control.focus();
           change({}, to);
-          expect(focused(), said(control)).not.toBe(document.body);
+          expect(document.activeElement, said(control)).not.toBe(document.body);
         }
         unmount();
       }
