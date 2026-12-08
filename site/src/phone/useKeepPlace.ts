@@ -66,16 +66,18 @@ export function useKeepPlace(
     if (!turned || !box || document.activeElement !== document.body) return;
 
     const target = find(describe(lost), box, sideways);
-    // A drawer that opens takes focus to its own first stop, and hands it
-    // back to what had it on closing. So that it hands it back to the
-    // Channels pill, focus goes there first, and on to the row afterwards.
-    const opener =
-      target?.closest(`#${CHANNEL_DRAWER_ID}`) && placed("channels", box);
-    if (opener) owed.current = target;
-    reach(opener || target);
+    // A drawer that opens as the phone turns takes focus to its own first
+    // stop afterwards, and hands it back to what had it on closing. So focus
+    // on a row goes to the Channels pill first, for the drawer to hand back
+    // to, and any but the pill is given back once the drawer has moved it.
+    const opener = placed("channels", box);
+    const inDrawer = target?.closest(`#${CHANNEL_DRAWER_ID}`);
+    owed.current = target === opener ? null : target;
+    reach(inDrawer && opener ? opener : target);
   });
 
-  // After the drawer's own move, which is in an effect of a part inside this.
+  // After the drawer's own move, which is in an effect of a part inside this
+  // and so comes first.
   useEffect(() => {
     const target = owed.current;
     owed.current = null;
