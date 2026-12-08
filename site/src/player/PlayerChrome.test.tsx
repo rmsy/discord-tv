@@ -49,6 +49,7 @@ function given(
     watching: Object.values(scene.viewers).reduce((sum, n) => sum + n, 0),
     muted: scene.muted,
     volume: scene.remembered.volume,
+    canSetVolume: true,
     touch: false,
     controls: scene.controls,
     open: scene.open?.panel ?? null,
@@ -332,6 +333,38 @@ describe("the muted scene", () => {
     button("Guide").focus();
     rerender(<PlayerChrome {...props} />);
     expect(button("Guide")).toHaveFocus();
+  });
+});
+
+describe("where the page cannot set the volume", () => {
+  // An iPad before iPadOS 26: the volume is the viewer's buttons alone.
+  it("draws Mute without the slider", async () => {
+    const { actions } = draw(scenes.playing, { canSetVolume: false });
+    expect(screen.queryByRole("slider")).toBeNull();
+    // Mute goes straight on to Captions.
+    expect(
+      controls()
+        .getAllByRole("button")
+        .slice(0, 2)
+        .map((control) => control.getAttribute("aria-label")),
+    ).toEqual(["Mute", "Captions"]);
+
+    await userEvent.click(button("Mute"));
+    expect(actions.setMuted).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("still offers the pill while muted", () => {
+    draw(scenes.muted, { canSetVolume: false, touch: true });
+    expect(button("Tap to unmute")).toBeVisible();
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
+  it("keeps the keyboard's focus when the pill and the mute button swap", () => {
+    const props = given(scenes.muted, { canSetVolume: false });
+    const { rerender } = render(<PlayerChrome {...props} />);
+    button("Click to unmute").focus();
+    rerender(<PlayerChrome {...props} muted={false} />);
+    expect(button("Mute")).toHaveFocus();
   });
 });
 

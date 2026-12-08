@@ -431,6 +431,22 @@ describe("sound", () => {
     expect(screen.getByRole("slider")).toHaveValue("65");
   });
 
+  it("draws Mute without the slider where the browser keeps the volume to itself", async () => {
+    // As Safari on an iPad before iPadOS 26 answers: every video is
+    // volume-locked. The picture here is not a video.
+    const locked = vi
+      .spyOn(HTMLVideoElement.prototype, "matches")
+      .mockImplementation((selector) => selector === ":volume-locked");
+    try {
+      await watching();
+      await press("Click to unmute");
+      expect(button("Mute")).toBeVisible();
+      expect(screen.queryByRole("slider")).toBeNull();
+    } finally {
+      locked.mockRestore();
+    }
+  });
+
   it("passes full screen and picture in picture to the engine", async () => {
     await watching();
     await press("Full screen");

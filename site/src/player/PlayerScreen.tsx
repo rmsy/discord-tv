@@ -163,6 +163,8 @@ export interface PlayerScreenProps {
   video: ReactNode;
   /** Left out, the picture is in the page and both controls are offered. */
   presentation?: PresentationState;
+  /** The chrome's `canSetVolume`. */
+  canSetVolume?: boolean;
 }
 
 /**
@@ -226,6 +228,7 @@ function Granted({
   actions,
   video,
   presentation,
+  canSetVolume,
 }: PlayerScreenProps & { state: GrantedState }) {
   const { channels, viewers, picture, failure, now } = state;
   const find = (number: ChannelNumber | null): ChannelNowNext | null =>
@@ -260,6 +263,7 @@ function Granted({
     watching: Object.values(viewers).reduce((sum, count) => sum + count, 0),
     muted: state.muted,
     volume: state.remembered.volume,
+    canSetVolume,
     touch,
     controls: state.controls,
     open: panel,
