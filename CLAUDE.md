@@ -47,6 +47,11 @@ In your final message, list the pull request, what the code review found, the fo
 
 Tickets labelled `check` (1 to 3) answer questions on the real device, from Isaac's dev Mac. Their acceptance criteria are questions. They end by writing `docs/findings/<name>.md` with each answer and the list of later tickets the findings change. They need the home network, so they cannot run from a cloud session. A step marked "Isaac's step" is his to do: stop and ask him for it.
 
+### End to end tests
+
+- Code under `e2e/` starts the home server and the fake device as separate processes and never imports server code. `e2e/` is typechecked with the DOM types, which clash with the Node stream and fetch types that server code uses.
+- The built site reads one home server address, `http://localhost:8080`, from `/config` (`HOME_SERVER_URL` at the top level of `site/wrangler.jsonc`), so the harness starts the home server on port 8080 and Playwright runs one worker.
+
 ### In a cloud session
 
 A session running in the cloud reaches GitHub only through `gh api repos/rmsy/discord-tv/...`. `gh issue`, `gh pr` and `gh project` do not work there.
@@ -55,6 +60,8 @@ A session running in the cloud reaches GitHub only through `gh api repos/rmsy/di
 - Skip `pnpm issue:start`: the board cannot be reached. Say so in the pull request description.
 - Follow the pull request's checks and comments through the session's own pull request subscription instead of `gh pr checks --watch`.
 - If PushNotification is not available, the notification is the reply in the session's thread.
+- Run the end to end tests as `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium pnpm test:e2e --project=chromium`. WebKit is not installed, so CI checks it.
+- That variable, which `playwright.config.ts` reads, points the Chromium project at the Chromium already in the container (look under `$PLAYWRIGHT_BROWSERS_PATH` if that path has moved). The Playwright this repo installs expects a newer build than the container ships.
 
 ### Rules that keep parallel agents apart
 
