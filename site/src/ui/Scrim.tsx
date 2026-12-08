@@ -3,6 +3,7 @@ import { cx } from "./cx";
 import overlay from "./overlay.module.css";
 import styles from "./Scrim.module.css";
 import { useDialog } from "./useDialog";
+import { useHeld } from "./usePresence";
 
 export interface ScrimProps {
   open: boolean;
@@ -39,6 +40,7 @@ export function Scrim({
     onClose,
     modal: true,
   });
+  const shown = useHeld(children, !open);
   if (!mounted) return null;
 
   return (
@@ -51,7 +53,7 @@ export function Scrim({
         className,
       )}
     >
-      {children}
+      {shown}
     </div>
   );
 }

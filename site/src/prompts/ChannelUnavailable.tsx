@@ -7,7 +7,6 @@ import type { PlayerActions } from "../player/PlayerScreen";
 import { ListRow, PillButton, Scrim, ViewerBadge } from "../ui";
 import styles from "./ChannelUnavailable.module.css";
 import prompt from "./prompt.module.css";
-import { useLast } from "./useLast";
 
 export interface ChannelUnavailableProps {
   /**
@@ -35,13 +34,12 @@ export function ChannelUnavailable({
   current,
   actions,
 }: ChannelUnavailableProps) {
-  const shown = useLast(failure);
-  const heading = shown ? `${shown.channel} isn't available right now` : "";
+  const heading = failure ? `${failure.channel} isn't available right now` : "";
 
   // In the order the channels are listed everywhere else, the viewer's own
   // first. Without another channel to join there is nothing to choose from.
   const on = channels.filter((channel) =>
-    shown?.joinable.includes(channel.number),
+    failure?.joinable.includes(channel.number),
   );
   const own = on.filter((channel) => channel.number === current);
   const others = on.filter((channel) => channel.number !== current);
@@ -54,7 +52,7 @@ export function ChannelUnavailable({
       onClose={current === null ? undefined : actions.stay}
       className={`${prompt.scrim} ${prompt.raised}`}
     >
-      {shown && (
+      {failure && (
         <>
           <p className={styles.wordmark}>Discord TV</p>
           <div className={`${prompt.column} ${styles.column}`}>
@@ -107,10 +105,10 @@ export function ChannelUnavailable({
               )}
               <PillButton
                 variant="outline"
-                onClick={() => actions.tune(shown.channel)}
+                onClick={() => actions.tune(failure.channel)}
                 data-autofocus={current === null || undefined}
               >
-                {`Try ${shown.channel} again`}
+                {`Try ${failure.channel} again`}
               </PillButton>
             </div>
           </div>

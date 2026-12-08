@@ -3,6 +3,7 @@ import styles from "./BottomSheet.module.css";
 import { cx } from "./cx";
 import overlay from "./overlay.module.css";
 import { useDialog } from "./useDialog";
+import { useHeld } from "./usePresence";
 
 export interface BottomSheetProps {
   open: boolean;
@@ -41,6 +42,7 @@ export function BottomSheet({
     modal,
     closeOnOutsidePress: modal,
   });
+  const shown = useHeld(children, !open);
   if (!mounted) return null;
 
   return (
@@ -53,7 +55,7 @@ export function BottomSheet({
         {...dialogProps}
         className={cx(overlay.panel, styles.sheet, styles[variant], className)}
       >
-        {children}
+        {shown}
       </div>
     </div>
   );

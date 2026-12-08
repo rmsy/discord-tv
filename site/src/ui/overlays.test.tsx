@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -7,6 +7,7 @@ import { Drawer } from "./Drawer";
 import { Popover } from "./Popover";
 import { Scrim } from "./Scrim";
 import { TabPanel, Tabs } from "./Tabs";
+import { addStyle, endAnimation } from "./testing";
 
 type Render = (open: boolean, onClose: () => void) => ReactNode;
 
@@ -365,19 +366,8 @@ describe("leaving", () => {
     vi.useRealTimers();
   });
 
-  // The page's stylesheets are not loaded here, so by default an overlay has
-  // no animation and leaves at once. This gives it one to wait for.
-  function animateOverlays() {
-    const sheet = document.createElement("style");
-    sheet.textContent = "[role=dialog] { animation-name: leave; }";
-    document.head.append(sheet);
-    onTestFinished(() => sheet.remove());
-  }
-
-  // jsdom has no AnimationEvent, so React listens there under the old WebKit
-  // name. Browsers send the standard one.
-  const endAnimation = (element: Element) =>
-    fireEvent(element, new Event("webkitAnimationEnd", { bubbles: true }));
+  const animateOverlays = () =>
+    addStyle("[role=dialog] { animation-name: leave; }");
 
   const popover = (open: boolean) => (
     <Popover open={open} label="Watching" onClose={() => undefined}>
@@ -426,6 +416,83 @@ describe("leaving", () => {
     expect(dialog).not.toHaveAttribute("inert");
     expect(dialog).not.toHaveAttribute("data-leaving");
   });
+
+  // Drawn as a screen draws them: what to show turns empty as they close.
+  // The drawer shows it twice, in its header and its content.
+  const told: [string, number, (shows: string | null) => ReactNode][] = [
+    [
+      "Drawer",
+      2,
+      (shows) => (
+        <Drawer
+          open={shows !== null}
+          label={shows ?? ""}
+          onClose={() => undefined}
+          header={shows && <h2>{shows}</h2>}
+        >
+          {shows && <p>{shows}</p>}
+        </Drawer>
+      ),
+    ],
+    [
+      "BottomSheet",
+      1,
+      (shows) => (
+        <BottomSheet
+          variant="peek"
+          open={shows !== null}
+          label={shows ?? ""}
+          onClose={() => undefined}
+        >
+          {shows && <p>{shows}</p>}
+        </BottomSheet>
+      ),
+    ],
+    [
+      "Popover",
+      1,
+      (shows) => (
+        <Popover
+          open={shows !== null}
+          label={shows ?? ""}
+          onClose={() => undefined}
+        >
+          {shows && <p>{shows}</p>}
+        </Popover>
+      ),
+    ],
+    [
+      "Scrim",
+      1,
+      (shows) => (
+        <Scrim open={shows !== null} label={shows ?? ""}>
+          {shows && <p>{shows}</p>}
+        </Scrim>
+      ),
+    ],
+  ];
+
+  it.each(told)(
+    "%s keeps showing what it showed while it leaves",
+    (_, copies, draw) => {
+      animateOverlays();
+      const { rerender } = render(draw("9.1"));
+      rerender(draw(null));
+
+      const dialog = screen.getByRole("dialog", { hidden: true });
+      expect(dialog).toHaveAttribute("data-leaving");
+      expect(dialog).toHaveAttribute("aria-label", "9.1");
+      expect(within(dialog).getAllByText("9.1")).toHaveLength(copies);
+
+      endAnimation(dialog);
+      expect(dialog).not.toBeInTheDocument();
+      rerender(draw("7.1"));
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "7.1".repeat(copies),
+        { normalizeWhitespace: true },
+      );
+    },
+  );
 
   it("leaves at once when it has no animation to play", () => {
     const { rerender } = render(popover(true));
