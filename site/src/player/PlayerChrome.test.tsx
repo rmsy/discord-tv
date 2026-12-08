@@ -12,7 +12,11 @@ import {
   vi,
 } from "vitest";
 import { SceneView } from "../dev/SceneView";
-import { PlayerChrome, type PlayerChromeProps } from "./PlayerChrome";
+import {
+  PlayerChrome,
+  type PlayerChromeProps,
+  PlayerShades,
+} from "./PlayerChrome";
 import styles from "./PlayerChrome.module.css";
 import type { Panel } from "./PlayerScreen";
 import { IDLE_MS } from "./useIdle";
@@ -392,11 +396,54 @@ describe("under the guide", () => {
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
+});
 
-  it("draws no shade over the sheet", () => {
-    const shade = `.${styles.shadeBottom ?? "missing"}`;
-    expect(draw(scenes.playing).chrome?.querySelector(shade)).not.toBeNull();
-    expect(draw(scenes.guideToday).chrome?.querySelector(shade)).toBeNull();
+// PlayerScreen draws these beneath the drawer and the guide sheet, and the
+// chrome above them: PlayerScreen.test.tsx holds it to that order.
+describe("the shades", () => {
+  const top = `.${styles.shadeTop ?? "missing"}`;
+  const bottom = `.${styles.shadeBottom ?? "missing"}`;
+
+  function shades(scene: GrantedScene) {
+    const { channel, controls, open } = given(scene);
+    const { container } = render(
+      <PlayerShades channel={channel} controls={controls} open={open} />,
+    );
+    return container.firstElementChild;
+  }
+
+  it("lie behind the top bar and the bottom block", () => {
+    const drawn = shades(scenes.playing);
+    expect(drawn?.querySelector(top)).not.toBeNull();
+    expect(drawn?.querySelector(bottom)).not.toBeNull();
+  });
+
+  it.each(["guideToday", "firstVisit"] as const)(
+    "leave the bottom out where the chrome has no bottom block (%s)",
+    (scene) => {
+      const drawn = shades(scenes[scene]);
+      expect(drawn?.querySelector(top)).not.toBeNull();
+      expect(drawn?.querySelector(bottom)).toBeNull();
+    },
+  );
+
+  it("stay as they are beside the drawer", () => {
+    expect(shades(scenes.drawerAll)?.outerHTML).toBe(
+      shades(scenes.playing)?.outerHTML,
+    );
+  });
+
+  it("are marked as hidden with the chrome, which is what the stylesheet fades", () => {
+    expect(shades(scenes.playing)).toHaveAttribute("data-controls", "shown");
+    expect(shades(scenes.idleCaptions)).toHaveAttribute(
+      "data-controls",
+      "hidden",
+    );
+  });
+
+  it("are no part of the chrome, which lies over the drawer and the guide", () => {
+    const { chrome } = draw(scenes.drawerAll);
+    expect(chrome?.querySelector(`${top}, ${bottom}`)).toBeNull();
   });
 });
 

@@ -1,8 +1,10 @@
 /*
  * The chrome covers the screen and sits above the drawer and the guide
- * sheet, so nothing in it takes a press but the two groups of controls.
+ * sheet, so nothing in it takes a press but the two groups of controls. Its
+ * shades cover the screen beneath them and take no press at all.
  */
-.chrome {
+.chrome,
+.shades {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -21,7 +23,7 @@
  * Hidden, it is only unseen: a press goes through to the picture, and the
  * controls can still take the keyboard's focus, which brings it back.
  */
-.chrome[data-controls="hidden"] {
+:is(.chrome, .shades)[data-controls="hidden"] {
   opacity: 0;
 }
 
@@ -49,21 +51,6 @@
   bottom: 0;
   height: 360px;
   background: var(--shade-bottom);
-}
-
-/*
- * The drawer has a shade of its own, and these are drawn over its rows. They
- * fade out across the last stretch before the drawer, where its own shade
- * has grown dark enough to take over.
- */
-.chrome[data-beside-drawer] :is(.shadeTop, .shadeBottom) {
-  --drawer-edge: calc(100% - var(--inset-x) - var(--drawer-width));
-
-  mask-image: linear-gradient(
-    90deg,
-    var(--color-black) calc(var(--drawer-edge) - 88px),
-    transparent var(--drawer-edge)
-  );
 }
 
 /* The top bar */

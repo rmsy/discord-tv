@@ -75,10 +75,34 @@ function opener(panel: keyof typeof PANEL_IDS, { open, actions }: Opening) {
   };
 }
 
+/** What the bottom block describes. Under the guide only the top bar stays. */
+function playingIn(channel: ChannelNowNext | null, open: Panel | null) {
+  return open === "guide" ? null : channel;
+}
+
+export type PlayerShadesProps = Pick<
+  PlayerChromeProps,
+  "channel" | "controls" | "open"
+>;
+
+/**
+ * The shades the chrome is read against: one behind the top bar, one behind
+ * the bottom block while there is one. They are drawn apart from the chrome,
+ * beneath the drawer and the guide sheet, and come and go with it.
+ */
+export function PlayerShades({ channel, controls, open }: PlayerShadesProps) {
+  return (
+    <div className={styles.shades} data-controls={controls}>
+      <div className={styles.shadeTop} />
+      {playingIn(channel, open) && <div className={styles.shadeBottom} />}
+    </div>
+  );
+}
+
 /**
  * What sits over the picture: the top bar, what is playing and the controls.
  * It is drawn above the drawer and the guide sheet, so it lets presses
- * through everywhere but on its own controls.
+ * through everywhere but on its own controls. Its shades are `PlayerShades`.
  *
  * Without a channel there is nothing to describe or control, so only the top
  * bar shows.
@@ -102,7 +126,7 @@ export function PlayerChrome({
   });
 
   const besideDrawer = open === "drawer";
-  const playing = open === "guide" ? null : channel;
+  const playing = playingIn(channel, open);
 
   return (
     <div
@@ -111,9 +135,6 @@ export function PlayerChrome({
       data-controls={controls}
       data-beside-drawer={besideDrawer || undefined}
     >
-      <div className={styles.shadeTop} />
-      {playing && <div className={styles.shadeBottom} />}
-
       <TopBar watching={watching} open={open} actions={actions} />
 
       {playing && (
