@@ -18,9 +18,14 @@
 
   .compact {
     display: inline-flex;
+    position: relative;
   }
 
-  /* Read aloud, not shown. */
+  /*
+   * Read aloud, not shown. Placed from `.compact`, so the word goes where the
+   * count goes. Placed from a box further out, it would stay behind when a
+   * list scrolls and stretch whatever is around the list.
+   */
   .unseen {
     position: absolute;
     width: 1px;

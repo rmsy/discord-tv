@@ -11,6 +11,7 @@ import { PillButton } from "./PillButton";
 import { ProgressBar } from "./ProgressBar";
 import { TabPanel, Tabs } from "./Tabs";
 import { ViewerBadge } from "./ViewerBadge";
+import badgeStyles from "./ViewerBadge.module.css";
 
 describe("Icon", () => {
   it.each(iconNames)("draws %s as decoration", (name) => {
@@ -251,6 +252,14 @@ describe("ViewerBadge", () => {
   it("keeps the word for screen readers when it shows only the number", () => {
     const { container } = render(<ViewerBadge count={3} compact />);
     expect(container).toHaveTextContent("3 watching");
+  });
+
+  // e2e/viewerBadge.spec.ts lays this markup out in a real browser.
+  it("holds the hidden word inside the box it is placed from", () => {
+    render(<ViewerBadge count={3} compact />);
+    const word = screen.getByText("watching");
+    expect(word).toHaveClass(badgeStyles.unseen!);
+    expect(word.parentElement).toHaveClass(badgeStyles.compact!);
   });
 
   it("adds a note after the count", () => {
