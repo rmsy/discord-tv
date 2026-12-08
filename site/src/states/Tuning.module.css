@@ -1,5 +1,6 @@
 /* Text with nothing behind it but the picture, once that starts to settle. */
 .tuning {
+  outline: none;
   text-shadow: var(--shadow-text);
 }
 

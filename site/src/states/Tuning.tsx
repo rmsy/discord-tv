@@ -4,6 +4,7 @@ import prompt from "../prompts/prompt.module.css";
 import { cx, ProgressBar, useHeld } from "../ui";
 import { HANDOFF, playHandoff } from "./motion";
 import page from "./page.module.css";
+import { useKeepFocus } from "./useKeepFocus";
 import styles from "./Tuning.module.css";
 
 export interface TuningProps {
@@ -36,6 +37,8 @@ export function Tuning({ tuning }: TuningProps) {
   const [gone, setGone] = useState(tuning === null);
   if (tuning !== null && gone) setGone(false);
   const leaving = leaves && !gone;
+  // The screen covers the controls, so the keyboard cannot reach them.
+  useKeepFocus(ref, !leaves);
 
   useLayoutEffect(() => {
     if (!leaving) return;
@@ -44,9 +47,14 @@ export function Tuning({ tuning }: TuningProps) {
       setGone(true);
       return;
     }
-    fading.onfinish = () => setGone(true);
-    // Tuning again before it has gone brings it straight back.
-    return () => fading.cancel();
+    fading.addEventListener("finish", () => setGone(true));
+    // A tab in the background may never finish the fade.
+    const limit = setTimeout(() => setGone(true), HANDOFF.text.duration * 2);
+    return () => {
+      clearTimeout(limit);
+      // Tuning again before it has gone brings it straight back.
+      fading.cancel();
+    };
   }, [leaving]);
 
   if (gone || number === undefined) return null;
@@ -56,6 +64,7 @@ export function Tuning({ tuning }: TuningProps) {
     <div
       ref={ref}
       role="status"
+      tabIndex={-1}
       className={cx(page.page, prompt.scrim, styles.tuning)}
       // The viewer can reach what is under it as soon as it starts to go.
       inert={leaving}
