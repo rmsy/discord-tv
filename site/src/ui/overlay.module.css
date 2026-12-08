@@ -1,0 +1,47 @@
+/*
+ * The four overlays share how they arrive and leave: a short fade, with a
+ * small move from `--overlay-from` for the ones that set it. `data-leaving`
+ * is set while one closes.
+ */
+@layer ui {
+  .root {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    /* Only the overlay's own parts take presses. The picture stays live. */
+    pointer-events: none;
+  }
+
+  .panel,
+  .backdrop {
+    animation: arrive var(--duration-overlay) var(--ease-standard) both;
+  }
+
+  .panel[data-leaving],
+  .backdrop[data-leaving] {
+    animation-name: leave;
+  }
+
+  .panel {
+    pointer-events: auto;
+    outline: none;
+  }
+
+  .backdrop {
+    position: absolute;
+  }
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: var(--overlay-from, none);
+    }
+  }
+
+  @keyframes leave {
+    to {
+      opacity: 0;
+      transform: var(--overlay-from, none);
+    }
+  }
+}

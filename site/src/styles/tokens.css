@@ -1,0 +1,158 @@
+/*
+ * Tokens lifted from the Whisper canvas (`design/`). Whisper is a full screen
+ * picture with no panels and no colour: thin white type, line icons, hairlines
+ * and one solid white pill.
+ *
+ * Text sits on the picture, so what is behind it decides whether it can be
+ * read. Over a pure white picture, 4.5:1 needs at least this much black:
+ *
+ *   --color-text        54%
+ *   --color-text-muted  64%
+ *   --color-text-dim    78%
+ *
+ * Every surface and shade below gives that where its text goes, and
+ * `tokens.test.ts` checks each pairing.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Colour */
+  --color-text: #fff;
+  --color-text-muted: #d6d6d6;
+  /* Not on the canvas: a channel that cannot be tuned. Drawer and sheet only. */
+  --color-text-dim: #a3a3a3;
+  --color-solid: #fff;
+  --color-on-solid: #000;
+  --color-black: #000;
+
+  /* Lines */
+  --hairline: rgba(255, 255, 255, 0.4);
+  --hairline-track: rgba(255, 255, 255, 0.3);
+  --outline: rgba(255, 255, 255, 0.7);
+  --outline-soft: rgba(255, 255, 255, 0.5);
+  --line-strong: #fff;
+  --line-width: 1px;
+  --line-width-tab: 2px;
+  --line-width-current: 3px;
+
+  /* Fills */
+  --tint: rgba(255, 255, 255, 0.16);
+  --slider-track: rgba(255, 255, 255, 0.35);
+
+  /* Surfaces: the only things that are not the picture */
+  --scrim: rgba(0, 0, 0, 0.72);
+  --scrim-strong: rgba(0, 0, 0, 0.78);
+  --scrim-dim: rgba(0, 0, 0, 0.6);
+  --surface-popover: rgba(0, 0, 0, 0.74);
+  --surface-sheet: rgba(0, 0, 0, 0.86);
+  --surface-caption: rgba(0, 0, 0, 0.75);
+  --blur-scrim: 8px;
+  --blur-surface: 16px;
+
+  /*
+   * Shades: gradients laid over the picture behind chrome.
+   *
+   * The canvas draws the top shade as 50% black fading to nothing, which
+   * leaves white text at about 2.3:1 over a white picture. It is darker here
+   * so the top bar holds 4.5:1. Muted text does not go on the top shade.
+   */
+  --shade-top: linear-gradient(
+    rgba(0, 0, 0, 0.66),
+    rgba(0, 0, 0, 0.6) 48%,
+    rgba(0, 0, 0, 0)
+  );
+  --shade-top-height: 140px;
+  --shade-bottom: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.85) 65%);
+  --shade-side: linear-gradient(
+    270deg,
+    rgba(0, 0, 0, 0.9) 62%,
+    rgba(0, 0, 0, 0)
+  );
+  --shade-side-width: 620px;
+  --shade-sheet: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.88) 32%);
+  /* For text with nothing behind it but the picture, as on the tuning screen. */
+  --shadow-text: 0 1px 14px rgba(0, 0, 0, 0.55);
+
+  /* Type: Hanken Grotesk, light for titles, medium for numbers and emphasis */
+  --font-family:
+    "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500;
+
+  --text-display: 132px; /* the channel number while tuning */
+  --text-title-xl: 46px; /* programme title, prompt heading */
+  --text-title-lg: 34px; /* programme title beside the drawer */
+  --text-title-md: 30px; /* "Guide", titles on the phone */
+  --text-title-sm: 26px; /* "Guide" on the phone, captions */
+  --text-number-lg: 22px; /* channel numbers */
+  --text-number-md: 20px;
+  --text-number-sm: 18px;
+  --text-wordmark: 17px;
+  --text-body-lg: 16px; /* the line under a prompt heading */
+  --text-body: 15px; /* row titles, prompt buttons */
+  --text-ui: 14px; /* chrome, tabs, most labels */
+  --text-meta: 13px; /* times, counts */
+  --text-caption: 12px; /* "Live", call signs, what is next */
+
+  --leading-none: 1;
+  --leading-tight: 1.1;
+  --leading-body: 1.5;
+  --tracking-display: -0.03em;
+  --tracking-title: -0.01em;
+  --tracking-wordmark: 0.01em;
+
+  /* Space */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-22: 22px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-36: 36px;
+
+  /* The gap between the screen edge and the chrome */
+  --inset-x: 32px;
+  --inset-top: 24px;
+  --inset-bottom: 28px;
+  --inset-phone: 20px;
+
+  /* Sizes */
+  --target: 44px; /* the smallest thing a finger is asked to hit */
+  --target-lg: 48px;
+  --row-option: 44px;
+  --row-sm: 56px;
+  --row-md: 60px;
+  --row-lg: 72px;
+  --row-xl: 78px;
+  --drawer-width: 380px;
+  --drawer-top: 92px;
+
+  /* Radii */
+  --radius-cell: 4px;
+  --radius-key: 6px;
+  --radius-badge: 10px;
+  --radius-panel: 14px;
+  --radius-sheet: 20px;
+  --radius-pill: 22px;
+  --radius-round: 50%;
+
+  /*
+   * Motion. The settle and the sweep are the canvas's tuning handoff (D4).
+   * The canvas is still everywhere else, so the two short durations are new.
+   * With reduced motion `base.css` stops every animation and transition.
+   */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-sweep: ease-in-out;
+  --duration-fast: 150ms; /* hover, focus, a tab changing */
+  --duration-overlay: 250ms; /* drawer, sheet, popover and scrim */
+  --duration-settle: 1000ms; /* the picture arriving */
+  --duration-settle-text: 850ms; /* the tuning text leaving */
+  --duration-sweep: 1400ms; /* one pass of the waiting bar */
+}

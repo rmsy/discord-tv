@@ -1,0 +1,13 @@
+/*
+ * Everything the primitives need: the font, the tokens and the page defaults.
+ * `site/src/ui/index.ts` imports this file, so a screen that uses a primitive
+ * already has it.
+ *
+ * Primitives live in the `ui` layer. A screen's own CSS is not in a layer, so
+ * it always wins over a primitive, whatever order the files load in.
+ */
+@layer base, ui;
+
+@import "./fonts.css";
+@import "./tokens.css";
+@import "./base.css";

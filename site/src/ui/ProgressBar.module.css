@@ -1,0 +1,29 @@
+@layer ui {
+  .bar {
+    height: var(--line-width-current);
+    overflow: hidden;
+    /* The track is a hairline through the middle of the heavier fill. */
+    background: linear-gradient(var(--hairline-track), var(--hairline-track))
+      center / 100% var(--line-width) no-repeat;
+  }
+
+  .fill {
+    height: 100%;
+    background: var(--line-strong);
+  }
+
+  .sweep {
+    width: 35%;
+    animation: sweep var(--duration-sweep) var(--ease-sweep) infinite;
+  }
+
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+    }
+
+    to {
+      transform: translateX(290%);
+    }
+  }
+}

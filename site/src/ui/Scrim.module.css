@@ -1,0 +1,22 @@
+@layer ui {
+  .scrim {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    overflow: auto;
+    background: var(--scrim);
+    -webkit-backdrop-filter: blur(var(--blur-scrim));
+    backdrop-filter: blur(var(--blur-scrim));
+    color: var(--color-text);
+  }
+
+  /* Centred by its margins, so a prompt taller than the screen starts at the
+     top and scrolls, where centring by alignment would cut its top off. */
+  .scrim > * {
+    margin: auto;
+  }
+
+  .strong {
+    background: var(--scrim-strong);
+  }
+}

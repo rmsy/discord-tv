@@ -1,0 +1,5 @@
+/*
+ * Hanken Grotesk, bundled with the site by Vite from the installed package.
+ * Nothing is loaded from a font service. Weights 300, 400 and 500 are used.
+ */
+@import "@fontsource-variable/hanken-grotesk/wght.css";
