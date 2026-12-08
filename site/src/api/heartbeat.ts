@@ -1,0 +1,164 @@
+import type {
+  HeartbeatResponse,
+  SessionId,
+  Timestamp,
+} from "@discord-tv/shared";
+import type { HomeServerClient } from "./client";
+import type { Failure } from "./outcome";
+
+/** What counts as interaction (T6): a key, a click or tap, or the pointer moving. */
+const INTERACTIONS = ["keydown", "pointerdown", "pointermove"] as const;
+
+export interface HeartbeatOptions {
+  client: Pick<HomeServerClient, "heartbeat">;
+  /** `sessionId` from the watch answer. */
+  sessionId: SessionId;
+  /** `heartbeatIntervalMs` from the watch answer. */
+  intervalMs: number;
+  /**
+   * A heartbeat was answered. The moments in the answer are on the server's
+   * clock. `sentAt` and `receivedAt` are this browser's clock when the
+   * heartbeat left and when its answer arrived, and the server read
+   * `answer.serverTime` between the two.
+   */
+  onAnswer: (
+    answer: HeartbeatResponse,
+    clock: { sentAt: Timestamp; receivedAt: Timestamp },
+  ) => void;
+  /**
+   * The server no longer has the session, and the heartbeat has stopped.
+   * "idle": nobody answered "Still watching?", so the page stays stopped.
+   * "lost": heartbeats were missed or the server restarted, so the page asks
+   * to watch again.
+   */
+  onSessionEnded: (why: "idle" | "lost") => void;
+  /**
+   * A heartbeat failed any other way: private, offline, or another refusal.
+   * The heartbeat carries on, so it recovers when the server is back.
+   */
+  onFailure?: (failure: Failure) => void;
+}
+
+export interface Heartbeat {
+  /**
+   * "Keep watching": sends a heartbeat at once that reports interaction. Its
+   * answer moves both "Still watching?" moments forward.
+   */
+  keepWatching(): void;
+  /** Call when the channel closes. No handler is called after this. */
+  stop(): void;
+}
+
+/**
+ * Runs the heartbeat for as long as a channel is open, and reports
+ * interaction as the contract's idle rule defines it (T6, D9):
+ *
+ * - a heartbeat goes out every `intervalMs`;
+ * - `interacted` is true when the viewer has pressed a key, clicked, tapped
+ *   or moved the pointer since the last heartbeat the server answered;
+ * - while "Still watching?" is showing, which is from `asksAt` on the
+ *   server's clock, only `keepWatching()` counts.
+ */
+export function startHeartbeat({
+  client,
+  sessionId,
+  intervalMs,
+  onAnswer,
+  onSessionEnded,
+  onFailure,
+}: HeartbeatOptions): Heartbeat {
+  const stopping = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let inFlight = false;
+  /** `keepWatching()` was pressed while a heartbeat was in flight. */
+  let sendAgain = false;
+  let interacted = false;
+  // The last answer's two moments, moved onto this browser's clock.
+  let asksAt = Infinity;
+  let stopsAt = Infinity;
+
+  async function send() {
+    inFlight = true;
+    const sentAt = Date.now();
+    // Cleared now, so interaction during the flight counts toward the next.
+    const carried = interacted;
+    interacted = false;
+
+    const outcome = await client.heartbeat(
+      { sessionId, interacted: carried },
+      { signal: stopping.signal },
+    );
+    if (stopping.signal.aborted) return;
+
+    try {
+      if (outcome.ok) {
+        // Placed from when the heartbeat left, which is never after the
+        // server read its clock. So both moments come out a little early and
+        // never late, and a session that stopped is never taken for lost.
+        const { serverTime, stillWatching } = outcome.value;
+        asksAt = stillWatching.asksAt - serverTime + sentAt;
+        stopsAt = stillWatching.stopsAt - serverTime + sentAt;
+        onAnswer(outcome.value, { sentAt, receivedAt: Date.now() });
+      } else if (
+        outcome.failure.kind === "refused" &&
+        outcome.failure.error.error === "unknown_session"
+      ) {
+        stop();
+        onSessionEnded(Date.now() >= stopsAt ? "idle" : "lost");
+      } else {
+        // The server never heard it, so the next heartbeat still reports it.
+        interacted ||= carried;
+        onFailure?.(outcome.failure);
+      }
+    } catch (error) {
+      // A handler threw. It is reported as any uncaught error is, and the
+      // heartbeat carries on.
+      reportError(error);
+    }
+    // Still in flight until here, so a handler that calls `keepWatching()`
+    // sets `sendAgain`. A handler may also have stopped the heartbeat.
+    inFlight = false;
+    if (stopping.signal.aborted) return;
+
+    if (sendAgain) {
+      sendAgain = false;
+      void send();
+    } else {
+      // Never longer than the interval, even if the clock was set back.
+      const wait = intervalMs - (Date.now() - sentAt);
+      timer = setTimeout(
+        () => void send(),
+        Math.min(intervalMs, Math.max(0, wait)),
+      );
+    }
+  }
+
+  function stop() {
+    // Also ends the heartbeat in flight and takes the listeners off.
+    stopping.abort();
+    clearTimeout(timer);
+  }
+
+  for (const type of INTERACTIONS) {
+    window.addEventListener(
+      type,
+      () => {
+        // While "Still watching?" is showing, only `keepWatching()` counts.
+        if (Date.now() < asksAt) interacted = true;
+      },
+      { capture: true, passive: true, signal: stopping.signal },
+    );
+  }
+  timer = setTimeout(() => void send(), intervalMs);
+
+  return {
+    keepWatching() {
+      if (stopping.signal.aborted) return;
+      interacted = true;
+      clearTimeout(timer);
+      if (inFlight) sendAgain = true;
+      else void send();
+    },
+    stop,
+  };
+}
