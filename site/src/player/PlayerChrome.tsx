@@ -127,6 +127,7 @@ export function PlayerChrome({
 
   const besideDrawer = open === "drawer";
   const playing = playingIn(channel, open);
+  const programme = besideDrawer ? null : (playing?.now ?? null);
 
   return (
     <div
@@ -134,6 +135,11 @@ export function PlayerChrome({
       className={styles.chrome}
       data-controls={controls}
       data-beside-drawer={besideDrawer || undefined}
+      // Without a programme there is no progress row under the controls, so
+      // they sit lower, and the captions and audio menu, drawn just after the
+      // chrome, follows them down. It goes by the channel alone, so a menu
+      // closing as the drawer or the guide opens stays where it was.
+      data-no-programme={(channel !== null && !channel.now) || undefined}
     >
       <TopBar watching={watching} open={open} actions={actions} />
 
@@ -149,9 +155,7 @@ export function PlayerChrome({
               actions={actions}
             />
           </div>
-          {playing.now && !besideDrawer && (
-            <ProgrammeProgress programme={playing.now} now={now} />
-          )}
+          {programme && <ProgrammeProgress programme={programme} now={now} />}
         </div>
       )}
     </div>

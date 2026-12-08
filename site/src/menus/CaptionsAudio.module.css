@@ -22,6 +22,15 @@
   padding: var(--space-18) var(--space-16);
 }
 
+/*
+ * On a channel with no programme the chrome draws no progress row, so the
+ * controls sit lower by the row's 17px line and the gap above it. The
+ * chrome comes just before the menu in the page and marks such a channel.
+ */
+[data-no-programme] ~ .menu {
+  --menu-bottom: calc(158px - 17px - var(--space-18));
+}
+
 .columns {
   display: flex;
   gap: var(--space-12);

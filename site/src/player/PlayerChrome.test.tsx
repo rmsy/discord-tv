@@ -63,8 +63,12 @@ function given(
 
 function draw(scene: GrantedScene, changes?: Partial<PlayerChromeProps>) {
   const props = given(scene, changes);
-  const { container } = render(<PlayerChrome {...props} />);
-  return { actions: props.actions, chrome: container.firstElementChild };
+  const { container, unmount } = render(<PlayerChrome {...props} />);
+  return {
+    actions: props.actions,
+    chrome: container.firstElementChild,
+    unmount,
+  };
 }
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -339,6 +343,29 @@ describe("a channel with no guide data", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByText(/until/i)).toBeNull();
     expect(controls().getAllByRole("button")).toHaveLength(5);
+  });
+
+  // The controls sit lower, and the captions and audio menu follows the mark.
+  it("marks itself as having no programme", () => {
+    const { chrome } = draw(scene);
+    expect(chrome).toHaveAttribute("data-no-programme");
+  });
+
+  // A menu closing as a panel opens must not move as it goes.
+  it("keeps the mark, and only it, whatever is open", () => {
+    for (const open of ["drawer", "guide"] satisfies Panel[]) {
+      const on55 = draw(scene, { open });
+      expect(on55.chrome).toHaveAttribute("data-no-programme");
+      on55.unmount();
+      const on7 = draw(scenes.playing, { open });
+      expect(on7.chrome).not.toHaveAttribute("data-no-programme");
+      on7.unmount();
+    }
+  });
+
+  it("is not marked on a channel with a programme", () => {
+    const { chrome } = draw(scenes.playing);
+    expect(chrome).not.toHaveAttribute("data-no-programme");
   });
 });
 
