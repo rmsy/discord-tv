@@ -7,7 +7,6 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { errorStatus, routes, type ErrorResponse } from "@discord-tv/shared";
 import type { RouteFactory } from "./app";
-import { hlsFolder } from "./watch";
 
 const CONTENT_TYPE = {
   m3u8: "application/vnd.apple.mpegurl",
@@ -40,8 +39,10 @@ export const createHlsRoute: RouteFactory = (server) => async (c) => {
   const [, channel = "", file = "", kind] = asked;
 
   // Null unless the channel is on: nothing is served for a channel nobody
-  // watches, whatever an earlier run of the server left in its folder.
-  const folder = hlsFolder(server, channel);
+  // watches, whatever an earlier run of the server left in its folder. The
+  // path is the supervisor's own and takes nothing from `channel` as it was
+  // written.
+  const folder = server.transcoder.run(channel)?.folder() ?? null;
   // A 404 for a file that is not there, which is all a player reads. The
   // contract has no code of its own for it, and this is its nearest.
   if (!folder) return fail("unknown_channel");

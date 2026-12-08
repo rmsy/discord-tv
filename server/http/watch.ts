@@ -31,7 +31,6 @@ import {
   watchChannel,
 } from "../core";
 import { TuneError } from "../device";
-import type { Runtime } from "../runtime";
 import type { ChannelRun } from "../transcode";
 import type { ServerContext } from "./app";
 
@@ -108,19 +107,17 @@ interface Held {
   waiting: number;
 }
 
-/** What starts and stops channels on one server. */
-interface Streams {
-  routes: WatchRoutes;
-  folder: (channel: ChannelNumber) => string | null;
-}
-
-function createStreams({
+/**
+ * The three share whatever starts and stops a channel, so they are made
+ * together, once, as the server starts.
+ */
+export const createWatchRoutes: CreateWatchRoutes = ({
   config,
   runtime,
   log,
   device,
   transcoder,
-}: ServerContext): Streams {
+}) => {
   const { clock } = runtime;
   /**
    * One for every slot the allocator has, taken and let go of together, so
@@ -359,42 +356,5 @@ function createStreams({
     return c.body(null, 204);
   };
 
-  return {
-    folder: (channel) => held.get(channel)?.run.folder() ?? null,
-    routes: { watch, heartbeat: sendHeartbeat, leave },
-  };
-}
-
-/**
- * One for each server. `app.ts` makes the watch routes and the HLS route
- * separately, and the HLS route has to know which channels the watch
- * routes have on.
- */
-const streamsOfRuntime = new WeakMap<Runtime, Streams>();
-
-const streamsOf = (server: ServerContext): Streams => {
-  let streams = streamsOfRuntime.get(server.runtime);
-  if (!streams) {
-    streams = createStreams(server);
-    streamsOfRuntime.set(server.runtime, streams);
-  }
-  return streams;
+  return { watch, heartbeat: sendHeartbeat, leave };
 };
-
-/**
- * The three share whatever starts and stops a channel, so they are made
- * together, once, as the server starts.
- */
-export const createWatchRoutes: CreateWatchRoutes = (server) =>
-  streamsOf(server).routes;
-
-/**
- * The folder a channel's playlists and segments are in while it is on, and
- * null for a channel that is not: one nobody watches, one still starting,
- * and one the device does not have. The path is the supervisor's own and
- * takes nothing from `channel` as it was written.
- */
-export const hlsFolder = (
-  server: ServerContext,
-  channel: ChannelNumber,
-): string | null => streamsOf(server).folder(channel);

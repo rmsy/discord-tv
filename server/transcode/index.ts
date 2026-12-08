@@ -149,6 +149,12 @@ export interface Transcoder {
    */
   start: (channel: ChannelNumber) => ChannelRun;
   /**
+   * The run `start` would join: the channel's run while it is starting or
+   * on, and null for a channel that is neither, a number the device does
+   * not have included. Never starts anything.
+   */
+  run: (channel: ChannelNumber) => ChannelRun | null;
+  /**
    * Stops every run as the server stops, and leaves no ffmpeg process and
    * no HLS folder behind. Safe to call when nothing was ever started. A
    * run started after it has ended already, as if stopped.
@@ -643,6 +649,11 @@ export const createTranscoder: CreateTranscoder = ({
         if (runs.get(channel) === next) runs.delete(channel);
       });
       return next.run;
+    },
+
+    run(channel) {
+      const last = runs.get(channel);
+      return last && !last.over() ? last.run : null;
     },
 
     async stop() {

@@ -743,6 +743,87 @@ describe.concurrent("channels started at the same time", () => {
   );
 });
 
+describe.concurrent("looking a channel up", () => {
+  test("a channel that is not on is looked up without starting anything", async () => {
+    const made = await bench();
+    // Not in the lineup, nor written like a channel at all.
+    const unknown = ["0.0", "..", ""];
+    expect(WATCHABLE.map(({ number }) => number)).not.toContain("0.0");
+    for (const channel of [MPEG2.number, H264.number, ...unknown]) {
+      expect(made.transcoder.run(channel)).toBeNull();
+    }
+    // Whatever a start would have begun has had time to show.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(await made.ffmpegs()).toEqual([]);
+    expect(made.streams).toEqual([]);
+    expect(made.tunersInUse()).toEqual([]);
+    expect(existsSync(made.config.hlsDir)).toBe(false);
+  });
+
+  test(
+    "it gives the run while the channel starts and while it is on, and nothing from the moment it is stopped",
+    async () => {
+      const made = await bench();
+      const started = made.transcoder.start(MPEG2.number);
+      expect(made.transcoder.run(MPEG2.number)).toBe(started);
+      expect(made.transcoder.run(OTHER_MPEG2.number)).toBeNull();
+      await started.ready;
+      const on = made.transcoder.run(MPEG2.number);
+      expect(on).toBe(started);
+      expect(on?.folder()).toBe(made.dir(MPEG2));
+      // One ffmpeg and one tuner, as before it was looked up.
+      expect(await made.ffmpegs()).toHaveLength(1);
+      expect(made.tunersInUse()).toEqual([MPEG2.number]);
+
+      // Before what is left of it has gone.
+      const stopping = started.stop();
+      expect(made.transcoder.run(MPEG2.number)).toBeNull();
+      await stopping;
+      expect(made.transcoder.run(MPEG2.number)).toBeNull();
+      await expectNothingLeft(made, MPEG2);
+    },
+    START_MS,
+  );
+
+  test(
+    "it gives nothing for a channel that ended by itself, and the next start's run after it",
+    async () => {
+      const made = await bench();
+      const first = made.transcoder.start(MPEG2.number);
+      await first.ready;
+      const [ffmpeg] = await made.ffmpegs();
+      process.kill(ffmpeg!.pid, "SIGKILL");
+      await expectFailed(made, MPEG2, first, {
+        reason: "ffmpeg stopped (SIGKILL)",
+      });
+      expect(made.transcoder.run(MPEG2.number)).toBeNull();
+
+      const second = made.transcoder.start(MPEG2.number);
+      expect(second).not.toBe(first);
+      expect(made.transcoder.run(MPEG2.number)).toBe(second);
+      await second.ready;
+      expect(made.transcoder.run(MPEG2.number)).toBe(second);
+    },
+    START_MS,
+  );
+
+  test(
+    "it gives nothing once the server has stopped",
+    async () => {
+      const made = await bench();
+      const started = made.transcoder.start(H264.number);
+      await started.ready;
+      const stopping = made.transcoder.stop();
+      expect(made.transcoder.run(H264.number)).toBeNull();
+      await stopping;
+      // A start after the stop has ended already, and is not looked up.
+      made.transcoder.start(H264.number);
+      expect(made.transcoder.run(H264.number)).toBeNull();
+    },
+    START_MS,
+  );
+});
+
 test("stopping a server that never started a channel does nothing", async () => {
   const made = await bench();
   await made.transcoder.stop();
