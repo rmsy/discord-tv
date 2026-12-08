@@ -1,0 +1,30 @@
+name: Save downloaded system packages
+description: >
+  Keeps the system packages this job has downloaded for later runs, when they
+  differ from the set ../restore put back. Run it after the last step that
+  installs system packages.
+
+runs:
+  using: composite
+  steps:
+    - id: archives
+      shell: bash
+      run: |
+        # Drop the versions the package lists no longer offer, so that the
+        # saved set does not grow with every update.
+        sudo apt-get autoclean
+        rm -rf "$HOME/apt-archives"
+        mkdir -p "$HOME/apt-archives"
+        if [ -n "${APT_ARCHIVES_NAME:-}" ] && compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then
+          cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/"
+          contents=$(LC_ALL=C ls "$HOME/apt-archives" | sha256sum | cut -c1-16)
+          key="apt-archives-$APT_ARCHIVES_NAME-$contents"
+          if [ "$key" != "${APT_ARCHIVES_RESTORED_KEY:-}" ]; then
+            echo "changed-key=$key" >> "$GITHUB_OUTPUT"
+          fi
+        fi
+    - if: steps.archives.outputs.changed-key
+      uses: actions/cache/save@v6
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.archives.outputs.changed-key }}

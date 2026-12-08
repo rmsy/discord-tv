@@ -1,0 +1,37 @@
+name: Restore downloaded system packages
+description: >
+  Puts the system packages an earlier run downloaded back where apt looks
+  before it downloads, so the install steps that follow fetch only what has
+  changed since. Ubuntu's package mirror is sometimes slow enough to hold a
+  job for ten minutes. Pair it with ../save after those steps.
+
+inputs:
+  name:
+    description: Which set of packages this is. Each job has its own.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The key never matches exactly: the newest set saved under this name is
+    # found by its prefix, and ../save names a changed set after its contents.
+    - id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/apt-archives
+        key: apt-archives-${{ inputs.name }}-
+        restore-keys: apt-archives-${{ inputs.name }}-
+    - shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        RESTORED_KEY: ${{ steps.cache.outputs.cache-matched-key }}
+      run: |
+        echo 'APT::Keep-Downloaded-Packages "true";' |
+          sudo tee /etc/apt/apt.conf.d/99-keep-downloaded-packages > /dev/null
+        if compgen -G "$HOME/apt-archives/*.deb" > /dev/null; then
+          sudo cp "$HOME"/apt-archives/*.deb /var/cache/apt/archives/
+        fi
+        {
+          echo "APT_ARCHIVES_NAME=$NAME"
+          echo "APT_ARCHIVES_RESTORED_KEY=$RESTORED_KEY"
+        } >> "$GITHUB_ENV"
