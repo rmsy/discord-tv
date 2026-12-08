@@ -10,9 +10,9 @@ export interface GalleryProps {
 }
 
 /**
- * Every fixture scene, one at a time, in a desktop frame and two phone
- * frames. Each frame is a page of its own, so a screen is laid out exactly
- * as it would be in a window of that size.
+ * Every fixture scene, one at a time, in a desktop frame, two phone frames
+ * and a small desktop window. Each frame is a page of its own, so a screen
+ * is laid out exactly as it would be in a window of that size.
  */
 export function Gallery({ initial = "playing" }: GalleryProps) {
   const [selected, setSelected] = useState(initial);

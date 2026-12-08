@@ -13,7 +13,7 @@ import type { Layout } from "./player/PlayerScreen";
 export const PHONE_SHORT_SIDE = 500;
 
 /**
- * The rule that chooses the phone layouts.
+ * The rule that chooses the phone layouts (D31).
  *
  * A screen gets them when it is worked by touch and its shorter side is at
  * most `PHONE_SHORT_SIDE`: upright when it is taller than it is wide, and
