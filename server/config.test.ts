@@ -24,7 +24,7 @@ function refusal(env: Env): ConfigError {
 const problems = (env: Env): readonly string[] => refusal(env).problems;
 
 describe("with only what has no default", () => {
-  const config = loadConfig(REQUIRED);
+  const config = loadConfig(REQUIRED, "darwin");
 
   test("the site, the guide and the port are the real ones", () => {
     expect(config).toMatchObject({
@@ -33,7 +33,7 @@ describe("with only what has no default", () => {
       guideUrl: "https://api.hdhomerun.com/api/xmltv",
       port: 8080,
       host: "127.0.0.1",
-      encoder: "x264",
+      encoder: "videotoolbox",
       ffmpegPath: "ffmpeg",
     });
   });
@@ -93,6 +93,14 @@ test("every setting is read from the environment", () => {
     idleTimeoutMs: 5000,
     idleGraceMs: 250,
   });
+});
+
+test("the encoder is VideoToolbox on a Mac and x264 elsewhere, unless set", () => {
+  expect(loadConfig(REQUIRED, "darwin").encoder).toBe("videotoolbox");
+  expect(loadConfig(REQUIRED, "linux").encoder).toBe("x264");
+  expect(loadConfig({ ...REQUIRED, ENCODER: "x264" }, "darwin").encoder).toBe(
+    "x264",
+  );
 });
 
 test("a setting left empty counts as not set", () => {

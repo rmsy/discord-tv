@@ -68,11 +68,14 @@ export class ConfigError extends Error {
 const DEVICE_STREAM_PORT = 5004;
 
 /**
+ * @param platform What the server runs on, which decides the encoder when
+ *   the settings do not.
  * @throws {ConfigError} naming every setting that is missing or wrong, not
  *   only the first.
  */
 export function loadConfig(
   env: Readonly<Partial<Record<Setting, string>>>,
+  platform: NodeJS.Platform = process.platform,
 ): Config {
   const problems: string[] = [];
   const problem = (name: Setting, what: string): void => {
@@ -146,7 +149,9 @@ export function loadConfig(
     fallback: "https://tv.isaacmoore.me",
   });
 
-  const encoder = read("ENCODER") ?? "x264";
+  // VideoToolbox on the Mac, x264 wherever there is none (D21).
+  const encoder =
+    read("ENCODER") ?? (platform === "darwin" ? "videotoolbox" : "x264");
   if (encoder !== "x264" && encoder !== "videotoolbox") {
     problem(
       "ENCODER",
