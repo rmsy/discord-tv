@@ -99,6 +99,7 @@ const CALLS = [
   ["discover.json", (c: DeviceClient) => c.discover()],
   ["lineup.json", (c: DeviceClient) => c.lineup()],
   ["status.json", (c: DeviceClient) => c.status()],
+  ["lineup_status.json", (c: DeviceClient) => c.lineupStatus()],
 ] as const;
 
 describe("discover.json", () => {
@@ -147,6 +148,31 @@ describe("the lineup", () => {
     expect(lineup.map((channel) => channel.GuideNumber)).not.toContain(
       first!.GuideNumber,
     );
+  });
+});
+
+describe("lineup_status.json", () => {
+  test("says the device is not scanning, as the real one did", async () => {
+    expect(JSON.parse(fixture("lineup_status.json"))).toHaveProperty(
+      "ScanInProgress",
+      0,
+    );
+
+    expect(await client.lineupStatus()).toMatchObject({ ScanInProgress: 0 });
+  });
+
+  test("says when it is, and one without the field is taken as it comes", async () => {
+    const scanning = await stubDevice((res) =>
+      res.end('{"ScanInProgress":1,"Progress":50,"Found":12}'),
+    );
+    const without = await stubDevice((res) => res.end('{"ScanPossible":1}'));
+
+    expect(await clientOf(scanning, scanning).lineupStatus()).toMatchObject({
+      ScanInProgress: 1,
+    });
+    expect(
+      (await clientOf(without, without).lineupStatus()).ScanInProgress,
+    ).toBeUndefined();
   });
 });
 
@@ -257,7 +283,9 @@ describe("a device that does not answer as it should", () => {
   });
 
   test.each(CALLS)("%s of another shape is unexpected", async (_, call) => {
-    const url = await stubDevice((res) => res.end('{"TunerCount":"four"}'));
+    const url = await stubDevice((res) =>
+      res.end('{"TunerCount":"four","ScanInProgress":"yes"}'),
+    );
 
     await expect(call(clientOf(url, url))).rejects.toMatchObject({
       name: "DeviceError",
