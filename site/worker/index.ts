@@ -1,10 +1,4 @@
-/** What `GET /config` answers. Ticket 6 mirrors this shape in `shared/`. */
-interface SiteConfig {
-  /** Who the offline screen says to reach out to. */
-  contactName: string;
-  /** Where the page finds the home server, with no trailing slash. */
-  homeServerUrl: string;
-}
+import { SITE_CONFIG_PATH, type SiteConfig } from "@discord-tv/shared";
 
 export interface Env {
   CONTACT_NAME: string;
@@ -15,7 +9,7 @@ export interface Env {
 export default {
   fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (request.method === "GET" && pathname === "/config") {
+    if (request.method === "GET" && pathname === SITE_CONFIG_PATH) {
       const config: SiteConfig = {
         contactName: env.CONTACT_NAME,
         homeServerUrl: env.HOME_SERVER_URL,

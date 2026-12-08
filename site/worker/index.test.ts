@@ -1,5 +1,8 @@
 // @vitest-environment node
+/// <reference types="vite/client" />
+import { SITE_CONFIG_PATH, siteConfigSchema } from "@discord-tv/shared";
 import { expect, test, vi } from "vitest";
+import wrangler from "../wrangler.jsonc?raw";
 import worker, { type Env } from "./index";
 
 const vars = { CONTACT_NAME: "Sam", HOME_SERVER_URL: "https://home.example" };
@@ -16,18 +19,28 @@ function setup(path: string) {
 }
 
 test("GET /config answers with the contact name and home server address from variables", async () => {
-  const { assets, respond } = setup("/config");
+  const { assets, respond } = setup(SITE_CONFIG_PATH);
 
   const response = await respond();
 
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Type")).toContain("application/json");
   expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(await response.json()).toEqual({
+  const answer = await response.json();
+  expect(answer).toEqual({
     contactName: "Sam",
     homeServerUrl: "https://home.example",
   });
+  // The contract accepts the answer and knows every key in it.
+  expect(siteConfigSchema.parse(answer)).toEqual(answer);
   expect(assets.fetch).not.toHaveBeenCalled();
+});
+
+test("wrangler.jsonc sends the config path to the Worker before the built app", () => {
+  // It cannot import the path, so it writes it out, on a line of its own.
+  const written = /^\s*"run_worker_first":\s*(\[.*\])/m.exec(wrangler)?.[1];
+
+  expect(JSON.parse(written ?? "[]")).toContain(SITE_CONFIG_PATH);
 });
 
 test("every other request is answered by the built app", async () => {
