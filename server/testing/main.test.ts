@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-test("the fake runs as a process of its own, takes controls over HTTP and stops on SIGTERM", async () => {
+test("the fake runs as a process of its own, takes every control over HTTP and stops on SIGTERM", async () => {
   const child = spawn(
     process.execPath,
     ["--import", "tsx", fileURLToPath(new URL("./main.ts", import.meta.url))],
@@ -25,20 +25,79 @@ test("the fake runs as a process of its own, takes controls over HTTP and stops 
     const { url, streamUrl, guideUrl, controlUrl } = JSON.parse(
       line as string,
     ) as Record<string, string>;
+    const control = async (call: string, ...args: unknown[]) => {
+      const response = await fetch(controlUrl!, {
+        method: "POST",
+        body: JSON.stringify({ call, args }),
+      });
+      expect(response.status, call).toBe(200);
+      return ((await response.json()) as { result?: unknown }).result;
+    };
+    const leave = new AbortController();
+    const tune = (channel: string) =>
+      fetch(`${streamUrl}/auto/v${channel}`, { signal: leave.signal });
+    const errorOf = async (channel: string) =>
+      (await tune(channel)).headers.get("X-HDHomeRun-Error");
 
     const discover = await fetch(`${url}/discover.json`);
     expect(await discover.json()).toMatchObject({ BaseURL: url });
     expect(guideUrl).toBe(`${url}/api/xmltv`);
 
-    const taken = await fetch(controlUrl!, {
-      method: "POST",
-      body: JSON.stringify({ call: "useAtHome", args: ["5.1"] }),
-    });
-    expect(await taken.json()).toEqual({ result: "tuner2" });
+    // A slow tune.
+    await control("setTiming", { tuneMs: 150 });
+    const started = performance.now();
+    const playing = await tune("2.1");
+    expect(playing.headers.get("X-HDHomeRun-Resource")).toBe("tuner2");
+    expect(performance.now() - started).toBeGreaterThanOrEqual(145);
+    await control("setTiming", { tuneMs: 0, noSignalMs: 0 });
 
-    const stream = await fetch(`${streamUrl}/auto/v2.1`);
-    expect(stream.headers.get("X-HDHomeRun-Resource")).toBe("tuner3");
+    // No signal, and a failed tune.
+    await control("setReception", "8.1", "no-signal");
+    expect(await errorOf("8.1")).toBe("807 No Video Data");
+    await control("setReception", "4.1", "tune-failed");
+    expect(await errorOf("4.1")).toBe("806 Tune Failed");
 
+    // Tuners busy as if used at home, until all are in use.
+    expect(await control("useAtHome", "5.1", { tuner: 3 })).toBe("tuner3");
+    expect(await control("useAtHome", "11.1", { tuner: 0 })).toBe("tuner0");
+    expect(await control("useAtHome", "13.1", { tuner: 1 })).toBe("tuner1");
+    expect(await control("tuners")).toMatchObject([
+      { VctNumber: "11.1", TargetIP: "192.0.2.20" },
+      { VctNumber: "13.1", TargetIP: "192.0.2.20" },
+      { VctNumber: "2.1", TargetIP: "127.0.0.1" },
+      { VctNumber: "5.1", TargetIP: "192.0.2.20" },
+    ]);
+    expect(await errorOf("21.1")).toBe("805 All Tuners In Use");
+    await control("releaseAtHome", "tuner0");
+    expect((await tune("21.1")).status).toBe(200);
+
+    // The rest.
+    await control("removeChannel", "2.2");
+    expect(await errorOf("2.2")).toBe("801 Unknown Channel");
+    const deviceAuth = await control("rotateDeviceAuth");
+    await control("setGuideTime", "2027-01-01T00:00:00Z");
+    const guide = await fetch(`${guideUrl}?DeviceAuth=${String(deviceAuth)}`);
+    expect(await guide.text()).toContain('start="20270101000000 +0000"');
+    await control("setGuideFailing", true);
+    expect((await fetch(`${guideUrl}?DeviceAuth=x`)).status).toBe(500);
+    expect(await control("guideRequests")).toEqual([
+      { deviceAuth, status: 200 },
+      { deviceAuth: "x", status: 500 },
+    ]);
+    await control("setUnresponsive", true);
+    await expect(
+      fetch(`${url}/status.json`, { signal: AbortSignal.timeout(150) }),
+    ).rejects.toThrow();
+    await control("reset");
+    expect(await control("guideRequests")).toEqual([]);
+    expect(await control("tuners")).toMatchObject([
+      { VctNumber: "21.1" },
+      { Resource: "tuner1" },
+      { VctNumber: "2.1" },
+      { Resource: "tuner3" },
+    ]);
+
+    leave.abort();
     child.kill("SIGTERM");
     expect(await exited).toEqual([0, null]);
     await expect(fetch(`${url}/discover.json`)).rejects.toThrow();
