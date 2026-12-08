@@ -1,0 +1,48 @@
+/* Over everything, and never in the way of a press. */
+.entry {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* In front of every prompt: see `prompt.module.css`. */
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* When entry ends. The component takes it out of the page once this is over. */
+.entry[data-leaving] {
+  opacity: 0;
+  transition: opacity var(--duration-overlay) var(--ease-standard);
+}
+
+/*
+ * The number on the tuning screen. That one has a black screen behind it and
+ * this one has the picture, so it brings a shade of its own: `--scrim-dim`
+ * behind the digits, however many there are, blurred away around them. Over
+ * a white picture that leaves type this large well above 3:1.
+ */
+.digits {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-text);
+  font-size: min(var(--text-display), 26vw);
+  font-weight: var(--weight-light);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-none);
+  letter-spacing: var(--tracking-display);
+  text-shadow: var(--shadow-text);
+  white-space: nowrap;
+}
+
+/* Wider than the digits by more than the blur eats, so all of them are over
+   the full shade. */
+.digits::before {
+  position: absolute;
+  inset: -0.5em;
+  z-index: -1;
+  border-radius: 0.75em;
+  background: var(--scrim-dim);
+  filter: blur(0.2em);
+  content: "";
+}

@@ -1,12 +1,13 @@
-// Stub left by ticket 9. Ticket 24 replaces the body of this file and keeps
-// the props, which are what PlayerScreen passes. If something is missing,
-// stop and raise it instead of editing PlayerScreen.
 import type {
   ChannelNowNext,
   ChannelNumber,
   ViewerCounts,
 } from "@discord-tv/shared";
 import type { PlayerActions } from "../player/PlayerScreen";
+import { ListRow, PillButton, Scrim, ViewerBadge } from "../ui";
+import styles from "./ChannelUnavailable.module.css";
+import prompt from "./prompt.module.css";
+import { useLast } from "./useLast";
 
 export interface ChannelUnavailableProps {
   /**
@@ -22,13 +23,99 @@ export interface ChannelUnavailableProps {
   actions: Pick<PlayerActions, "tune" | "stay">;
 }
 
-/** "9.1 isn't available right now", with the channels that can be joined. */
-export function ChannelUnavailable({ failure }: ChannelUnavailableProps) {
-  if (!failure) return null;
+/**
+ * "9.1 isn't available right now", with the channels that can be joined.
+ * Esc stays on the channel that is on. With none to stay on, the prompt has
+ * to be answered.
+ */
+export function ChannelUnavailable({
+  failure,
+  channels,
+  viewers,
+  current,
+  actions,
+}: ChannelUnavailableProps) {
+  const shown = useLast(failure);
+  const heading = shown ? `${shown.channel} isn't available right now` : "";
+
+  // In the order the channels are listed everywhere else, the viewer's own
+  // first. Without another channel to join there is nothing to choose from.
+  const on = channels.filter((channel) =>
+    shown?.joinable.includes(channel.number),
+  );
+  const own = on.filter((channel) => channel.number === current);
+  const others = on.filter((channel) => channel.number !== current);
+  const listed = others.length > 0 ? [...own, ...others] : [];
+
   return (
-    <p data-stub>
-      Channel unavailable prompt (ticket 24): {failure.channel},{" "}
-      {failure.joinable.length} channels to join
-    </p>
+    <Scrim
+      open={failure !== null}
+      label={heading}
+      onClose={current === null ? undefined : actions.stay}
+      className={`${prompt.scrim} ${prompt.raised}`}
+    >
+      {shown && (
+        <>
+          <p className={styles.wordmark}>Discord TV</p>
+          <div className={`${prompt.column} ${styles.column}`}>
+            <h2 className={prompt.heading}>{heading}</h2>
+            {listed.length > 0 && (
+              <>
+                <p className={prompt.body}>
+                  You can join a channel that is already on.
+                </p>
+                <div className={styles.list}>
+                  {listed.map(({ number, name, now }) => {
+                    const here = number === current;
+                    // The viewer counts, even before the count says so.
+                    const count = Math.max(viewers[number] ?? 0, here ? 1 : 0);
+                    return (
+                      <ListRow
+                        key={number}
+                        size="md"
+                        className={styles.row}
+                        lead={number}
+                        title={now?.title ?? name}
+                        meta={
+                          count > 0 && (
+                            <ViewerBadge
+                              count={count}
+                              compact
+                              note={here ? "you are here" : undefined}
+                              className={styles.count}
+                            />
+                          )
+                        }
+                        onClick={() =>
+                          here ? actions.stay() : actions.tune(number)
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            <div className={prompt.actions}>
+              {current !== null && (
+                <PillButton
+                  variant="solid"
+                  onClick={() => actions.stay()}
+                  data-autofocus
+                >
+                  {`Stay on ${current}`}
+                </PillButton>
+              )}
+              <PillButton
+                variant="outline"
+                onClick={() => actions.tune(shown.channel)}
+                data-autofocus={current === null || undefined}
+              >
+                {`Try ${shown.channel} again`}
+              </PillButton>
+            </div>
+          </div>
+        </>
+      )}
+    </Scrim>
   );
 }
