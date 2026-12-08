@@ -16,6 +16,16 @@ import {
 } from "./ChannelDrawer";
 import { pageKeys } from "../ui/testing";
 
+// Times are written by the browser's own formatter. Here the viewer is in
+// Chicago, where the fixtures are set, and reads them the American way.
+vi.mock("../ui/clock", () => ({
+  clock: new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+  }),
+}));
+
 function actions(): ChannelDrawerProps["actions"] {
   return {
     tune: vi.fn(),

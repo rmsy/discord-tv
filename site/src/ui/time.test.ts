@@ -54,9 +54,10 @@ describe("formatTime in a US browser", () => {
 describe("formatTime follows the browser", () => {
   it("writes a 24 hour clock where the viewer's language does", () => {
     viewer.clock = browser("en-GB");
-    expect(formatTime(at("09:05"))).toBe("9:05");
+    // Whether the hour has a leading zero is up to the browser.
+    expect(formatTime(at("09:05"))).toMatch(/^0?9:05$/);
     expect(formatTime(at("22:00"))).toBe("22:00");
-    expect(formatTime(at("00:30"))).toBe("0:30");
+    expect(formatTime(at("00:30"))).toMatch(/^0?0:30$/);
     expect(formatTime(at("22:00"), { amPm: false })).toBe("22:00");
   });
 
