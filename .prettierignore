@@ -1,0 +1,11 @@
+/pnpm-lock.yaml
+
+# Claude Code's own files, kept as written.
+/.claude/
+/CLAUDE.md
+
+# Reference material, throwaway code and captures from the real device.
+/design/
+/spikes/
+/server/testing/fixtures/
+/docs/findings/

@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "discord-tv-local",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/config"],
+  },
+  // The top level is local development: `pnpm dev`, `pnpm build` and the end
+  // to end tests all point the page at a home server on this machine. Its
+  // name keeps a local build from ever replacing the real Worker.
+  "vars": {
+    "CONTACT_NAME": "Isaac",
+    "HOME_SERVER_URL": "http://localhost:8080",
+  },
+  "env": {
+    // Only `pnpm deploy` builds this one.
+    "production": {
+      "name": "discord-tv",
+      "routes": [{ "pattern": "tv.isaacmoore.me", "custom_domain": true }],
+      "vars": {
+        "CONTACT_NAME": "Isaac",
+        "HOME_SERVER_URL": "https://tv-home.isaacmoore.me",
+      },
+    },
+  },
+}
