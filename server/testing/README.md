@@ -2,6 +2,8 @@
 
 What every automated test runs against instead of the real device, a broadcast recording or Silicondust's servers (D22). It answers as the real device did for ticket 1: `docs/findings/device.md` says what that was, and `fixtures/device/` holds the replies.
 
+A test of the server itself starts the whole server against it: see [The whole server in a test](#the-whole-server-in-a-test).
+
 ## In a Vitest test
 
 ```ts
@@ -26,6 +28,85 @@ Keep hold of a stream's `Response` for as long as the stream should stay open. N
 | `fake.controlUrl` | The controls, for another process                                                         |
 
 Both ports are free ports on `127.0.0.1`, so the stream port is not 5004. The real device's streams are at its own address on port 5004; whatever talks to the fake needs to be told the stream address as well as the device's.
+
+## The whole server in a test
+
+`startTestServer()` in `harness.ts` runs the real `startServer` of `server/index.ts` against a fake device of its own, on a clock the test moves by hand, and keeps what the server logs.
+
+```ts
+import { errorStatus, routes } from "@discord-tv/shared";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import {
+  startTestServer,
+  TEST_PASSCODE,
+  type TestServer,
+} from "../testing/harness";
+
+let server: TestServer;
+beforeAll(async () => {
+  server = await startTestServer();
+}, 120_000);
+afterAll(() => server.stop());
+
+test("each part, once", async () => {
+  // As the page asks: from the site's origin, with the passcode.
+  await server.fetch(routes.channels);
+  // `passcode: null` sends none, and a string sends that one.
+  const refusal = await server.fetch(routes.channels, { passcode: null });
+  expect(refusal.status).toBe(errorStatus.unauthorized);
+
+  // The fake device's controls, as listed below.
+  server.fake.useAtHome("5.1");
+
+  // Two hours pass at once, and every session tick on the way runs.
+  server.clock.advance(2 * 60 * 60 * 1000);
+  // What a tick started and has not finished is waited for.
+  await vi.waitFor(() => {
+    expect(server.runtime.state.sessions.sessions.size).toBe(0);
+  });
+
+  // Every line logged so far, as written.
+  expect(server.logs.join("\n")).not.toContain(TEST_PASSCODE);
+});
+```
+
+| On the test server  | What it is                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `fetch(path, init)` | A request from the site's origin with the passcode in the header, unless `passcode` says otherwise |
+| `fake`              | The fake device it talks to, with every control below                                              |
+| `clock`             | The `FakeClock` the server runs on                                                                 |
+| `logs`              | Every line logged so far, one JSON object a line                                                   |
+| `runtime`           | The server's own runtime: `runtime.state`, `runtime.events`                                        |
+| `config`            | The settings it started with                                                                       |
+| `url`               | Where it listens, such as `http://127.0.0.1:51234`                                                 |
+| `stop()`            | Stops the server and the fake, and deletes the test's folders                                      |
+
+The test settings are the fake's three addresses, a free port on `127.0.0.1`, the x264 encoder, a temp folder of its own for the HLS files and the guide cache, `http://site.test` as the site's origin and `TEST_PASSCODE` as the passcode. `startTestServer({ config })` replaces any of them. Its keys are those of `Config` in `server/config.ts`, not the names in the environment:
+
+```ts
+server = await startTestServer({ config: { segmentSeconds: 1 } });
+```
+
+Import the three from their own files, as above. `../testing` exports only the fake device, the samples and the probes.
+
+### The fake clock
+
+`FakeClock` in `fake-clock.ts` is the server's `Clock` (`server/runtime.ts`), and it moves only when a test calls `advance(ms)`. Every task that comes due on the way runs at its own moment and in order, a task set by one that ran included. `pending` is how many tasks still wait.
+
+- It moves only what the server set through `runtime.clock.setTimeout`, which is why server code never calls the global `setTimeout`. The session tick is one such task, so `advance` is also what makes sessions expire.
+- `advance` does not wait for what a task starts and does not finish, such as a request to the fake device. Use `vi.waitFor` for that.
+- ffmpeg and the fake device follow the real clock. The fake clock starts at the real time, unless `new FakeClock(startAt)` says otherwise, so their times still make sense beside it. `startTestServer({ clock })` takes one made that way.
+
+### The captured log
+
+`server.logs` holds the lines as the server wrote them. A test that needs a log and no server, of one module or of the runtime, makes its own with `captureLog(clock)` in `capture-log.ts`:
+
+```ts
+const clock = new FakeClock();
+const { log, lines, entries } = captureLog(clock);
+```
+
+`log` is the `Logger` to hand to the code under test, `lines` the lines as written and `entries()` the same lines read back as objects. Nothing is printed.
 
 ## From another process
 
