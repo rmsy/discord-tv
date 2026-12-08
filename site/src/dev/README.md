@@ -6,7 +6,7 @@ Every fixture scene from `shared/fixtures/`, drawn by `PlayerScreen`. Screen tic
 
 Run `pnpm dev`, then open:
 
-- `/src/dev/gallery.html` for the list of scenes. The scene that is picked shows in four frames: desktop at 1280 by 800, a phone at 390 by 844, the phone turned sideways at 844 by 390, and a small desktop window at 854 by 480, which keeps the desktop layout (D31). `?scene=noSignal` opens on a scene.
+- `/src/dev/gallery.html` for the list of scenes. The scene that is picked shows in five frames: desktop at 1280 by 800, a phone at 390 by 844, the phone turned sideways at 844 by 390, a small desktop window at 854 by 480 and a narrow one at 480 by 800. The two windows keep the desktop layout (D31). `?scene=noSignal` opens on a scene.
 - `/src/dev/scene.html?scene=noSignal` for one scene filling the window. This is the page inside each frame, and the one to open at a real window size or to take a screenshot of. Add `&touch` for the phone layouts: a window on a computer is worked with a mouse, so it gets the desktop layout however small it is.
 
 The name of a scene is its key in `shared/fixtures/scenes.ts`.
@@ -22,4 +22,5 @@ The name of a scene is its key in `shared/fixtures/scenes.ts`.
 
 - Fill your own stub file and keep its props. They are what `PlayerScreen` passes. If something is missing, stop and raise it instead of editing `PlayerScreen.tsx`.
 - `gallery.test.tsx` draws every scene in every frame with the real screen components, so it runs your component against every fixture.
+- `e2e/smallWindows.spec.ts` draws every scene in the two small windows in a real browser, and fails if the page scrolls sideways, a control is cut off or cannot be pressed, or two pieces of text lie over each other.
 - `PlayerScreen.test.tsx` replaces the screen components with stand-ins. It checks what each one is given and does not depend on what a ticket puts in its file.

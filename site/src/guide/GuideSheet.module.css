@@ -7,6 +7,16 @@
 .sheet {
   --heading-height: calc(var(--space-4) + var(--target) + var(--space-28));
 
+  /*
+   * Never too short for three channels, so a small window still shows more
+   * than one row (D31), but no taller than the drawer, under the top bar.
+   * Three rows and the times over them are 228px: `--axis` and three of
+   * `--row` and `--row-gap` in GuideGrid.module.css.
+   */
+  min-height: min(
+    calc(var(--heading-height) + 228px),
+    100% - var(--drawer-top)
+  );
   background: linear-gradient(
     transparent,
     var(--color-black) var(--heading-height)

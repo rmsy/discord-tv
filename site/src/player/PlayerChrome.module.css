@@ -181,3 +181,58 @@
 .chrome[data-beside-drawer] .title {
   font-size: var(--text-title-lg);
 }
+
+/*
+ * A small window on a computer keeps this layout (D31). The widths below
+ * are where each part stops fitting; a media query cannot read the tokens,
+ * so they are worked out from them in each comment.
+ */
+
+/*
+ * The wordmark, the count, the two pills and the gaps between them take
+ * about 460px when 40 are watching, 520px with the two insets. Narrower than
+ * that, the wordmark makes way. The rest is room for fonts that run wider.
+ */
+@media (max-width: 540px) {
+  .wordmark {
+    display: none;
+  }
+
+  .cluster {
+    margin-left: auto;
+  }
+}
+
+/*
+ * Beside the drawer the controls need 377px when muted. Past the drawer's
+ * 380px and three insets that leaves no room under 853px, so while the
+ * drawer is open what is playing and the controls give way to it, as they
+ * do on a phone turned sideways. The drawer takes the focus as it opens.
+ */
+@media (max-width: 852px) {
+  .chrome[data-beside-drawer] .bottom {
+    visibility: hidden;
+  }
+}
+
+/*
+ * Under 785px what is playing, beside the controls when muted, takes at
+ * least 320px + 24px + 377px and the two insets, so the controls go beneath
+ * it. The captions and audio menu, which sits above them, then lies over
+ * the title, so while it is open the title makes way for it.
+ */
+@media (max-width: 784px) {
+  .row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .nowPlaying {
+    flex: none;
+  }
+
+  /* Unseen, but still read out: the title is the page's heading. */
+  .chrome:has(.controls [aria-expanded="true"]) .nowPlaying {
+    opacity: 0;
+  }
+}
