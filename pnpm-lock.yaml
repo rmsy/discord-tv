@@ -16,6 +16,9 @@ catalogs:
       specifier: ^4.6.7
       version: 4.6.7
 
+patchedDependencies:
+  hls.js@1.7.4: 9f5f9191fd9c9ebc5851ce9e97cbe79d9bef49e910798be747696f6f019b421b
+
 importers:
 
   .:
@@ -105,7 +108,7 @@ importers:
         version: 5.3.1
       hls.js:
         specifier: ^1.7.4
-        version: 1.7.4
+        version: 1.7.4(patch_hash=9f5f9191fd9c9ebc5851ce9e97cbe79d9bef49e910798be747696f6f019b421b)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -3832,7 +3835,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  hls.js@1.7.4: {}
+  hls.js@1.7.4(patch_hash=9f5f9191fd9c9ebc5851ce9e97cbe79d9bef49e910798be747696f6f019b421b): {}
 
   hono@4.13.23: {}
 

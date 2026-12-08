@@ -11,3 +11,8 @@ catalog:
 allowBuilds:
   esbuild: true
   workerd: true
+# hls.js 1.7.4 can drop a video append's "appended" event, which holds
+# back the first captions by many seconds in WebKit (#182, #185). The
+# patch is hls.js's own fix, released in 1.7.5; drop it on upgrading.
+patchedDependencies:
+  hls.js@1.7.4: patches/hls.js@1.7.4.patch

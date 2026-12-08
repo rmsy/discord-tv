@@ -1,0 +1,58 @@
+diff --git a/dist/hls.mjs b/dist/hls.mjs
+index df51d7646a48c277fca6e5d790d5ec854effc557..13b839642c586b304b57b393bc4f329cdca6561b 100644
+--- a/dist/hls.mjs
++++ b/dist/hls.mjs
+@@ -8669,14 +8669,18 @@ transfer tracks: ${stringify(transferredTracks, (key, value) => key === 'initSeg
+     } = this;
+     const audioAlreadyBlocked = bufferNames.length === 2 && this.isAudioBlocking();
+     // logger.debug(`[buffer-controller]: Blocking ${buffers} SourceBuffer`);
+-    const blockingOperations = audioAlreadyBlocked ? [this.appendBlocker('video')] : bufferNames.map(type => this.appendBlocker(type));
++    const blockedNames = audioAlreadyBlocked ? ['video'] : bufferNames;
++    const blockingOperations = blockedNames.map(type => this.appendBlocker(type));
+     return Promise.all(blockingOperations).then(result => {
+       if (operationQueue !== this.operationQueue) {
+         return;
+       }
+       // logger.debug(`[buffer-controller]: Blocking operation resolved; unblocking ${buffers} SourceBuffer`);
+-      onUnblocked();
+-      this.stepOperationQueue(this.sourceBufferTypes);
++      try {
++        onUnblocked();
++      } finally {
++        this.stepOperationQueue(blockedNames);
++      }
+     });
+   }
+   stepOperationQueue(bufferNames) {
+diff --git a/src/controller/buffer-controller.ts b/src/controller/buffer-controller.ts
+index fad95e9b5af9cad0000b4a5732afa2d8a3e497b6..70f96ef8bfacd7638a60b91a5b17f33047ea1572 100755
+--- a/src/controller/buffer-controller.ts
++++ b/src/controller/buffer-controller.ts
+@@ -2368,16 +2368,22 @@ transfer tracks: ${stringify(transferredTracks, (key, value) => (key === 'initSe
+     const audioAlreadyBlocked =
+       bufferNames.length === 2 && this.isAudioBlocking();
+     // logger.debug(`[buffer-controller]: Blocking ${buffers} SourceBuffer`);
+-    const blockingOperations = audioAlreadyBlocked
+-      ? [this.appendBlocker('video')]
+-      : bufferNames.map((type) => this.appendBlocker(type));
++    const blockedNames: SourceBufferName[] = audioAlreadyBlocked
++      ? ['video']
++      : bufferNames;
++    const blockingOperations = blockedNames.map((type) =>
++      this.appendBlocker(type),
++    );
+     return Promise.all(blockingOperations).then((result) => {
+       if (operationQueue !== this.operationQueue) {
+         return;
+       }
+       // logger.debug(`[buffer-controller]: Blocking operation resolved; unblocking ${buffers} SourceBuffer`);
+-      onUnblocked();
+-      this.stepOperationQueue(this.sourceBufferTypes);
++      try {
++        onUnblocked();
++      } finally {
++        this.stepOperationQueue(blockedNames);
++      }
+     });
+   }
+ 
