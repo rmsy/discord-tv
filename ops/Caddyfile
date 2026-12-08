@@ -16,6 +16,10 @@
 		protocols h1 h2
 	}
 
+	# Every open page holds an event stream that never ends. Without this,
+	# Caddy would wait for all of them before it stops or restarts.
+	grace_period 5s
+
 	# Friends' browsers put the passcode in the address of many requests, as
 	# ?passcode=... (docs/deploy.md, "The passcode and Caddy's log"). So:
 	#   - there is no access log: do not add a `log` line to the site below;
@@ -40,13 +44,13 @@
 
 # YOURS TO CHOOSE: the outside port that the router forwards to port 443 on
 # this Mac, where Caddy listens. With any port but 443, the site's
-# HOME_SERVER_URL needs it too, and the certificate needs the DNS challenge.
-# docs/deploy.md, "The outside port and the certificate".
+# HOME_SERVER_URL needs it too, and the certificate challenge below is no
+# longer automatic. docs/deploy.md, "The outside port and the certificate".
 tv-home.isaacmoore.me {
-	# YOURS TO CHOOSE: the certificate challenge. With outside port 443 there
-	# is nothing to add. For the DNS challenge, uncomment these three lines
-	# (written for Cloudflare) and follow "The DNS challenge" in
-	# docs/deploy.md.
+	# YOURS TO CHOOSE: the certificate challenge. With outside port 443, or
+	# with outside port 80 forwarded as well, there is nothing to add. For
+	# the DNS challenge, uncomment these three lines (written for
+	# Cloudflare) and follow "The DNS challenge" in docs/deploy.md.
 	#
 	# tls {
 	# 	dns cloudflare {env.CLOUDFLARE_API_TOKEN}

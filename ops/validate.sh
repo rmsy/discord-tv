@@ -159,8 +159,19 @@ for round in 2 3; do
 done
 [ -e "$log.1.gz" ] && [ -e "$log.2.gz" ] && [ ! -e "$log.3.gz" ] ||
 	fail "rotate-logs.sh did not keep exactly KEEP copies"
+
+# A rotation that cannot finish says so and costs no old copy.
+fill
+mkdir "$tmp/no-cp"
+printf '#!/bin/sh\nexit 1\n' >"$tmp/no-cp/cp"
+chmod +x "$tmp/no-cp/cp"
+if PATH="$tmp/no-cp:$PATH" MAX_BYTES=1000 KEEP=2 "$ops/rotate-logs.sh" "$log" 2>/dev/null; then
+	fail "rotate-logs.sh said nothing when it could not copy the log"
+fi
+[ -e "$log.1.gz" ] && [ -e "$log.2.gz" ] && [ "$(size_of "$log")" -gt 1000 ] ||
+	fail "rotate-logs.sh threw old copies away for a rotation that failed"
 exec 9>&-
-ok "rotate-logs.sh rotates a log that is held open, and keeps only KEEP copies"
+ok "rotate-logs.sh rotates a log that is held open, keeps only KEEP copies, and loses none when it fails"
 
 # ---------------------------------------------------------------------------
 # start-server.sh, against the fake device
@@ -221,6 +232,7 @@ wait_for 60 grep -q '"event":"listening"' "$server_log" || {
 kill -TERM "$server_pid"
 wait_for 20 stopped "$server_pid" || fail "the server did not stop on SIGTERM"
 grep -q '"event":"stopping"' "$server_log" || fail "the server was stopped without being told"
+kill "$fake_pid"
 ok "start-server.sh clears what a crash left, starts the server, and SIGTERM stops it"
 
 # ---------------------------------------------------------------------------
@@ -244,10 +256,28 @@ sed "s|/Users/YOUR_USER/Library/Logs/discord-tv|$caddy_logs|" "$ops/Caddyfile" >
 ok "caddy validate accepts ops/Caddyfile ($("$caddy" version | cut -d' ' -f1))"
 
 # The same file run for real, changed only so that it can run here: plain
-# HTTP on a local port in place of the real name and its certificate, the
-# fake device in place of the home server, and no admin port.
+# HTTP on a local port in place of the real name and its certificate, a
+# stand-in for the home server behind it, and no admin port.
+cat >"$tmp/upstream.cjs" <<'UPSTREAM'
+const http = require("node:http");
+const server = http.createServer((request, response) => {
+  if (request.url.startsWith("/ok")) return response.end("ok");
+  if (request.url.startsWith("/stream")) {
+    // Never ends, like /events for as long as a page is open.
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    return response.write("data: open\n\n");
+  }
+  // Anything else fails, the way a request does while the server restarts.
+  request.socket.destroy();
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+UPSTREAM
+node "$tmp/upstream.cjs" >"$tmp/upstream.port" &
+pids="$pids $!"
+wait_for 20 test -s "$tmp/upstream.port" || fail "the stand-in for the home server did not start"
+upstream=127.0.0.1:$(cat "$tmp/upstream.port")
+
 site_port=$(free_port)
-upstream=${fake_url#http://}
 awk -v site="http://127.0.0.1:$site_port" -v upstream="$upstream" '
 	/^\{$/ && !admin { print; print "\tadmin off"; admin = 1; next }
 	/^tv-home\.isaacmoore\.me \{$/ { print site " {"; next }
@@ -266,19 +296,23 @@ status() {
 	curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$site_port$1"
 }
 passes_on() {
-	[ "$(status "/discover.json?passcode=$passcode")" = 200 ]
+	[ "$(status "/ok-never-logged?passcode=$passcode")" = 200 ]
 }
 wait_for 30 passes_on || {
 	cat "$tmp/caddy.out" >&2
 	fail "Caddy did not pass a request on to the server behind it"
 }
-# With nothing behind it, Caddy has an error to write about the request.
-kill "$fake_pid"
-wait_for 20 stopped "$fake_pid" || fail "the fake device did not stop"
+# A request that fails behind Caddy gives it an error to write down.
 [ "$(status "/events?passcode=$passcode&after=1")" = 502 ] ||
-	fail "Caddy did not answer 502 with nothing behind it"
+	fail "Caddy did not answer 502 for a request that failed behind it"
+
+# A page that is open holds a stream that never ends. Caddy must stop anyway.
+curl -s -N --noproxy '*' --max-time 120 "http://127.0.0.1:$site_port/stream?passcode=$passcode" >"$tmp/stream.out" 2>/dev/null &
+pids="$pids $!"
+wait_for 20 test -s "$tmp/stream.out" || fail "Caddy did not pass a stream on as it arrived"
 kill -TERM "$caddy_pid"
-wait_for 20 stopped "$caddy_pid" || fail "Caddy did not stop on SIGTERM"
+wait_for 20 stopped "$caddy_pid" ||
+	fail "Caddy did not stop on SIGTERM while a stream was open"
 
 if grep -rn "$passcode" "$caddy_logs" "$tmp/caddy.out"; then
 	fail "Caddy wrote the passcode to a log"
@@ -287,9 +321,9 @@ grep -rq "/events" "$caddy_logs" "$tmp/caddy.out" || {
 	cat "$tmp/caddy.out" "$caddy_logs"/* >&2
 	fail "Caddy wrote nothing about the failed request, so the filter was not put to the test"
 }
-if grep -rn "discover.json" "$caddy_logs" "$tmp/caddy.out"; then
+if grep -rn "ok-never-logged" "$caddy_logs" "$tmp/caddy.out"; then
 	fail "Caddy keeps an access log"
 fi
-ok "Caddy logs a failed request without its passcode, and keeps no access log"
+ok "Caddy logs a failed request without its passcode, keeps no access log, and stops with a stream open"
 
 echo "All of ops/ is in order."

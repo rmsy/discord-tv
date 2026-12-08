@@ -22,6 +22,16 @@ failed=0
 
 rotate() {
 	log=$1
+	# The new copy is made first, so a rotation that cannot finish costs no
+	# old copy.
+	cp "$log" "$log.new" || return 1
+	# In a subshell: a ":" that cannot open its file would end the script.
+	if ! (: >"$log"); then
+		rm -f "$log.new"
+		return 1
+	fi
+	gzip -f "$log.new" || return 1
+
 	n=$keep
 	rm -f "$log.$n.gz" || return 1
 	while [ "$n" -gt 1 ]; do
@@ -31,9 +41,7 @@ rotate() {
 			mv "$log.$n.gz" "$log.$older.gz" || return 1
 		fi
 	done
-	cp "$log" "$log.1" || return 1
-	: >"$log" || return 1
-	gzip -f "$log.1"
+	mv "$log.new.gz" "$log.1.gz"
 }
 
 for log in "$@"; do

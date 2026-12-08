@@ -37,7 +37,7 @@ All three start when the Mac starts. `server` and `caddy` start again whenever t
 
 ## Install
 
-The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. The service files expect them in `/opt/homebrew/bin`. If yours are elsewhere, change the `PATH` in the `server` file and the path to `caddy` in the `caddy` file.
+The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. The service files expect them in `/opt/homebrew/bin`. If yours are elsewhere, change the `PATH` in the installed `server` file and the path to `caddy` in the installed `caddy` file after step 4 ("Change a service file" below).
 
 1. **Get the code.**
 
@@ -62,20 +62,11 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. The service files exp
    caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile
    ```
 
-4. **Let the services reach the HDHomeRun.** macOS asks before a program may talk to a device on the home network, and a service that runs as you has nobody to ask. Tell macOS that the HDHomeRun's address is always allowed, then restart the Mac. Put the device's address in place of `DEVICE_ADDRESS`. The first line is for a Mac on Ethernet and the second for one on Wi-Fi. Each replaces any list already set.
-
-   ```sh
-   sudo defaults write com.apple.network.local-network AllowedEthernetLocalNetworkAddresses -array "DEVICE_ADDRESS/32"
-   sudo defaults write com.apple.network.local-network AllowedWiFiLocalNetworkAddresses -array "DEVICE_ADDRESS/32"
-   ```
-
-   This needs macOS 15.5 or later. It is from Apple's [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), under "macOS considerations".
-
-5. **Install the services and start them.**
+4. **Install the services and start them.**
 
    ```sh
    cd ~/discord-tv
-   touch ~/Library/Logs/discord-tv/caddy-start.log
+   touch ~/Library/Logs/discord-tv/caddy-start.log ~/Library/Logs/discord-tv/rotate.log
    for service in server caddy logs; do
      plist=me.isaacmoore.discord-tv.$service.plist
      sed "s/YOUR_USER/$USER/g" ops/$plist | sudo tee /Library/LaunchDaemons/$plist >/dev/null
@@ -83,13 +74,13 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. The service files exp
    done
    ```
 
-6. **Look.** The last line of the server's log should be a `listening` event.
+5. **Look.** The last line of the server's log should be a `listening` event.
 
    ```sh
    tail ~/Library/Logs/discord-tv/server.log
    ```
 
-7. **Deploy the site**, from any Mac where wrangler is signed in to Cloudflare. Its two settings are in `site/wrangler.jsonc`.
+6. **Deploy the site**, from any Mac where wrangler is signed in to Cloudflare. Its two settings are in `site/wrangler.jsonc`.
 
    ```sh
    pnpm install --frozen-lockfile
@@ -146,7 +137,7 @@ Both are yours to choose, and both are marked in `ops/Caddyfile`.
 1. Use a Caddy built with your DNS provider's module. Homebrew's Caddy has none. [Caddy's download page](https://caddyserver.com/download) builds one with the module you pick.
 2. Uncomment the `tls` block in your Caddyfile. It is written for Cloudflare.
 3. Put the provider's token in the environment file, as `CLOUDFLARE_API_TOKEN`.
-4. Have Caddy read that file: in `/Library/LaunchDaemons/me.isaacmoore.discord-tv.caddy.plist`, add these two lines after `<string>run</string>`, then install the file again ("Update" below shows how).
+4. Have Caddy read that file. In the installed `/Library/LaunchDaemons/me.isaacmoore.discord-tv.caddy.plist`, add these two lines after `<string>run</string>`, with your user name in place of `YOUR_USER`. Then load the file again ("Change a service file" below).
 
    ```xml
    <string>--envfile</string>
@@ -208,6 +199,7 @@ A service that is stopped this way stays stopped until the second line or the ne
 | `server.log`      | The home server: one line of JSON for each event. No passcode, and nothing about who asked. |
 | `caddy.log`       | Caddy: certificates, and requests that failed.                                              |
 | `caddy-start.log` | What Caddy says before it has read your Caddyfile, such as why it could not.                |
+| `rotate.log`      | A line for each time a log could not be rotated. Empty when all is well.                    |
 
 ```sh
 tail -f ~/Library/Logs/discord-tv/server.log
@@ -233,25 +225,37 @@ Every old link shows "Sorry, Discord TV is private." from then on. A passcode of
 
 ```sh
 cd ~/discord-tv
+before=$(git rev-parse HEAD)
 git pull
 pnpm install --frozen-lockfile
-git diff ORIG_HEAD HEAD -- ops/
+git diff "$before" HEAD -- ops/
 sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.server
 ```
 
 The `git diff` line shows whether an example in `ops/` changed. If it did, carry the change into your own copy:
 
 - `discord-tv.env.example` or `Caddyfile`: edit your copy in `~/.config/discord-tv/`, then restart that service.
-- A service file: install it again.
+- A service file: install it again. This replaces the installed copy, so repeat any change you made to it ("Change a service file" below).
 
   ```sh
-  plist=me.isaacmoore.discord-tv.server.plist
-  sudo launchctl bootout system/${plist%.plist}
+  service=server
+  plist=me.isaacmoore.discord-tv.$service.plist
+  sudo launchctl bootout system/me.isaacmoore.discord-tv.$service
   sed "s/YOUR_USER/$USER/g" ops/$plist | sudo tee /Library/LaunchDaemons/$plist >/dev/null
   sudo launchctl bootstrap system /Library/LaunchDaemons/$plist
   ```
 
 If the site changed, deploy it again with `pnpm deploy`.
+
+### Change a service file
+
+Edit the installed copy in `/Library/LaunchDaemons/`, not the example in `ops/`, then load it again:
+
+```sh
+service=caddy
+sudo launchctl bootout system/me.isaacmoore.discord-tv.$service
+sudo launchctl bootstrap system /Library/LaunchDaemons/me.isaacmoore.discord-tv.$service.plist
+```
 
 ### Remove
 
@@ -266,7 +270,13 @@ done
 
 - **`server.log` is empty or missing.** The service could not run the script. `launchctl print`, above, shows its last exit code. Check the paths in the installed service file.
 - **`server.log` names a setting.** Fix it in the environment file and restart.
-- **`server.log` says the device cannot be reached**, while `curl <DEVICE_URL>/discover.json` in Terminal answers. macOS is keeping the service off the home network: see step 4 of "Install", and restart the Mac after it. The server stops when the device does not answer, and launchd starts it again every 10 seconds.
+- **`server.log` says the device cannot be reached.** The server stops when the device does not answer, and launchd starts it again every 10 seconds. If `curl <DEVICE_URL>/discover.json` in Terminal answers while the service still cannot reach it, macOS may be keeping the service off the home network. Apple says a service that launchd starts is let through by itself ([TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), "macOS considerations"), but one that runs as a user, as these do, has been [reported](https://developer.apple.com/forums/thread/772178) not to be. The same note gives the way out, on macOS 15.5 or later: tell macOS the HDHomeRun's address is always allowed, then restart the Mac. Put the device's address in place of `DEVICE_ADDRESS`. The first line is for a Mac on Ethernet and the second for one on Wi-Fi, and each replaces any list already set.
+
+  ```sh
+  sudo defaults write com.apple.network.local-network AllowedEthernetLocalNetworkAddresses -array "DEVICE_ADDRESS/32"
+  sudo defaults write com.apple.network.local-network AllowedWiFiLocalNetworkAddresses -array "DEVICE_ADDRESS/32"
+  ```
+
 - **Channels fail to start with `videotoolbox`.** The hardware encoder has not been tried from a service that starts at boot. Set `ENCODER=x264` to find out whether that is the cause.
 - **`caddy-start.log` shows an error.** Caddy could not read your Caddyfile. `caddy validate` says where.
 - **`caddy.log` shows the certificate failing.** The challenge cannot get through: see "The outside port and the certificate".
