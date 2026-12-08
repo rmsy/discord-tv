@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
-import { usePresence } from "./usePresence";
+import { useHeld, usePresence } from "./usePresence";
 
 /** What Tab stops on. A control with `tabindex="-1"` is not a stop. */
 const TAB_STOPS = [
@@ -33,7 +33,7 @@ export interface DialogOptions {
 /**
  * What every overlay shares: it is a named dialog, focus moves into it when
  * it opens and back when it closes, Esc closes the one on top, and it stays
- * in the page long enough to animate away.
+ * in the page long enough to animate away, still named as it was.
  *
  * Focus lands on the overlay itself, or on the control inside it that carries
  * `data-autofocus`.
@@ -50,7 +50,8 @@ export function useDialog({
   closeOnOutsidePress = false,
 }: DialogOptions) {
   const ref = useRef<HTMLDivElement>(null);
-  const { mounted, leaving, onAnimationEnd } = usePresence(ref, open);
+  const { mounted, leaving, presenceProps } = usePresence(ref, open);
+  const name = useHeld(label, !open);
   // In this order, so that on closing the modal's hold on focus is let go
   // before focus is handed back to the page.
   useTopmostKeys(ref, { open, id, onClose, modal, closeOnOutsidePress });
@@ -63,12 +64,11 @@ export function useDialog({
       ref,
       id,
       role: "dialog",
-      "aria-label": label,
+      "aria-label": name,
       "aria-modal": modal || undefined,
       tabIndex: -1,
       inert: leaving,
-      "data-leaving": leaving || undefined,
-      onAnimationEnd,
+      ...presenceProps,
     },
   } as const;
 }

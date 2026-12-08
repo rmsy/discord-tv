@@ -3,6 +3,7 @@ import { cx } from "./cx";
 import styles from "./Drawer.module.css";
 import overlay from "./overlay.module.css";
 import { useDialog } from "./useDialog";
+import { useHeld } from "./usePresence";
 
 export interface DrawerProps {
   open: boolean;
@@ -37,6 +38,8 @@ export function Drawer({
     id,
     onClose,
   });
+  const shown = useHeld(children, !open);
+  const shownHeader = useHeld(header, !open);
   if (!mounted) return null;
 
   return (
@@ -49,8 +52,8 @@ export function Drawer({
         {...dialogProps}
         className={cx(overlay.panel, styles.panel, className)}
       >
-        {header}
-        <div className={styles.content}>{children}</div>
+        {shownHeader}
+        <div className={styles.content}>{shown}</div>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { cx } from "./cx";
 import overlay from "./overlay.module.css";
 import styles from "./Popover.module.css";
 import { useDialog } from "./useDialog";
+import { useHeld } from "./usePresence";
 
 export interface PopoverProps {
   open: boolean;
@@ -41,6 +42,7 @@ export function Popover({
     onClose,
     closeOnOutsidePress: true,
   });
+  const shown = useHeld(children, !open);
   if (!mounted) return null;
 
   return (
@@ -48,7 +50,7 @@ export function Popover({
       {...dialogProps}
       className={cx(overlay.panel, styles.popover, className)}
     >
-      {children}
+      {shown}
     </div>
   );
 }

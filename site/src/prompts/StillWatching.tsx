@@ -3,7 +3,6 @@ import type { PlayerActions } from "../player/PlayerScreen";
 import { PillButton, ProgressBar, Scrim } from "../ui";
 import prompt from "./prompt.module.css";
 import styles from "./StillWatching.module.css";
-import { useLast } from "./useLast";
 import { useTimeLeft } from "./useTimeLeft";
 
 export interface StillWatchingProps {
@@ -25,14 +24,13 @@ const HEADING = "Still watching?";
  * is the page's to decide.
  */
 export function StillWatching({ asking, now, actions }: StillWatchingProps) {
-  const shown = useLast(asking);
   return (
     <Scrim
       open={asking !== null}
       label={HEADING}
       className={`${prompt.scrim} ${prompt.asked}`}
     >
-      {shown && <Countdown asking={shown} now={now} actions={actions} />}
+      {asking && <Countdown asking={asking} now={now} actions={actions} />}
     </Scrim>
   );
 }
