@@ -1,5 +1,5 @@
 import type { ChannelNowNext, Programme, Timestamp } from "@discord-tv/shared";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
 import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
@@ -35,8 +35,9 @@ export interface PlayerChromeProps {
   /**
    * What is open. Beside the drawer the now playing block shrinks to the
    * bottom left, with the controls beneath it and no progress bar (ticket
-   * 20). Under the guide only the top bar stays (ticket 21). The control
-   * that opened a menu is marked while it is open (ticket 22).
+   * 20). Under the guide only the top bar stays (ticket 21): the bottom
+   * block fades with the sheet and is out of reach. The control that opened
+   * a menu is marked while it is open (ticket 22).
    */
   open: Panel | null;
   actions: Pick<
@@ -76,11 +77,6 @@ function opener(panel: keyof typeof PANEL_IDS, { open, actions }: Opening) {
   };
 }
 
-/** What the bottom block describes. Under the guide only the top bar stays. */
-function playingIn(channel: ChannelNowNext | null, open: Panel | null) {
-  return open === "guide" ? null : channel;
-}
-
 export type PlayerShadesProps = Pick<
   PlayerChromeProps,
   "channel" | "controls" | "open"
@@ -93,9 +89,13 @@ export type PlayerShadesProps = Pick<
  */
 export function PlayerShades({ channel, controls, open }: PlayerShadesProps) {
   return (
-    <div className={styles.shades} data-controls={controls}>
+    <div
+      className={styles.shades}
+      data-controls={controls}
+      data-under-guide={open === "guide" || undefined}
+    >
       <div className={styles.shadeTop} />
-      {playingIn(channel, open) && <div className={styles.shadeBottom} />}
+      {channel && <div className={styles.shadeBottom} />}
     </div>
   );
 }
@@ -126,9 +126,13 @@ export function PlayerChrome({
     setControls: actions.setControls,
   });
 
-  const besideDrawer = open === "drawer";
-  const playing = playingIn(channel, open);
-  const programme = besideDrawer ? null : (playing?.now ?? null);
+  const underGuide = open === "guide";
+  // Under the guide the bottom block keeps the arrangement it had, so that
+  // it fades out as it was when the guide takes the drawer's place.
+  const [arranged, setArranged] = useState(open);
+  if (!underGuide && arranged !== open) setArranged(open);
+  const besideDrawer = (underGuide ? arranged : open) === "drawer";
+  const programme = besideDrawer ? null : (channel?.now ?? null);
 
   return (
     <div
@@ -136,6 +140,7 @@ export function PlayerChrome({
       className={styles.chrome}
       data-controls={controls}
       data-beside-drawer={besideDrawer || undefined}
+      data-under-guide={underGuide || undefined}
       // Without a programme there is no progress row under the controls, so
       // they sit lower, and the captions and audio menu, drawn just after the
       // chrome, follows them down. It goes by the channel alone, so a menu
@@ -144,10 +149,12 @@ export function PlayerChrome({
     >
       <TopBar watching={watching} open={open} actions={actions} />
 
-      {playing && (
-        <div className={styles.bottom}>
+      {channel && (
+        // Under the guide it stays, unseen and out of reach, so that it fades
+        // with the sheet as the sheet arrives and leaves.
+        <div className={styles.bottom} inert={underGuide}>
           <div className={styles.row}>
-            <NowPlaying channel={playing} />
+            <NowPlaying channel={channel} />
             <ControlRow
               muted={muted}
               volume={volume}

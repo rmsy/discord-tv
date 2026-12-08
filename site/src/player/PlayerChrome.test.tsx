@@ -9,6 +9,7 @@ import {
   PlayerShades,
 } from "./PlayerChrome";
 import styles from "./PlayerChrome.module.css";
+import css from "./PlayerChrome.module.css?raw";
 import type { Panel } from "./PlayerScreen";
 import { IDLE_MS } from "./useIdle";
 
@@ -406,15 +407,88 @@ describe("beside the drawer", () => {
 });
 
 describe("under the guide", () => {
-  it("keeps only the top bar", () => {
-    draw(scenes.guideToday);
+  const block = () =>
+    screen
+      .getByRole("group", { name: "Controls" })
+      .closest(`.${styles.bottom ?? "missing"}`);
+
+  it("keeps only the top bar within reach", () => {
+    const { chrome } = draw(scenes.guideToday);
+    expect(chrome).toHaveAttribute("data-under-guide");
     expect(
-      screen.getAllByRole("button").map((control) => control.textContent),
+      screen
+        .getAllByRole("button")
+        .filter((control) => !control.closest("[inert]"))
+        .map((control) => control.textContent),
     ).toEqual(["5 watching", "Channels", "Guide"]);
     expect(button("Guide")).toHaveAttribute("aria-expanded", "true");
-    expect(screen.queryByRole("group", { name: "Controls" })).toBeNull();
-    expect(screen.queryByRole("heading")).toBeNull();
+    expect(block()).toHaveAttribute("inert");
+  });
+
+  // The sheet takes a moment to arrive and to leave. The bottom block stays
+  // drawn beneath it, the same element, so that the stylesheet fades it as
+  // the sheet comes and goes instead of it going and coming back at once.
+  it("keeps the same bottom block while the guide opens and closes", () => {
+    const props = given(scenes.playing);
+    const { rerender } = render(<PlayerChrome {...props} />);
+    const bottom = block();
+    expect(bottom).not.toBeNull();
+
+    rerender(<PlayerChrome {...props} open="guide" />);
+    expect(block()).toBe(bottom);
+    expect(bottom).toHaveAttribute("inert");
+    expect(bottom).toContainElement(screen.getByRole("heading"));
+    expect(bottom).toContainElement(screen.getByRole("progressbar"));
+
+    rerender(<PlayerChrome {...props} />);
+    expect(block()).toBe(bottom);
+    expect(bottom).not.toHaveAttribute("inert");
+  });
+
+  // Opened from the drawer, it fades out still arranged beside the drawer.
+  it("keeps the arrangement it had when the guide takes the drawer's place", () => {
+    const props = given(scenes.drawerAll);
+    const { container, rerender } = render(<PlayerChrome {...props} />);
+    const chrome = container.firstElementChild;
+    expect(chrome).toHaveAttribute("data-beside-drawer");
+
+    rerender(<PlayerChrome {...props} open="guide" />);
+    expect(chrome).toHaveAttribute("data-under-guide");
+    expect(chrome).toHaveAttribute("data-beside-drawer");
     expect(screen.queryByRole("progressbar")).toBeNull();
+
+    rerender(<PlayerChrome {...props} open={null} />);
+    expect(chrome).not.toHaveAttribute("data-beside-drawer");
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("keeps the full arrangement when the guide opens over the picture", () => {
+    const props = given(scenes.playing);
+    const { container, rerender } = render(<PlayerChrome {...props} />);
+    rerender(<PlayerChrome {...props} open="guide" />);
+    expect(container.firstElementChild).not.toHaveAttribute(
+      "data-beside-drawer",
+    );
+    rerender(<PlayerChrome {...props} open="drawer" />);
+    expect(container.firstElementChild).toHaveAttribute("data-beside-drawer");
+  });
+
+  it.each([null, "drawer", "captions-audio", "watching", "shortcuts"] as const)(
+    "is not marked with %s open",
+    (open) => {
+      const { chrome } = draw(scenes.playing, { open });
+      expect(chrome).not.toHaveAttribute("data-under-guide");
+      expect(block()).not.toHaveAttribute("inert");
+    },
+  );
+
+  it("is what the stylesheet fades, with the sheet", () => {
+    expect(css).toMatch(
+      /\.bottom,\s*\.shadeBottom\s*\{\s*transition: opacity var\(--duration-overlay\)/,
+    );
+    expect(css).toMatch(
+      /\[data-under-guide\] :is\(\.bottom, \.shadeBottom\)\s*\{\s*opacity: 0;/,
+    );
   });
 });
 
@@ -438,14 +512,19 @@ describe("the shades", () => {
     expect(drawn?.querySelector(bottom)).not.toBeNull();
   });
 
-  it.each(["guideToday", "firstVisit"] as const)(
-    "leave the bottom out where the chrome has no bottom block (%s)",
-    (scene) => {
-      const drawn = shades(scenes[scene]);
-      expect(drawn?.querySelector(top)).not.toBeNull();
-      expect(drawn?.querySelector(bottom)).toBeNull();
-    },
-  );
+  it("leave the bottom out where the chrome has no bottom block", () => {
+    const drawn = shades(scenes.firstVisit);
+    expect(drawn?.querySelector(top)).not.toBeNull();
+    expect(drawn?.querySelector(bottom)).toBeNull();
+  });
+
+  // It fades with the guide sheet, as the bottom block does.
+  it("keep the bottom one under the guide, marked", () => {
+    const drawn = shades(scenes.guideToday);
+    expect(drawn).toHaveAttribute("data-under-guide");
+    expect(drawn?.querySelector(bottom)).not.toBeNull();
+    expect(shades(scenes.playing)).not.toHaveAttribute("data-under-guide");
+  });
 
   it("stay as they are beside the drawer", () => {
     expect(shades(scenes.drawerAll)?.outerHTML).toBe(
