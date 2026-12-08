@@ -1,4 +1,5 @@
 import type { Programme } from "@discord-tv/shared";
+import { formatTime } from "../ui";
 
 /**
  * The line under a row's title, such as "Next at 9:00, Market Street", on the
@@ -6,7 +7,5 @@ import type { Programme } from "@discord-tv/shared";
  * AM or PM, as on the canvas.
  */
 export function nextLine(next: Programme): string {
-  const at = new Date(next.startsAt);
-  const minutes = String(at.getMinutes()).padStart(2, "0");
-  return `Next at ${at.getHours() % 12 || 12}:${minutes}, ${next.title}`;
+  return `Next at ${formatTime(next.startsAt, { amPm: false })}, ${next.title}`;
 }

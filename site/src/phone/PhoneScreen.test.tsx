@@ -39,15 +39,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// The timeline writes its times with the browser's own formatter.
-vi.mock("../guide/clock", () => ({
-  clock: new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Chicago",
-    hour: "numeric",
-    minute: "2-digit",
-  }),
-}));
-
 type Size = readonly [width: number, height: number];
 const UPRIGHT: Size = [390, 844];
 const SIDEWAYS: Size = [844, 390];

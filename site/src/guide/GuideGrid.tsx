@@ -16,7 +16,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { clock } from "./clock";
+import { formatTime, halfOfDay } from "../ui";
 import styles from "./GuideGrid.module.css";
 import {
   firstCell,
@@ -63,28 +63,15 @@ function programmeAt(target: EventTarget) {
   return { button, cell, onNow: "onNow" in button.dataset };
 }
 
-/** A time of day in two parts: "8:30" and, on a 12 hour clock, "PM". */
-function timeParts(moment: Timestamp) {
-  const parts = clock.formatToParts(moment);
-  return {
-    bare: parts
-      .filter((part) => part.type !== "dayPeriod")
-      .map((part) => part.value)
-      .join("")
-      .trim(),
-    period: parts.find((part) => part.type === "dayPeriod")?.value,
-  };
-}
-
 /**
  * The times along the axis. The canvas writes "8:30" for an evening. They
  * say AM or PM only when the window has both, as a whole day does.
  */
 function axisTimes(from: Timestamp, to: Timestamp) {
-  const both = timeParts(from).period !== timeParts(to - 1).period;
+  const amPm = halfOfDay(from) !== halfOfDay(to - 1);
   return halfHours(from, to).map((mark) => ({
     mark,
-    time: both ? clock.format(mark) : timeParts(mark).bare,
+    time: formatTime(mark, { amPm }),
   }));
 }
 
@@ -338,7 +325,7 @@ const Row = memo(function Row({
           const { start, span } = place(programme, from, to);
           const onNow = startsAt === onNowAt;
           const stop = startsAt === stopAt;
-          const label = `${title}, ${clock.format(startsAt)} to ${clock.format(endsAt)}`;
+          const label = `${title}, ${formatTime(startsAt)} to ${formatTime(endsAt)}`;
           return (
             <div
               key={startsAt}

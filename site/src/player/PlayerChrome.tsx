@@ -5,6 +5,7 @@ import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
 import { WATCHING_MENU_ID } from "../menus/Watching";
 import {
+  formatTime,
   IconButton,
   LiveBadge,
   PillButton,
@@ -14,7 +15,7 @@ import {
 } from "../ui";
 import styles from "./PlayerChrome.module.css";
 import type { Controls, Panel, PlayerActions } from "./PlayerScreen";
-import { formatTime, untilLine } from "./programme";
+import { untilLine } from "./programme";
 import { useIdle } from "./useIdle";
 import { VolumeSlider } from "./VolumeSlider";
 
@@ -227,13 +228,13 @@ export function ProgrammeProgress({ programme, now }: ProgrammeProgressProps) {
   const { startsAt, endsAt } = programme;
   return (
     <div className={styles.progress}>
-      <span>{formatTime(startsAt, true)}</span>
+      <span>{formatTime(startsAt, { amPm: false })}</span>
       <ProgressBar
         label="Programme progress"
         value={(now - startsAt) / (endsAt - startsAt)}
         className={styles.bar}
       />
-      <span>{formatTime(endsAt, true)}</span>
+      <span>{formatTime(endsAt, { amPm: false })}</span>
     </div>
   );
 }
