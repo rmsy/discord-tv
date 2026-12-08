@@ -31,17 +31,11 @@
 
 /*
  * Sideways: the picture fills the screen and everything else lies over it.
- * The desktop's own measures are set to the artboard's here, so the drawer
- * and whatever else reads them sits clear of the notch and the home bar.
+ * The screen sets the insets for this layout (`player/PlayerScreen.module.css`),
+ * so the drawer and whatever else reads them sits clear of the notch and
+ * the home bar.
  */
 .sideways {
-  --inset-x: max(
-    var(--space-24),
-    env(safe-area-inset-left),
-    env(safe-area-inset-right)
-  );
-  --inset-top: max(var(--space-12), env(safe-area-inset-top));
-  --inset-bottom: max(var(--space-18), env(safe-area-inset-bottom));
   /* Just under the top bar. */
   --drawer-top: calc(var(--inset-top) + var(--target) + var(--space-8));
 

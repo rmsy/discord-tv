@@ -20,29 +20,14 @@
   margin: auto;
 }
 
-/* Where the top bar has it. Its inset is the page's, `--pad-x`. */
 .wordmark {
-  position: absolute;
-  top: max(var(--inset-top), env(safe-area-inset-top));
-  left: max(var(--pad-x), env(safe-area-inset-left));
-  display: flex;
-  align-items: center;
-  height: var(--target);
-  font-size: var(--text-wordmark);
-  font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wordmark);
+  composes: wordmark from "../prompts/prompt.module.css";
 }
 
 /* A window this narrow or short would bring the column under the wordmark. */
 @media (max-width: 840px), (max-height: 500px) {
   .page > :not(.wordmark) {
     padding-block: var(--target);
-  }
-}
-
-@media (max-height: 500px) {
-  .wordmark {
-    top: var(--space-8);
   }
 }
 

@@ -16,6 +16,31 @@
 }
 
 /*
+ * The wordmark of a prompt or a full page state, exactly where the top bar
+ * has it, so that over the player there is one wordmark and not two. The
+ * screen sets the insets for each layout. The prompts and the states use
+ * this, and nothing else places a wordmark of theirs.
+ */
+.wordmark {
+  position: absolute;
+  top: max(var(--inset-top), env(safe-area-inset-top));
+  left: max(var(--inset-x), env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  height: var(--target);
+  font-size: var(--text-wordmark);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-wordmark);
+  white-space: nowrap;
+}
+
+/* Upright there is no top bar over the picture, so it keeps to the
+   column's edge. */
+:global([data-layout="phonePortrait"]) .wordmark {
+  left: max(var(--pad-x), env(safe-area-inset-left));
+}
+
+/*
  * `PlayerScreen` draws the prompts in one fixed order, and the keyboard goes
  * to the one that opened last. A prompt the page raises by itself can open
  * while the shortcut sheet is up, so it goes in front of the sheet, and the

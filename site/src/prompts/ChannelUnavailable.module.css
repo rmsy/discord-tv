@@ -1,15 +1,5 @@
-/* Where the top bar has it, so it sits over the one under the scrim. Its
-   inset is the scrim's, `--pad-x`. */
 .wordmark {
-  position: absolute;
-  top: max(var(--inset-top), env(safe-area-inset-top));
-  left: max(var(--pad-x), env(safe-area-inset-left));
-  display: flex;
-  align-items: center;
-  height: var(--target);
-  font-size: var(--text-wordmark);
-  font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wordmark);
+  composes: wordmark from "./prompt.module.css";
 }
 
 .list {
@@ -30,10 +20,6 @@
 }
 
 @media (max-height: 500px) {
-  .wordmark {
-    top: var(--space-8);
-  }
-
   .list {
     padding-block: var(--space-2) 0;
   }
