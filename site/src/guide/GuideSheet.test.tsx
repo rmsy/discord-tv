@@ -8,19 +8,26 @@ import {
 } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { addStyle, endAnimation } from "../ui/testing";
 import { GUIDE_SHEET_ID, GuideSheet, type GuideSheetProps } from "./GuideSheet";
 
 // The sheet writes times on the viewer's own clock. Here the viewer is in
-// Chicago, where the fixtures are set, and reads them the American way.
-vi.mock("./clock", () => ({
-  clock: new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Chicago",
-    hour: "numeric",
-    minute: "2-digit",
-  }),
-}));
+// Chicago, where the fixtures are set.
+beforeAll(() => {
+  vi.stubEnv("TZ", "America/Chicago");
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 afterEach(() => vi.restoreAllMocks());
 

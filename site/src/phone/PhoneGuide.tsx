@@ -2,8 +2,15 @@ import { useLayoutEffect, useRef } from "react";
 import { GuideGrid, type GuideGridProps } from "../guide/GuideGrid";
 import { GUIDE_SHEET_ID, type GuideSheetProps } from "../guide/GuideSheet";
 import { isOnNow } from "../guide/timeline";
-import { formatTime } from "../player/programme";
-import { BottomSheet, cx, IconButton, ListRow, TabPanel, Tabs } from "../ui";
+import {
+  BottomSheet,
+  cx,
+  formatTime,
+  IconButton,
+  ListRow,
+  TabPanel,
+  Tabs,
+} from "../ui";
 import styles from "./PhoneGuide.module.css";
 
 export interface PhoneGuideProps extends GuideSheetProps {
@@ -135,7 +142,7 @@ function OnNow({
               title={on?.title ?? name}
               sub={
                 on &&
-                `Until ${formatTime(on.endsAt, true)}` +
+                `Until ${formatTime(on.endsAt, { amPm: false })}` +
                   (then ? `. Then ${then.title}` : "")
               }
               current={number === current}

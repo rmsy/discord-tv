@@ -5,8 +5,7 @@ import type {
   Timestamp,
 } from "@discord-tv/shared";
 import type { PlayerActions } from "../player/PlayerScreen";
-import { BottomSheet, IconButton, TabPanel, Tabs } from "../ui";
-import { clock } from "./clock";
+import { BottomSheet, formatTime, IconButton, TabPanel, Tabs } from "../ui";
 import { GuideGrid } from "./GuideGrid";
 import styles from "./GuideSheet.module.css";
 
@@ -72,7 +71,7 @@ export function GuideSheet({
               />
             </div>
             <div className={styles.tail}>
-              <span className={styles.clock}>{clock.format(now)}</span>
+              <span className={styles.clock}>{formatTime(now)}</span>
               <IconButton
                 icon="close"
                 label="Close guide"

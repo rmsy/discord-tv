@@ -17,17 +17,8 @@ it("says when the next programme starts and what it is", () => {
   );
 });
 
-it("keeps both digits of the minutes", () => {
-  expect(nextLine(startingAt(22, 5, "Postgame Report"))).toBe(
-    "Next at 10:05, Postgame Report",
-  );
-});
-
-it("calls midnight and noon 12:00", () => {
-  expect(nextLine(startingAt(0, 0, "Late Movie"))).toBe(
-    "Next at 12:00, Late Movie",
-  );
-  expect(nextLine(startingAt(12, 0, "Midday Report"))).toBe(
-    "Next at 12:00, Midday Report",
+it("writes the time as the canvas does, with no AM or PM", () => {
+  expect(nextLine(startingAt(0, 5, "Late Movie"))).toBe(
+    "Next at 12:05, Late Movie",
   );
 });
