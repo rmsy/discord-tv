@@ -4,8 +4,8 @@ import { z } from "zod";
 export const SITE_CONFIG_PATH = "/config";
 
 /**
- * What `GET /config` answers, from the Worker's variables. It mirrors
- * `SiteConfig` in `site/worker/index.ts`.
+ * What `GET /config` answers, from the Worker's variables. The Worker in
+ * `site/worker/index.ts` answers with this shape.
  */
 export const siteConfigSchema = z.object({
   /** Who the offline screen says to reach out to (A4). */
