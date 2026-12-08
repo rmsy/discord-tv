@@ -24,11 +24,17 @@ jobs:
         with:
           node-version-file: .tool-versions
           cache: pnpm
+      - uses: ./.github/actions/apt-archives/restore
+        with:
+          name: check
       - name: Install ffmpeg
+        timeout-minutes: 5
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
           ffmpeg -hide_banner -encoders | grep libx264
+      - uses: ./.github/actions/apt-archives/save
+        if: ${{ !cancelled() }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
@@ -46,14 +52,21 @@ jobs:
         with:
           node-version-file: .tool-versions
           cache: pnpm
+      - uses: ./.github/actions/apt-archives/restore
+        with:
+          name: e2e
       - name: Install ffmpeg
+        timeout-minutes: 5
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
           ffmpeg -hide_banner -encoders | grep libx264
       - run: pnpm install --frozen-lockfile
       - name: Install Chromium and WebKit
+        timeout-minutes: 10
         run: pnpm exec playwright install --with-deps chromium webkit
+      - uses: ./.github/actions/apt-archives/save
+        if: ${{ !cancelled() }}
       - run: pnpm test:e2e
       - name: Upload traces
         if: failure()
