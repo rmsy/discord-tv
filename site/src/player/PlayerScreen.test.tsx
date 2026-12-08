@@ -1,4 +1,8 @@
-import { scenes, type Scene } from "@discord-tv/shared/fixtures";
+import {
+  scenes,
+  type GrantedScene,
+  type Scene,
+} from "@discord-tv/shared/fixtures";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -409,6 +413,68 @@ describe("the picture", () => {
     const video = screen.getByTestId("video");
     rerender(page(scenes.playing, "phoneLandscape"));
     expect(screen.getByTestId("video")).toBe(video);
+  });
+});
+
+describe("the mouse pointer", () => {
+  const pointer = (scene: Scene, layout?: Layout) =>
+    draw(scene, layout).container.firstElementChild?.getAttribute(
+      "data-pointer",
+    ) ?? null;
+  const idle = scenes.idleCaptions;
+
+  it("goes with the controls over the picture", () => {
+    expect(pointer(idle)).toBe("hidden");
+  });
+
+  it("stays while the controls show", () => {
+    expect(pointer(scenes.playing)).toBeNull();
+  });
+
+  it("comes back with the controls", () => {
+    const { container, rerender } = draw(idle);
+    expect(container.firstElementChild).toHaveAttribute(
+      "data-pointer",
+      "hidden",
+    );
+    rerender(page({ ...idle, controls: "shown" }));
+    expect(container.firstElementChild).not.toHaveAttribute("data-pointer");
+  });
+
+  it.each(["phonePortrait", "phoneLandscape"] as const)(
+    "is left alone in the %s layout",
+    (layout) => {
+      expect(pointer(idle, layout)).toBeNull();
+    },
+  );
+
+  const covered: [string, Partial<GrantedScene>][] = [
+    ["a panel", { open: { panel: "drawer" } }],
+    ["the shortcuts", { open: { panel: "shortcuts" } }],
+    ["a channel being tuned", { tuning: "9.1" }],
+    ["no signal", { failure: scenes.noSignal.failure }],
+    ["a failed tune", { failure: scenes.tuneFailed.failure }],
+    [
+      "a channel that cannot be had",
+      { failure: scenes.channelUnavailable.failure },
+    ],
+    [
+      "still watching",
+      {
+        now: scenes.stillWatching.now,
+        stillWatching: scenes.stillWatching.stillWatching,
+      },
+    ],
+    ["a channel number being typed", { numberEntry: "20" }],
+  ];
+
+  it.each(covered)("stays while %s shows", (_, change) => {
+    expect(pointer({ ...idle, ...change })).toBeNull();
+  });
+
+  it("is left alone without a way in", () => {
+    expect(pointer(scenes.private)).toBeNull();
+    expect(pointer(scenes.offline)).toBeNull();
   });
 });
 
