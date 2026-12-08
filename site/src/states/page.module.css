@@ -1,0 +1,58 @@
+/*
+ * What the full page states share. Each fills the screen in black, keeps the
+ * wordmark where the top bar has it, and centres one column. The column, its
+ * heading, the line under it and its row of buttons are the prompts' own
+ * (`prompts/prompt.module.css`), so the states and the prompts are sized the
+ * same way in every window.
+ */
+.page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  background: var(--color-black);
+  color: var(--color-text);
+}
+
+/* Centred by its margins, so a column taller than the screen scrolls from
+   its top, as a prompt does. */
+.page > * {
+  margin: auto;
+}
+
+/* Where the top bar has it. Its inset is the page's, `--pad-x`. */
+.wordmark {
+  position: absolute;
+  top: max(var(--inset-top), env(safe-area-inset-top));
+  left: max(var(--pad-x), env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  height: var(--target);
+  font-size: var(--text-wordmark);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-wordmark);
+}
+
+/* A window this narrow or short would bring the column under the wordmark. */
+@media (max-width: 840px), (max-height: 500px) {
+  .page > :not(.wordmark) {
+    padding-block: var(--target);
+  }
+}
+
+@media (max-height: 500px) {
+  .wordmark {
+    top: var(--space-8);
+  }
+}
+
+/* The offline screen's "Check now", with when the page last tried beside it. */
+.check {
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.checked {
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+}

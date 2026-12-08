@@ -1,7 +1,10 @@
-// Stub left by ticket 9. Ticket 25 replaces the body of this file and keeps
-// the props, which are what PlayerScreen passes. If something is missing,
-// stop and raise it instead of editing PlayerScreen.
 import type { ChannelNumber } from "@discord-tv/shared";
+import { useLayoutEffect, useRef, useState } from "react";
+import prompt from "../prompts/prompt.module.css";
+import { cx, ProgressBar, useHeld } from "../ui";
+import { HANDOFF, playHandoff } from "./motion";
+import page from "./page.module.css";
+import styles from "./Tuning.module.css";
 
 export interface TuningProps {
   /**
@@ -18,12 +21,54 @@ export interface TuningProps {
   } | null;
 }
 
-/** The whole page while a channel is tuned. */
+/**
+ * The whole page while a channel is tuned: black, with the channel number,
+ * what is on and a sweeping bar (D4). When the wait ends it fades out over
+ * the picture as that settles in, then leaves the page.
+ */
 export function Tuning({ tuning }: TuningProps) {
-  if (!tuning) return null;
+  const ref = useRef<HTMLDivElement>(null);
+  // Each part on its own: the page makes a new object every time it draws.
+  const leaves = tuning === null;
+  const number = useHeld(tuning?.number, leaves);
+  const name = useHeld(tuning?.name, leaves);
+  const title = useHeld(tuning?.title, leaves);
+  const [gone, setGone] = useState(tuning === null);
+  if (tuning !== null && gone) setGone(false);
+  const leaving = leaves && !gone;
+
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const fading = ref.current && playHandoff(ref.current, HANDOFF.text);
+    if (!fading) {
+      setGone(true);
+      return;
+    }
+    fading.onfinish = () => setGone(true);
+    // Tuning again before it has gone brings it straight back.
+    return () => fading.cancel();
+  }, [leaving]);
+
+  if (gone || number === undefined) return null;
+  const what = [name, title].filter(Boolean).join(", ");
+
   return (
-    <p data-stub>
-      Tuning (ticket 25): {tuning.number} {tuning.name}, {tuning.title}
-    </p>
+    <div
+      ref={ref}
+      role="status"
+      className={cx(page.page, prompt.scrim, styles.tuning)}
+      // The viewer can reach what is under it as soon as it starts to go.
+      inert={leaving}
+    >
+      <p className={cx(page.wordmark, styles.wordmark)} aria-hidden>
+        Discord TV
+      </p>
+      <div className={cx(prompt.column, styles.column)}>
+        <p className={styles.number}>{number}</p>
+        <p className={styles.line}>{what ? `Tuning ${what}` : "Tuning"}</p>
+        <ProgressBar label="Tuning" className={styles.bar} />
+        <p className={styles.wait}>This might take a few seconds.</p>
+      </div>
+    </div>
   );
 }

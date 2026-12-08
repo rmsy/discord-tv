@@ -1,0 +1,126 @@
+import { scenes } from "@discord-tv/shared/fixtures";
+import { render, screen } from "@testing-library/react";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axeViolations } from "../prompts/testing";
+import { HANDOFF } from "./motion";
+import { stubAnimate, stubReducedMotion } from "./testing";
+import { Tuning, type TuningProps } from "./Tuning";
+
+// What PlayerScreen gives it for the tuning scene: 9.1 is WCGO, with
+// Trivia Night Live on.
+const station = scenes.tuning.channels.find(({ number }) => number === "9.1");
+const tuning = {
+  number: "9.1",
+  name: station?.name ?? null,
+  title: station?.now?.title ?? null,
+};
+
+function draw(props: TuningProps) {
+  const { rerender, container } = render(<Tuning {...props} />);
+  return {
+    container,
+    change: (next: TuningProps) => rerender(<Tuning {...next} />),
+  };
+}
+
+const status = () => screen.queryByRole("status");
+
+let animate: ReturnType<typeof stubAnimate>;
+beforeEach(() => {
+  animate = stubAnimate();
+});
+afterEach(() => {
+  animate.restore();
+  vi.unstubAllGlobals();
+});
+
+describe("Tuning", () => {
+  it("is not in the page while no channel is being tuned", () => {
+    draw({ tuning: null });
+    expect(status()).not.toBeInTheDocument();
+  });
+
+  it("shows the channel number, what is on and that it might take a while", () => {
+    draw({ tuning });
+    expect(screen.getByText("9.1")).toBeVisible();
+    expect(screen.getByText("Tuning WCGO, Trivia Night Live")).toBeVisible();
+    expect(screen.getByRole("progressbar", { name: "Tuning" })).toBeVisible();
+    expect(screen.getByText("This might take a few seconds.")).toBeVisible();
+    expect(screen.getByText("Discord TV")).toBeVisible();
+  });
+
+  it("is announced without the wordmark, which the top bar already shows", () => {
+    draw({ tuning });
+    expect(screen.getByText("Discord TV")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+  });
+
+  it("names only the station when the guide has nothing for the channel", () => {
+    draw({ tuning: { ...tuning, title: null } });
+    expect(screen.getByText("Tuning WCGO")).toBeVisible();
+  });
+
+  it("says only that it is tuning for a channel the list does not have", () => {
+    draw({ tuning: { number: "44.1", name: null, title: null } });
+    expect(screen.getByText("44.1")).toBeVisible();
+    expect(screen.getByText("Tuning")).toBeVisible();
+  });
+
+  it("follows the channel when another is tuned before the first is ready", () => {
+    const { change } = draw({ tuning });
+    change({ tuning: { number: "11.1", name: "KLKE", title: null } });
+    expect(screen.getByText("11.1")).toBeVisible();
+    expect(screen.getByText("Tuning KLKE")).toBeVisible();
+  });
+
+  it("fades out with the handoff when the wait ends, then leaves", () => {
+    const { change } = draw({ tuning });
+    const screenBefore = status();
+    change({ tuning: null });
+
+    // Still there, showing what it showed, and out of the viewer's way.
+    expect(status()).toBe(screenBefore);
+    expect(status()).toHaveTextContent("Tuning WCGO, Trivia Night Live");
+    expect(status()).toHaveAttribute("inert");
+    expect(animate.played).toEqual([
+      expect.objectContaining({
+        element: screenBefore,
+        keyframes: HANDOFF.text.keyframes,
+        options: {
+          duration: HANDOFF.text.duration,
+          easing: HANDOFF.easing,
+          fill: "forwards",
+        },
+      }),
+    ]);
+
+    act(() => animate.played[0]?.onfinish?.());
+    expect(status()).not.toBeInTheDocument();
+  });
+
+  it("comes straight back if a channel is tuned while it fades", () => {
+    const { change } = draw({ tuning });
+    change({ tuning: null });
+    change({ tuning: { number: "11.1", name: "KLKE", title: null } });
+
+    expect(animate.played[0]?.cancel).toHaveBeenCalled();
+    expect(status()).not.toHaveAttribute("inert");
+    expect(screen.getByText("Tuning KLKE")).toBeVisible();
+  });
+
+  it("with reduced motion, leaves at once", () => {
+    stubReducedMotion(true);
+    const { change } = draw({ tuning });
+    change({ tuning: null });
+    expect(animate.played).toEqual([]);
+    expect(status()).not.toBeInTheDocument();
+  });
+
+  it("has nothing axe can find wrong", async () => {
+    const { container } = draw({ tuning });
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});

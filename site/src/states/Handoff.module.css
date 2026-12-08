@@ -1,0 +1,16 @@
+/* The box the picture settles in. It keeps the picture's slight scale and
+   blur inside, so on a phone held upright they do not spill over the page. */
+.frame {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.picture {
+  width: 100%;
+  height: 100%;
+}
+
+.picture[data-waiting] {
+  opacity: 0;
+}

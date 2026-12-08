@@ -1,8 +1,9 @@
-// Stub left by ticket 9. Ticket 25 replaces the body of this file. If it
-// needs something PlayerScreen does not pass, stop and raise it instead of
-// editing PlayerScreen.
+import { FullPage } from "./FullPage";
 
-/** The whole page when the home server refuses the passcode. */
+/**
+ * The whole page when the home server refuses the passcode (A3). It only
+ * says so: there is nowhere to type a passcode.
+ */
 export function Private() {
-  return <p data-stub>Private (ticket 25)</p>;
+  return <FullPage heading="Sorry, Discord TV is private." />;
 }
