@@ -2,7 +2,7 @@
 
 How Discord TV is built. What it does is in `docs/requirements.md`; this file is about the code. Requirement codes (T3, P4, D7) refer to that document.
 
-This is the starting architecture, written before any code. Tickets 6 and 10 fix the exact type names, routes and file names. "The stream" follows what the check tickets found on the real device (`docs/findings/`).
+This began as the starting architecture, written before any code. Ticket 6 has since fixed the contract (`shared/README.md`) and ticket 10 how the server's parts plug together ([How the server is wired](#how-the-server-is-wired)). "The stream" follows what the check tickets found on the real device (`docs/findings/`).
 
 ## Shape
 
@@ -29,7 +29,7 @@ shared/              API types and zod schemas used by site and server (frozen a
 server/
   index.ts           starts everything
   config.ts          every setting, read from the environment and validated
-  runtime.ts         state container, event bus, clock tick
+  runtime.ts         the clock, the log, the state container, the event bus and the clock tick
   core/              PURE, clock injected. No I/O, no Date.now(), no environment.
     state.ts         server state types
     index.ts         barrel; the only import path other code uses
@@ -47,7 +47,9 @@ server/
     channels.ts  guide.ts            (ticket 29)
     watch.ts  hls.ts                 (ticket 30)
     events.ts                        (ticket 31)
-  testing/           fake HDHomeRun, synthetic sample streams, fixtures
+  testing/           fake HDHomeRun, synthetic sample streams, fixtures (README.md says how to use each)
+    harness.ts       startTestServer: the whole server on the fake device and a clock the test moves
+    fake-clock.ts  capture-log.ts    that clock, and a log a test can read
 site/
   worker/            serves the app and /config
   src/main.tsx  App.tsx   entry, and the rule that picks the phone layouts
@@ -65,6 +67,81 @@ docs/                requirements, architecture, findings, deploy, runbook
 design/              the picked screens (reference only, never imported)
 scripts/             issue-start.sh
 ```
+
+## How the server is wired
+
+`server/index.ts` is the only place the parts are put together, and the tickets that fill the parts never edit it. It exports `startServer({ config, log, clock })`. `pnpm start` calls it with `loadConfig(process.env)` and the system clock, and a test calls it through `startTestServer` (`server/testing/README.md`) with the fake device's addresses and a clock it moves by hand.
+
+### Factories
+
+Each module exports a `create…` factory. It takes `{ config, runtime, log }` and the modules made before it, and returns the module without starting anything:
+
+```ts
+const runtime = createRuntime({ clock, log, sessions: config.sessions });
+const base = { config, runtime, log };
+
+const device = createDevice(base);
+const guide = createGuide({ ...base, device });
+const transcoder = createTranscoder({ ...base, device });
+const poller = createPoller({ ...base, device });
+const app = createApp({ ...base, device, guide, transcoder });
+```
+
+A module reaches another only through what its factory was given. Nothing imports a module's instance, and no module reads the environment: the settings arrive as `config`.
+
+### Starting and stopping
+
+`startServer` starts the parts in this order and resolves once the port is open:
+
+1. `device.start()` reads the lineup. If the device cannot be reached, the server does not start.
+2. `device.discover()` says how many tuners there are, and `runtime.set({ tuners: createTunerState(TunerCount) })` records it.
+3. `guide.start()` reads the guide's cache. It does not wait for a download.
+4. `poller.start()`, then `runtime.start()`, which starts the clock tick.
+5. The HTTP app listens on `config.host` and `config.port`, and `listening` is logged with the address.
+
+If any step fails, everything already started is stopped and `startServer` rejects. `pnpm start` then exits with status 1, and prints a wrong setting in plain words.
+
+`stop()` closes the HTTP server and its open connections first, because an open event stream or segment would keep it waiting. Then it stops the clock tick, the poller, the guide, the transcoder and the device. A part that fails to stop is logged and the rest still stop. Calling it twice is safe, and so is every module's `stop` when its `start` never ran.
+
+Until their tickets land, the stubs' `start` and `stop` do nothing, so that the server starts. A route's stub throws "not implemented", which the app answers as `server_error`.
+
+### The runtime
+
+`createRuntime` in `server/runtime.ts` makes the one thing every part shares. It holds the clock, the state and the events, and talks to nothing.
+
+- **The state** is `ServerState` from `core/state.ts`: `channels`, `tuners`, `sessions` and `guide`. Read it as `runtime.state`. It is never changed in place.
+- **`runtime.set({ channels, tuners, guide })`** replaces the parts it is given. The device module puts the channels friends can watch there, the guide module puts the parsed guide there, and whoever takes or frees a tuner puts the new `TunerState` there. The routes read the guide from the state, not from the guide module.
+- **Availability announces itself.** When a change to `tuners` changes which channels can be watched, `set` publishes `availability`. Nobody who takes or frees a tuner announces it.
+- **`runtime.applySessions(step)`** is the only way the sessions change. `step` is what a function of `core/sessions.ts` gave back. The runtime stores its state and publishes its effects in order: `viewers` and `channel-empty`.
+
+  ```ts
+  const step = heartbeat(runtime.state.sessions, id, interacted, now);
+  runtime.applySessions(step);
+  ```
+
+- **`runtime.events.on(type, listener)`** hears every event of one type, in the order they happened, and returns the function that stops it. An event published by a listener waits its turn. A listener that throws is logged and the others still hear.
+- **The tick.** Once started, the runtime runs `tickSessions` every second (`TICK_INTERVAL_MS`) and applies the result. A route calls `runtime.tick()` itself when it must not act on a session the next tick would drop.
+
+`Clock` is `now()` and `setTimeout(task, delayMs)`, which returns its own cancel. It is the only clock the server reads: anything that waits uses `runtime.clock.setTimeout`, never the global one, so that a test can move time. `Logger` writes one line of JSON for each event. The passcode, a `DeviceAuth`, a query string and anything about a viewer are never passed to it. As a second guard it blanks a passcode or a `DeviceAuth` that reaches it inside an address or a header.
+
+### The HTTP app
+
+`createApp` in `server/http/app.ts` registers every route of the contract once. In front of them, in this order:
+
+1. **The request log**: method, path, status and time taken. Never the query, which can carry the passcode. An HLS file that was served is not logged, because a page asks for one every second or so.
+2. **CORS**, for the site's origin alone. It wraps everything after it, so a refusal, an error and an unknown address all carry its headers.
+3. **The access check**, `createAccessCheck` in `access.ts`. No route runs without the passcode.
+
+A route is a factory too: `RouteFactory` is `(server: ServerContext) => Handler`, and `ServerContext` is `{ config, runtime, log, device, guide, transcoder }`. `createApp` calls each factory once as the server starts, so a route sets itself up there, by listening to `runtime.events` for example, and not on its first request. `createWatchRoutes` returns `watch`, `heartbeat` and `leave` together, because the three share whatever starts and stops a channel.
+
+An address or a method the contract does not have is answered `bad_request`. A route that throws is logged as `request_failed` and answered `server_error`.
+
+### Settings
+
+`loadConfig` in `server/config.ts` is the only place the environment is read. It names every setting that is missing or wrong at once, in a `ConfigError`. `SETTINGS` there lists them all, and `docs/deploy.md` (ticket 37) lists them for Isaac. Two are not in the ticket plan:
+
+- `HOST`: the address to listen on. `127.0.0.1` unless set, which is where Caddy reaches it.
+- `DEVICE_STREAM_URL`: where the device's streams are. Port 5004 of the device unless set. The fake device's streams are on another port, so tests set it.
 
 ## One channel, one tuner, one transcode
 
@@ -151,7 +228,7 @@ Tickets are cut by files, not by features, so that agents in separate worktrees 
 ## Tests
 
 - **Unit**: Vitest, with separate projects for `shared`, `server` and `site`. `server/core/` is tested on a fake clock with no I/O.
-- **Server against the fake device**: `server/testing/` has a fake HDHomeRun, a fake guide endpoint and sample streams generated by ffmpeg at test time (interlaced MPEG-2 with captions and two audio tracks, and an H.264 variant). Tests can make tuners busy, give no signal, fail a tune and tune slowly. CI installs ffmpeg and uses the x264 encoder.
+- **Server against the fake device**: `server/testing/` has a fake HDHomeRun, a fake guide endpoint and sample streams generated by ffmpeg at test time (interlaced MPEG-2 with captions and two audio tracks, and an H.264 variant). Tests can make tuners busy, give no signal, fail a tune and tune slowly. `startTestServer` in `server/testing/harness.ts` starts the whole server against the fake on a clock the test moves by hand, and keeps its log. CI installs ffmpeg and uses the x264 encoder.
 - **End to end**: Playwright in Chromium and WebKit against the fake device, the real server and the built site.
 - **Never in a test**: the real HDHomeRun, a broadcast recording, or Silicondust's servers (D22).
 - **On the real device**: the three check tickets at the start, and the rehearsal (ticket 42) at the end. All of them run on Isaac's dev Mac, never on the server Mac (D28).
