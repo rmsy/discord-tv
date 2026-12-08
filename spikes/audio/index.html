@@ -1,0 +1,261 @@
+<!doctype html>
+<!--
+  Test page for ticket 3: play one HLS folder and switch its audio tracks.
+
+    /                       hls.js, the labelled master playlist
+    /?master=master-ffmpeg.m3u8   ffmpeg's own master playlist
+    /?native=1              the browser's own HLS player (Safari, iPhone)
+
+  Everything a test needs is on window.spike. Throwaway code.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Audio track spike</title>
+    <style>
+      body {
+        font: 15px/1.4 system-ui;
+        margin: 12px;
+        background: #111;
+        color: #eee;
+      }
+      video {
+        width: 100%;
+        max-width: 720px;
+        background: #000;
+      }
+      button {
+        font: inherit;
+        padding: 10px 14px;
+        margin: 4px 4px 4px 0;
+      }
+      button[aria-pressed="true"] {
+        background: #fff;
+        color: #000;
+      }
+      pre {
+        white-space: pre-wrap;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <video id="v" controls playsinline></video>
+    <div id="tracks"></div>
+    <div>
+      <button id="cc">Captions on</button>
+      <button id="tone">Start tone meter</button>
+    </div>
+    <pre id="state"></pre>
+    <pre id="events"></pre>
+    <script src="/hls.js"></script>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const src = "/hls/" + (params.get("master") ?? "master.m3u8");
+      const video = document.getElementById("v");
+      const native = params.has("native") || !Hls.isSupported();
+      const events = [];
+      const note = (what, detail) => {
+        events.push({ t: Math.round(performance.now()), what, ...detail });
+        document.getElementById("events").textContent = events
+          .slice(-12)
+          .map((e) => JSON.stringify(e))
+          .join("\n");
+      };
+
+      let hls = null;
+      let player = "native";
+      let cues = 0;
+
+      // Captions: a counter that rises each time the cues on screen change, by
+      // the number then on screen. It shows captions are alive. It is not a
+      // count of cues.
+      function watchTextTracks() {
+        for (const track of video.textTracks) {
+          if (track.__watched) continue;
+          track.__watched = true;
+          track.addEventListener("cuechange", () => {
+            cues += track.activeCues?.length ?? 0;
+          });
+        }
+      }
+      video.textTracks.addEventListener("addtrack", watchTextTracks);
+
+      function tracks() {
+        if (hls) {
+          return hls.audioTracks.map((t, i) => ({
+            index: i,
+            name: t.name,
+            lang: t.lang,
+            characteristics: t.characteristics ?? null,
+            default: t.default,
+            selected: i === hls.audioTrack,
+          }));
+        }
+        return Array.from(video.audioTracks ?? []).map((t, i) => ({
+          index: i,
+          name: t.label,
+          lang: t.language,
+          kind: t.kind,
+          selected: t.enabled,
+        }));
+      }
+
+      function switchTo(i) {
+        note("switch asked", { to: i });
+        if (hls) hls.audioTrack = i;
+        else Array.from(video.audioTracks).forEach((t, j) => (t.enabled = j === i));
+        render();
+      }
+
+      function latency() {
+        if (hls) return hls.latency;
+        const s = video.seekable;
+        return s.length ? s.end(s.length - 1) - video.currentTime : null;
+      }
+
+      // Seconds between the frame on screen and now, by the playlist's
+      // EXT-X-PROGRAM-DATE-TIME. The same measure for both players.
+      function behindWall() {
+        const playing = hls
+          ? hls.playingDate?.getTime()
+          : video.getStartDate?.().getTime() + video.currentTime * 1000;
+        return playing ? (Date.now() - playing) / 1000 : null;
+      }
+
+      function captions(on) {
+        watchTextTracks();
+        for (const t of video.textTracks) {
+          if (t.kind === "captions" || t.kind === "subtitles") t.mode = on ? "showing" : "disabled";
+        }
+        if (hls) hls.subtitleDisplay = on;
+        const showing = Array.from(video.textTracks).filter((t) => t.mode === "showing").length;
+        note("captions", { on, textTracks: video.textTracks.length, showing });
+      }
+
+      // Tone meter: package.sh TONES=1 mixes 440 Hz into track 0, 880 into
+      // track 1, and so on. Whichever is loudest is the track heard.
+      let analyser = null;
+      function startTone() {
+        if (analyser) return;
+        const ctx = new AudioContext();
+        const node = ctx.createMediaElementSource(video);
+        analyser = ctx.createAnalyser();
+        // No smoothing and a short window, so a reading is the last 43 ms and a
+        // switch shows up as soon as it is heard.
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0;
+        node.connect(analyser);
+        analyser.connect(ctx.destination);
+        ctx.resume();
+      }
+      function tone() {
+        if (!analyser) return null;
+        const bins = new Float32Array(analyser.frequencyBinCount);
+        analyser.getFloatFrequencyData(bins);
+        const hz = analyser.context.sampleRate / analyser.fftSize;
+        const level = (f) => Math.max(...bins.slice(Math.round(f / hz) - 2, Math.round(f / hz) + 3));
+        const levels = [440, 880, 1320, 1760].map(level);
+        const best = levels.indexOf(Math.max(...levels));
+        return { track: levels[best] > -60 ? best : null, levels: levels.map((l) => Math.round(l)) };
+      }
+
+      function render() {
+        const box = document.getElementById("tracks");
+        box.replaceChildren(
+          ...tracks().map((t) => {
+            const b = document.createElement("button");
+            b.textContent = `${t.name} (${t.lang})`;
+            b.setAttribute("aria-pressed", String(t.selected));
+            b.onclick = () => switchTo(t.index);
+            return b;
+          }),
+        );
+      }
+
+      setInterval(() => {
+        const l = latency();
+        document.getElementById("state").textContent = JSON.stringify(
+          {
+            player,
+            time: +video.currentTime.toFixed(2),
+            behindLive: l == null ? null : +l.toFixed(2),
+            behindWall: behindWall()?.toFixed(2),
+            paused: video.paused,
+            readyState: video.readyState,
+            tracks: tracks(),
+            cues,
+            textTracks: Array.from(video.textTracks).map((t) => `${t.kind}/${t.label}/${t.mode}`),
+            tone: tone(),
+          },
+          null,
+          1,
+        );
+      }, 500);
+
+      if (native) {
+        video.src = src;
+        video.audioTracks?.addEventListener("addtrack", render);
+        video.audioTracks?.addEventListener("change", () => {
+          note("native change", { selected: tracks().findIndex((t) => t.selected) });
+          render();
+        });
+        video.addEventListener("loadedmetadata", render);
+      } else {
+        hls = new Hls();
+        player = "hls.js " + Hls.version;
+        for (const name of [
+          "MANIFEST_PARSED",
+          "AUDIO_TRACKS_UPDATED",
+          "AUDIO_TRACK_SWITCHING",
+          "AUDIO_TRACK_SWITCHED",
+          "SUBTITLE_TRACKS_UPDATED",
+          "ERROR",
+        ]) {
+          hls.on(Hls.Events[name], (_, data) => {
+            note(name, {
+              id: data.id,
+              details: typeof data.details === "string" ? data.details : undefined,
+              reason: data.error?.message,
+              fatal: data.fatal,
+              n: data.audioTracks?.length,
+            });
+            render();
+          });
+        }
+        hls.loadSource(src);
+        hls.attachMedia(video);
+      }
+      for (const e of ["waiting", "stalled", "seeking", "playing", "error"]) {
+        video.addEventListener(e, () =>
+          note("video " + e, { time: +video.currentTime.toFixed(2), error: video.error?.message }),
+        );
+      }
+
+      let ccOn = false;
+      document.getElementById("cc").onclick = () => captions((ccOn = !ccOn));
+      document.getElementById("tone").onclick = startTone;
+
+      window.spike = {
+        get player() {
+          return player;
+        },
+        tracks,
+        switchTo,
+        latency,
+        behindWall,
+        captions,
+        startTone,
+        tone,
+        events,
+        get cues() {
+          return cues;
+        },
+        get hls() {
+          return hls;
+        },
+      };
+    </script>
+  </body>
+</html>
