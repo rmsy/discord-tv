@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
@@ -90,8 +91,11 @@ async function bench(
     config?: Partial<Config>;
     timeouts?: Partial<TranscodeTimeouts>;
     deviceTimeouts?: Partial<DeviceTimeouts>;
-    /** Called with each stream as the device gives it, before it is read. */
-    onStream?: (stream: DeviceStream) => void;
+    /**
+     * What the supervisor is given in place of each stream as the device
+     * gives it, before it is read.
+     */
+    wrapStream?: (stream: DeviceStream) => DeviceStream;
   } = {},
 ): Promise<Bench> {
   const fake = await startFakeDevice();
@@ -129,9 +133,9 @@ async function bench(
     device: {
       ...device,
       openStream: async (...asked) => {
-        const stream = await device.openStream(...asked);
+        const opened = await device.openStream(...asked);
+        const stream = options.wrapStream?.(opened) ?? opened;
         streams.push(stream);
-        options.onStream?.(stream);
         return stream;
       },
     },
@@ -230,9 +234,110 @@ const tracksListed = (playlist: string): (string | undefined)[][] =>
       /LANGUAGE="([^"]*)"/.exec(line)?.[1],
     ]);
 
+/** Folders of stand-ins for ffmpeg, removed after the tests. */
+const standIns: string[] = [];
+
+/** What ffmpeg writes as its master playlist, to the line the server reads. */
+const FFMPEG_MASTER = [
+  "#EXTM3U",
+  '#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=640x360,AUDIO="group_aud"',
+  VIDEO_PLAYLIST,
+  "",
+].join("\n");
+
+/**
+ * A stand-in for ffmpeg that writes a picture's playlist and one for each
+ * audio track, with a new segment every `everyMs`, listing the newest two as
+ * ffmpeg does. After `segments` of them it stops writing and stops reading
+ * the stream, as a hung ffmpeg would, and stays until it is ended.
+ *
+ * @returns Its path, to be given as `ffmpegPath`.
+ */
+async function stallingFfmpeg(options: {
+  segments: number;
+  everyMs: number;
+}): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "discord-tv-stand-in-"));
+  standIns.push(folder);
+  const path = join(folder, "ffmpeg.mjs");
+  await writeFile(
+    path,
+    `#!/usr/bin/env node
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+const args = process.argv.slice(2);
+const after = (name) => args[args.indexOf(name) + 1];
+// The last is where each playlist goes, as ".../%v/index.m3u8".
+const where = args.at(-1);
+const dir = dirname(dirname(where));
+// "v:0,agroup:aud a:0,agroup:aud,default:yes a:1,agroup:aud": one per word.
+const playlists = after("-var_stream_map")
+  .split(" ")
+  .map((_, at) => where.replace("%v", String(at)));
+for (const path of playlists) mkdirSync(dirname(path), { recursive: true });
+writeFileSync(
+  join(dir, ${JSON.stringify(FFMPEG_MASTER_PLAYLIST)}),
+  ${JSON.stringify(FFMPEG_MASTER)},
+);
+let written = 0;
+const write = () => {
+  const listed = [written - 1, written].filter((n) => n >= 0);
+  const text = [
+    "#EXTM3U",
+    "#EXT-X-TARGETDURATION:2",
+    "#EXT-X-MEDIA-SEQUENCE:" + listed[0],
+    ...listed.flatMap((n) => ["#EXTINF:2.0,", "seg_" + String(n).padStart(5, "0") + ".ts"]),
+    "",
+  ].join("\\n");
+  for (const path of playlists) {
+    writeFileSync(path + ".tmp", text);
+    renameSync(path + ".tmp", path);
+  }
+  written += 1;
+  if (written < ${options.segments}) setTimeout(write, ${options.everyMs});
+  else process.stdin.pause();
+};
+process.stdin.resume();
+write();
+setInterval(() => undefined, 60_000);
+`,
+  );
+  await chmod(path, 0o755);
+  return path;
+}
+
+/**
+ * A stream that can be made to go quiet: the device's connection stays
+ * open, and nothing more reaches the supervisor.
+ */
+function quietable(): {
+  wrapStream: (stream: DeviceStream) => DeviceStream;
+  quiet: () => void;
+} {
+  let quiet = false;
+  return {
+    wrapStream: (stream) => ({
+      ...stream,
+      body: stream.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform: (chunk, passOn) => {
+            if (!quiet) passOn.enqueue(chunk);
+          },
+        }),
+      ),
+    }),
+    quiet: () => {
+      quiet = true;
+    },
+  };
+}
+
 beforeAll(() => ensureSamples(), 120_000);
 afterAll(async () => {
   await Promise.all(benches.map((made) => made.stop()));
+  await Promise.all(
+    standIns.map((folder) => rm(folder, { recursive: true, force: true })),
+  );
 });
 
 describe("a channel, from start to stop", () => {
@@ -396,7 +501,12 @@ describe("a channel that does not start", () => {
   });
 
   test("a stream that ends before it says what it carries is a failed tune, not a fault of the server", async () => {
-    const dropped = await bench({ onStream: (stream) => stream.close() });
+    const dropped = await bench({
+      wrapStream: (stream) => {
+        stream.close();
+        return stream;
+      },
+    });
     const started = dropped.transcoder.start(MPEG2.number);
     await expect(started.ready).rejects.toEqual(tuneError("tune_failed"));
     await expectFailed(dropped, MPEG2, started, {
@@ -522,6 +632,75 @@ describe.concurrent("channels started at the same time", () => {
       made.streams[0]!.close();
       await expectFailed(made, H264, started, {
         reason: "The device's stream ended",
+      });
+    },
+    START_MS,
+  );
+
+  test(
+    "a channel whose picture stops coming ends as no signal once it has had no new segment for a while",
+    async () => {
+      // Fifteen segments, 200 ms apart: the playlists list two from the
+      // second on, so only the newest one's name says the picture is still
+      // coming.
+      const made = await bench({
+        config: {
+          ffmpegPath: await stallingFfmpeg({ segments: 15, everyMs: 200 }),
+        },
+        timeouts: { stalledMs: 2_000 },
+      });
+      const asked = performance.now();
+      const started = made.transcoder.start(MPEG2.number);
+      await started.ready;
+      expect(started.folder()).toBe(made.dir(MPEG2));
+
+      await expectFailed(made, MPEG2, started, {
+        code: "no_signal",
+        reason: "No new picture for 2000 ms",
+      });
+      // Its last segment came 2.8 s after the stand-in began at the
+      // earliest, and two seconds went by with none after that.
+      expect(performance.now() - asked).toBeGreaterThanOrEqual(4_500);
+      // It was ready, and stays so for whoever asked before it stopped.
+      await started.ready;
+    },
+    START_MS,
+  );
+
+  test(
+    "a playlist that cannot be read leaves the limit to stop the channel",
+    async () => {
+      const made = await bench({
+        config: {
+          ffmpegPath: await stallingFfmpeg({ segments: 2, everyMs: 100 }),
+        },
+        timeouts: { stalledMs: 1_000 },
+      });
+      const started = made.transcoder.start(MPEG2.number);
+      await started.ready;
+      // Reading a folder fails, and not because it is not there.
+      const playlist = join(made.dir(MPEG2), VIDEO_PLAYLIST);
+      await rm(playlist);
+      await mkdir(playlist);
+      await expectFailed(made, MPEG2, started, {
+        code: "no_signal",
+        reason: "No new picture for 1000 ms",
+      });
+    },
+    START_MS,
+  );
+
+  test(
+    "a device that goes quiet and keeps the connection open ends the channel as no signal",
+    async () => {
+      const { wrapStream, quiet } = quietable();
+      const made = await bench({ wrapStream, timeouts: { stalledMs: 2_000 } });
+      const started = made.transcoder.start(H264.number);
+      await started.ready;
+      quiet();
+      await expectFailed(made, H264, started, {
+        code: "no_signal",
+        reason: "No new picture for 2000 ms",
       });
     },
     START_MS,
