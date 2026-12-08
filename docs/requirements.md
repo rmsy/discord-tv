@@ -30,7 +30,7 @@ The codes (A1, P3, T5) are there so tickets and conversations can point at a lin
 ## Channels and guide
 
 - **C1.** The channel list comes from the device, limited to regular ATSC 1.0 channels. Protected channels are hidden.
-- **C2.** What is on now and next for each channel, from Silicondust's free 3 day guide, refreshed once a day by the home server.
+- **C2.** What is on now and next for each channel, from Silicondust's free guide, refreshed once a day by the home server. The guide reaches about two days ahead (D29).
 - **C3.** Favorites, chosen by each viewer and stored only in their own browser. Nothing is ever taken from the device's favorites.
 - **C4.** The last channel and the volume are remembered in the browser.
 
@@ -104,3 +104,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **Scope**
 
 - **D28. This project only develops the application.** Isaac deploys it to the server Mac himself. Nothing in this project runs on the server Mac, and no ticket sets up or tests the router, the port forward, DNS, Caddy on the server, or keeping the Mac awake. Development and checks on real hardware happen on Isaac's dev Mac or in the cloud. The repo keeps deployment notes and example files for Isaac to use (`docs/deploy.md`, `docs/runbook.md`, `ops/`).
+
+**Guide**
+
+- **D29. The guide has two day tabs, "Today" and "Tomorrow".** The free guide reaches about two days ahead just after a download and about a day less just before the next one (`docs/findings/device.md`), so there is no third day. Each tab shows what the guide holds for that day, and a row ends where its data ends. The guide screens in `design/` still draw three tabs.

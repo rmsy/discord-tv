@@ -44,5 +44,6 @@ Some screens were drawn before the last decisions. The decisions in `docs/requir
 - **`Phone-landscape` says "Click to unmute".** On touch screens it is "Tap to unmute".
 - **Phone rows draw no star.** Each row has one (D15).
 - **Tab order differs** between `Channels-drawer` and `Phone-player`. D13 decides which tab opens.
+- **The guide has two day tabs** (D29). `Guide-peek` and `Phone-guide` draw three: "Tonight", "Tue 8" and "Wed 9". They are "Today" and "Tomorrow".
 
 The live canvas: https://claude.ai/artifact/1TSo63KQGQJfecK28xk7MX
