@@ -89,8 +89,8 @@ const HALF_HOUR_MS = 30 * 60_000;
 const SOMEONE = "whoever sent you the link";
 
 /**
- * Until ticket 34 fills `useTracks`, the page knows no tracks. The menu then
- * lists none.
+ * The tracks a picture has before `useTracks` fills them from the stream. Until
+ * the stream starts, the menu lists none.
  */
 const NO_TRACKS: StreamTracks = { captions: [], audio: [] };
 
@@ -371,7 +371,7 @@ function createPlayer() {
       update({ guideDay: day });
       void wantGuide();
     },
-    // Ticket 34's `useTracks` takes these two over.
+    // Placeholders: `useTracks` replaces these two.
     setCaptionTrack: () => {},
     setAudioTrack: () => {},
     keepWatching() {
