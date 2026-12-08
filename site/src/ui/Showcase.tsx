@@ -91,6 +91,15 @@ export function Showcase({ open = [] }: ShowcaseProps) {
   const listed =
     tab === "all" ? channels : channels.filter((channel) => channel.favorite);
 
+  // Two controls of one menu, as in the player: the first is underlined.
+  // The page has one popover, so they open the one "5 watching" opens.
+  const tracks = {
+    "aria-expanded": shown.has("popover"),
+    "aria-controls": "showcase-watching",
+    "aria-haspopup": "dialog",
+    onClick: () => toggle("popover"),
+  } as const;
+
   const captionMenu = (
     <div>
       <h2 className={styles.optionHeading}>Captions</h2>
@@ -232,8 +241,13 @@ export function Showcase({ open = [] }: ShowcaseProps) {
               onClick={() => setMuted(true)}
             />
           )}
-          <IconButton icon="captions" label="Captions" />
-          <IconButton icon="audio" label="Audio track" />
+          <IconButton icon="captions" label="Captions" {...tracks} />
+          <IconButton
+            icon="audio"
+            label="Audio track"
+            mark={false}
+            {...tracks}
+          />
           <IconButton icon="pictureInPicture" label="Picture in picture" />
           <IconButton icon="fullScreen" label="Full screen" />
           <IconButton icon="captions" label="Captions, phone" size="lg" />
