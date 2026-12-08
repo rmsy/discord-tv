@@ -405,10 +405,8 @@ describe("while the captions and audio menu is open", () => {
     draw(scenes.captionsAudio);
     expect(button("Captions")).toHaveAttribute("aria-expanded", "true");
     expect(button("Audio track")).toHaveAttribute("aria-expanded", "true");
-    // The primitive underlines an open control. This class takes that off.
-    const unmarked = styles.unmarked ?? "missing";
-    expect(button("Audio track")).toHaveClass(unmarked);
-    expect(button("Captions")).not.toHaveClass(unmarked);
+    expect(button("Captions")).toHaveAttribute("data-marked");
+    expect(button("Audio track")).not.toHaveAttribute("data-marked");
   });
 
   it("marks nothing else", () => {

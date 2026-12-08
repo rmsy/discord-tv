@@ -268,12 +268,7 @@ function ControlRow({ muted, volume, touch, open, actions }: ControlRowProps) {
         </>
       )}
       <IconButton icon="captions" label="Captions" {...tracks} />
-      <IconButton
-        icon="audio"
-        label="Audio track"
-        className={styles.unmarked}
-        {...tracks}
-      />
+      <IconButton icon="audio" label="Audio track" mark={false} {...tracks} />
       <IconButton
         icon="pictureInPicture"
         label="Picture in picture"

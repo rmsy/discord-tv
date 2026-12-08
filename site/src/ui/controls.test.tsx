@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
+import iconButtonCss from "./IconButton.module.css?raw";
 import { iconNames } from "./iconPaths";
 import { ListRow } from "./ListRow";
 import { LiveBadge } from "./LiveBadge";
@@ -91,6 +92,39 @@ describe("IconButton", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("is underlined while its menu is open", () => {
+    const { rerender } = render(
+      <IconButton icon="captions" label="Captions" aria-expanded={false} />,
+    );
+    const button = screen.getByRole("button", { name: "Captions" });
+    expect(button).not.toHaveAttribute("data-marked");
+
+    rerender(<IconButton icon="captions" label="Captions" aria-expanded />);
+    expect(button).toHaveAttribute("data-marked");
+  });
+
+  it("can say its menu is open without the underline", () => {
+    render(
+      <IconButton
+        icon="audio"
+        label="Audio track"
+        aria-expanded
+        mark={false}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Audio track" });
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(button).not.toHaveAttribute("data-marked");
+  });
+
+  it("draws the underline only where it says so", () => {
+    expect(iconButtonCss).toMatch(
+      /\.button\[data-marked\]\s*\{[^}]*box-shadow:/,
+    );
+    // A rule on `aria-expanded` would underline a button that asked not to be.
+    expect(iconButtonCss).not.toContain("[aria-expanded");
   });
 });
 

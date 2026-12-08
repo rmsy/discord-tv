@@ -148,12 +148,6 @@
   gap: var(--space-10);
 }
 
-/* "Audio track" opens the same menu as "Captions", which carries the mark. */
-.unmarked[aria-expanded="true"] {
-  border-radius: var(--radius-round);
-  box-shadow: none;
-}
-
 .progress {
   display: flex;
   align-items: center;
