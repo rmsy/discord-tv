@@ -8,7 +8,8 @@ import {
 } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addStyle, endAnimation } from "../ui/testing";
 import { GUIDE_SHEET_ID, GuideSheet, type GuideSheetProps } from "./GuideSheet";
 
 // The sheet writes times on the viewer's own clock. Here the viewer is in
@@ -97,21 +98,8 @@ it("draws nothing while it is closed", () => {
 });
 
 describe("while it slides away", () => {
-  // The page's stylesheets are not loaded here, so by default the sheet has
-  // no animation and leaves at once. This gives it one to wait for.
-  function animateLeaving() {
-    const style = document.createElement("style");
-    style.textContent = "[role=dialog] { animation-name: leave; }";
-    document.head.append(style);
-    onTestFinished(() => style.remove());
-  }
-
-  // jsdom has no AnimationEvent, so React listens there under the old name.
-  const endAnimation = (element: Element) =>
-    fireEvent(element, new Event("webkitAnimationEnd", { bubbles: true }));
-
   it("still shows the day it was on, with its rows, until it has gone", () => {
-    animateLeaving();
+    addStyle("[role=dialog] { animation-name: leave; }");
     const { props, rerender } = sheet({ guide: tomorrow });
     const titles = programmes().map((button) => button.textContent);
     rerender(<GuideSheet {...props} guide={null} />);

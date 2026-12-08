@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addStyle } from "../ui/testing";
 import { NumberEntry } from "./NumberEntry";
 import css from "./NumberEntry.module.css?raw";
 
@@ -7,14 +8,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// The page's stylesheets are not loaded here, so by default the entry has no
-// fade and leaves at once. This gives it one to wait for.
-function fadeOnLeaving() {
-  const sheet = document.createElement("style");
-  sheet.textContent = "[data-leaving] { transition-duration: 0.2s; }";
-  document.head.append(sheet);
-  onTestFinished(() => sheet.remove());
-}
+const fadeOnLeaving = () =>
+  addStyle("[data-leaving] { transition-duration: 0.2s; }");
 
 describe("Channel number entry", () => {
   it("draws nothing while no number is being typed", () => {
