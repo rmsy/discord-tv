@@ -159,6 +159,23 @@ export function loadConfig(
     );
   }
 
+  // Gone after a restart of the Mac, which is right for these.
+  const hlsDir = resolve(
+    read("HLS_DIR") ?? join(tmpdir(), "discord-tv", "hls"),
+  );
+  if (hlsDir.includes("%")) {
+    // ffmpeg reads % in these paths as a place to put a number. The whole
+    // path is shown: the % may be in the folder the server was started in,
+    // or in the temp folder.
+    const path = JSON.stringify(hlsDir);
+    problem(
+      "HLS_DIR",
+      read("HLS_DIR") === undefined
+        ? `must be set, because the temp folder's path has a %: ${path}`
+        : `must be a folder whose path has no %, not ${path}`,
+    );
+  }
+
   const config: Config = {
     port: wholeNumber("PORT", 8080, 1, 65535),
     host: read("HOST") ?? "127.0.0.1",
@@ -168,8 +185,7 @@ export function loadConfig(
     deviceStreamUrl: withoutTrailingSlash(deviceStream),
     encoder: encoder as Encoder,
     ffmpegPath: read("FFMPEG_PATH") ?? "ffmpeg",
-    // Gone after a restart of the Mac, which is right for these.
-    hlsDir: resolve(read("HLS_DIR") ?? join(tmpdir(), "discord-tv", "hls")),
+    hlsDir,
     guideUrl: withoutTrailingSlash(
       address("GUIDE_URL", {
         fallback: "https://api.hdhomerun.com/api/xmltv",
