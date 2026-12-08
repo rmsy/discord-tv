@@ -1,0 +1,62 @@
+/*
+ * A range input drawn as the canvas draws it: a 4px line, white up to a 14px
+ * round thumb. The input is as tall as any other control, so there is room
+ * to press, and the line runs through its middle.
+ */
+.slider {
+  --track: 4px;
+  --thumb: 14px;
+  /* Where the thumb's middle is: it stops half its width short of each end. */
+  --filled: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--volume));
+
+  flex: none;
+  width: 96px;
+  height: var(--target);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: var(--track);
+  border-radius: calc(var(--track) / 2);
+  background: linear-gradient(
+    90deg,
+    var(--line-strong) var(--filled),
+    var(--slider-track) var(--filled)
+  );
+}
+
+.slider::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  /* Centred on the line. */
+  margin-top: calc((var(--track) - var(--thumb)) / 2);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--line-strong);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.slider::-moz-range-track {
+  height: var(--track);
+  border-radius: calc(var(--track) / 2);
+  background: var(--slider-track);
+}
+
+.slider::-moz-range-progress {
+  height: var(--track);
+  border-radius: calc(var(--track) / 2);
+  background: var(--line-strong);
+}
+
+.slider::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--line-strong);
+}

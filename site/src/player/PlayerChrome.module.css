@@ -1,0 +1,188 @@
+/*
+ * The chrome covers the screen and sits above the drawer and the guide
+ * sheet, so nothing in it takes a press but the two groups of controls.
+ */
+.chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-overlay) var(--ease-standard);
+}
+
+.cluster,
+.controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  pointer-events: auto;
+}
+
+/*
+ * Hidden, it is only unseen: a press goes through to the picture, and the
+ * controls can still take the keyboard's focus, which brings it back.
+ */
+.chrome[data-controls="hidden"] {
+  opacity: 0;
+}
+
+.chrome[data-controls="hidden"] :is(.cluster, .controls) {
+  pointer-events: none;
+}
+
+/* The shades */
+
+.shadeTop,
+.shadeBottom {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.shadeTop {
+  top: 0;
+  height: var(--shade-top-height);
+  background: var(--shade-top);
+}
+
+/* As tall as the canvas draws it where there is no row of channel cards. */
+.shadeBottom {
+  bottom: 0;
+  height: 360px;
+  background: var(--shade-bottom);
+}
+
+/*
+ * The drawer has a shade of its own, and these are drawn over its rows. They
+ * fade out across the last stretch before the drawer, where its own shade
+ * has grown dark enough to take over.
+ */
+.chrome[data-beside-drawer] :is(.shadeTop, .shadeBottom) {
+  --drawer-edge: calc(100% - var(--inset-x) - var(--drawer-width));
+
+  mask-image: linear-gradient(
+    90deg,
+    var(--color-black) calc(var(--drawer-edge) - 88px),
+    transparent var(--drawer-edge)
+  );
+}
+
+/* The top bar */
+
+.topBar {
+  position: absolute;
+  inset: var(--inset-top) var(--inset-x) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-24);
+}
+
+.wordmark {
+  font-size: var(--text-wordmark);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-wordmark);
+  white-space: nowrap;
+}
+
+.cluster {
+  gap: var(--space-12);
+}
+
+/* What is playing, the controls, and the progress beneath them */
+
+.bottom {
+  position: absolute;
+  inset: auto var(--inset-x) var(--inset-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-18);
+}
+
+.row {
+  display: flex;
+  /* In a window too narrow for both, the controls go beneath. */
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-16) var(--space-24);
+}
+
+.nowPlaying {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.channel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  white-space: nowrap;
+}
+
+.title {
+  /* At most two lines. The padding keeps the tails of letters from being
+     cut off with the rest, and the margin gives its room back. */
+  display: -webkit-box;
+  margin-bottom: -0.12em;
+  padding-bottom: 0.12em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-title-xl);
+  font-weight: var(--weight-light);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-title);
+}
+
+.line {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.controls {
+  gap: var(--space-10);
+}
+
+/* "Audio track" opens the same menu as "Captions", which carries the mark. */
+.unmarked[aria-expanded="true"] {
+  border-radius: var(--radius-round);
+  box-shadow: none;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+}
+
+.bar {
+  flex: 1;
+}
+
+/* Beside the drawer: smaller, in the bottom left, the controls beneath. */
+
+.chrome[data-beside-drawer] .bottom {
+  right: auto;
+  width: min(560px, 100% - var(--drawer-width) - 3 * var(--inset-x));
+}
+
+.chrome[data-beside-drawer] .row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-16);
+}
+
+.chrome[data-beside-drawer] .nowPlaying {
+  flex: none;
+}
+
+.chrome[data-beside-drawer] .title {
+  font-size: var(--text-title-lg);
+}

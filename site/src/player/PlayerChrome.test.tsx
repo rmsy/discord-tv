@@ -1,0 +1,420 @@
+import { scenes, type GrantedScene } from "@discord-tv/shared/fixtures";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { PlayerChrome, type PlayerChromeProps } from "./PlayerChrome";
+import styles from "./PlayerChrome.module.css";
+import type { Panel } from "./PlayerScreen";
+import { IDLE_MS } from "./useIdle";
+
+// Times show on the viewer's own clock. The scenes are set in Chicago.
+beforeAll(() => {
+  vi.stubEnv("TZ", "America/Chicago");
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
+function spies(): PlayerChromeProps["actions"] {
+  return {
+    setMuted: vi.fn(),
+    setVolume: vi.fn(),
+    togglePictureInPicture: vi.fn(),
+    toggleFullScreen: vi.fn(),
+    setControls: vi.fn(),
+    open: vi.fn(),
+    close: vi.fn(),
+  };
+}
+
+/** What PlayerScreen gives the chrome for a scene, on a desktop. */
+function given(
+  scene: GrantedScene,
+  changes: Partial<PlayerChromeProps> = {},
+): PlayerChromeProps {
+  const on = scene.picture?.channel;
+  return {
+    channel: scene.channels.find(({ number }) => number === on) ?? null,
+    now: scene.now,
+    watching: Object.values(scene.viewers).reduce((sum, n) => sum + n, 0),
+    muted: scene.muted,
+    volume: scene.remembered.volume,
+    touch: false,
+    controls: scene.controls,
+    open: scene.open?.panel ?? null,
+    actions: spies(),
+    ...changes,
+  };
+}
+
+function draw(scene: GrantedScene, changes?: Partial<PlayerChromeProps>) {
+  const props = given(scene, changes);
+  const { container } = render(<PlayerChrome {...props} />);
+  return { actions: props.actions, chrome: container.firstElementChild };
+}
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const controls = () => within(screen.getByRole("group", { name: "Controls" }));
+
+describe("the playing scene", () => {
+  it("has the wordmark, how many are watching, and the two pills", () => {
+    draw(scenes.playing);
+    const bar = within(screen.getByRole("banner"));
+    expect(bar.getByText("Discord TV")).toBeVisible();
+    expect(
+      bar.getAllByRole("button").map((control) => control.textContent),
+    ).toEqual(["5 watching", "Channels", "Guide"]);
+  });
+
+  it("says what is playing", () => {
+    draw(scenes.playing);
+    expect(screen.getByText("Live")).toBeVisible();
+    expect(screen.getByText("7.1 WDTV")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Friday Night Football" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Harbor City at Lakeview, until 10:00 PM"),
+    ).toBeVisible();
+  });
+
+  it("shows how far through the programme is, between its two times", () => {
+    draw(scenes.playing);
+    const bar = screen.getByRole("progressbar", { name: "Programme progress" });
+    // 8:52 PM in a programme from 7:00 to 10:00.
+    expect(bar).toHaveAttribute("aria-valuenow", "62");
+    expect(bar.parentElement).toHaveTextContent(/^7:0010:00$/);
+  });
+
+  it("names each control", () => {
+    draw(scenes.playing);
+    expect(
+      controls()
+        .getAllByRole("button")
+        .map((control) => control.getAttribute("aria-label")),
+    ).toEqual([
+      "Mute",
+      "Captions",
+      "Audio track",
+      "Picture in picture",
+      "Full screen",
+    ]);
+    expect(controls().getByRole("slider", { name: "Volume" })).toHaveValue(
+      "70",
+    );
+  });
+
+  it("draws no channel cards and no tuner count", () => {
+    const { chrome } = draw(scenes.playing);
+    // Every channel but the one that is on is named nowhere in the chrome.
+    for (const { number, name } of scenes.playing.channels) {
+      if (number !== "7.1") expect(chrome).not.toHaveTextContent(name);
+    }
+    expect(chrome).not.toHaveTextContent(/tuner|in use/i);
+  });
+
+  it("marks nothing as open", () => {
+    draw(scenes.playing);
+    for (const control of screen.getAllByRole("button", { expanded: false })) {
+      expect(control).toHaveAttribute("aria-haspopup", "dialog");
+    }
+    expect(screen.queryByRole("button", { expanded: true })).toBeNull();
+  });
+});
+
+describe("each control calls its action and nothing else", () => {
+  const presses: [
+    string | RegExp,
+    keyof PlayerChromeProps["actions"],
+    unknown[],
+  ][] = [
+    ["Mute", "setMuted", [true]],
+    ["Captions", "open", ["captions-audio"]],
+    ["Audio track", "open", ["captions-audio"]],
+    ["Picture in picture", "togglePictureInPicture", []],
+    ["Full screen", "toggleFullScreen", []],
+    ["5 watching", "open", ["watching"]],
+    ["Channels", "open", ["drawer"]],
+    ["Guide", "open", ["guide"]],
+  ];
+
+  it.each(presses)("%s", async (name, action, args) => {
+    const { actions } = draw(scenes.playing);
+    await userEvent.click(button(name));
+
+    expect(actions[action]).toHaveBeenCalledExactlyOnceWith(...args);
+    for (const [other, spy] of Object.entries(actions)) {
+      if (other !== action) expect(spy).not.toHaveBeenCalled();
+    }
+  });
+
+  it("the volume slider", () => {
+    const { actions } = draw(scenes.playing);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveAttribute("aria-valuetext", "70%");
+
+    fireEvent.change(slider, { target: { value: "45" } });
+    expect(actions.setVolume).toHaveBeenCalledExactlyOnceWith(0.45);
+    expect(actions.setMuted).not.toHaveBeenCalled();
+  });
+
+  it("the volume slider sits on a step, and says where it is", () => {
+    draw(scenes.playing, { volume: 0.72 });
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveValue("70");
+    expect(slider).toHaveAttribute("aria-valuetext", "70%");
+    expect(slider.style.getPropertyValue("--volume")).toBe("0.7");
+  });
+
+  it("the volume slider keeps the keys it moves on from the page's shortcuts", () => {
+    const onKeyDown = vi.fn<(event: KeyboardEvent) => void>();
+    document.body.addEventListener("keydown", onKeyDown);
+    draw(scenes.playing);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+
+    for (const key of ["ArrowLeft", "ArrowUp", "PageDown", "Home", "End"]) {
+      fireEvent.keyDown(slider, { key });
+    }
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    for (const key of ["m", "g", "Escape", "Tab"]) {
+      fireEvent.keyDown(slider, { key });
+    }
+    expect(onKeyDown).toHaveBeenCalledTimes(4);
+    document.body.removeEventListener("keydown", onKeyDown);
+  });
+
+  const openers = presses.flatMap(([name, action, [panel]]) =>
+    action === "open" ? [[name, panel as Panel] as const] : [],
+  );
+
+  it.each(openers)("%s closes what it opened", async (name, open) => {
+    const { actions } = draw(scenes.playing, { open });
+    expect(button(name)).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(button(name));
+    expect(actions.close).toHaveBeenCalledOnce();
+    expect(actions.open).not.toHaveBeenCalled();
+  });
+});
+
+describe("the muted scene", () => {
+  it("has the solid pill in place of the mute button and the slider", async () => {
+    const { actions } = draw(scenes.muted);
+    expect(screen.queryByRole("button", { name: "Mute" })).toBeNull();
+    expect(screen.queryByRole("slider")).toBeNull();
+    // The pill takes their place: it is the first of the controls.
+    expect(controls().getAllByRole("button")[0]).toBe(
+      button("Click to unmute"),
+    );
+
+    await userEvent.click(button("Click to unmute"));
+    expect(actions.setMuted).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("reads Tap to unmute on a touch screen", () => {
+    draw(scenes.muted, { touch: true });
+    expect(button("Tap to unmute")).toBeVisible();
+    expect(screen.queryByText("Click to unmute")).toBeNull();
+  });
+
+  it("keeps the keyboard's focus when the pill and the mute button swap", () => {
+    const props = given(scenes.muted);
+    const { rerender } = render(<PlayerChrome {...props} />);
+
+    // However the sound changed: a press, or the M key.
+    button("Click to unmute").focus();
+    rerender(<PlayerChrome {...props} muted={false} />);
+    expect(button("Mute")).toHaveFocus();
+
+    rerender(<PlayerChrome {...props} muted />);
+    expect(button("Click to unmute")).toHaveFocus();
+  });
+
+  it("leaves focus alone when it was somewhere else", () => {
+    const props = given(scenes.muted);
+    const { rerender } = render(<PlayerChrome {...props} />);
+    button("Guide").focus();
+    rerender(<PlayerChrome {...props} muted={false} />);
+    expect(button("Guide")).toHaveFocus();
+  });
+
+  it("does not take focus back when the controls return from under the guide", () => {
+    const props = given(scenes.playing);
+    const { rerender } = render(<PlayerChrome {...props} />);
+    button("Mute").focus();
+    rerender(<PlayerChrome {...props} open="guide" />);
+    button("Guide").focus();
+    rerender(<PlayerChrome {...props} />);
+    expect(button("Guide")).toHaveFocus();
+  });
+});
+
+describe("the idle scene", () => {
+  it("is marked as hidden, which is what the stylesheet fades", () => {
+    const { chrome } = draw(scenes.idleCaptions);
+    expect(chrome).toHaveAttribute("data-controls", "hidden");
+  });
+
+  it("can still take the keyboard's focus", async () => {
+    draw(scenes.idleCaptions);
+    await userEvent.tab();
+    expect(button("5 watching")).toHaveFocus();
+  });
+
+  it("is shown in the playing scene", () => {
+    const { chrome } = draw(scenes.playing);
+    expect(chrome).toHaveAttribute("data-controls", "shown");
+  });
+});
+
+// How the wait behaves is in useIdle.test.tsx. These check the chrome uses it.
+describe("when the viewer is still", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("asks to hide, and to come back when the pointer moves", () => {
+    const props = given(scenes.playing);
+    const { rerender } = render(<PlayerChrome {...props} />);
+    vi.advanceTimersByTime(IDLE_MS - 1);
+    expect(props.actions.setControls).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(props.actions.setControls).toHaveBeenLastCalledWith("hidden");
+
+    rerender(<PlayerChrome {...props} controls="hidden" />);
+    fireEvent.pointerMove(document, { screenX: 40, pointerType: "mouse" });
+    expect(props.actions.setControls).toHaveBeenLastCalledWith("shown");
+  });
+
+  it.each(["drawer", "guide", "captions-audio", "watching"] as const)(
+    "stays while the %s is open",
+    (open) => {
+      const { actions } = draw(scenes.playing, { open });
+      vi.advanceTimersByTime(IDLE_MS * 2);
+      expect(actions.setControls).not.toHaveBeenCalled();
+    },
+  );
+
+  it("stays while the mouse rests on one of its controls", () => {
+    const { actions } = draw(scenes.playing);
+    fireEvent.pointerMove(button("Full screen"), {
+      screenX: 80,
+      pointerType: "mouse",
+    });
+    vi.advanceTimersByTime(IDLE_MS * 2);
+    expect(actions.setControls).not.toHaveBeenCalled();
+  });
+});
+
+describe("a channel with no guide data", () => {
+  const scene: GrantedScene = {
+    ...scenes.fullLineupDrawer,
+    open: null,
+    picture: { ...scenes.playing.picture!, channel: "55.12" },
+  };
+
+  it("shows the channel alone, with every control", () => {
+    draw(scene);
+    expect(screen.getByText("Live")).toBeVisible();
+    expect(screen.getByText("55.12 EMLW")).toBeVisible();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText(/until/i)).toBeNull();
+    expect(controls().getAllByRole("button")).toHaveLength(5);
+  });
+});
+
+describe("a programme with no episode", () => {
+  it("says only when it ends", () => {
+    draw(scenes.fullLineupDrawer, { open: null });
+    expect(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(screen.getByText(/^Until \d+:\d\d [AP]M$/)).toBeVisible();
+  });
+});
+
+describe("before there is a picture", () => {
+  it("shows only the top bar", () => {
+    draw(scenes.tuneFailedNothingToStayOn);
+    expect(screen.getByText("Discord TV")).toBeVisible();
+    expect(
+      screen.getAllByRole("button").map((control) => control.textContent),
+    ).toEqual(["Channels", "Guide"]);
+    expect(screen.queryByRole("group", { name: "Controls" })).toBeNull();
+    expect(screen.queryByText("Live")).toBeNull();
+  });
+
+  it("leaves out the count while nobody is watching", () => {
+    draw(scenes.firstVisit);
+    expect(screen.queryByText(/watching/)).toBeNull();
+  });
+});
+
+describe("beside the drawer", () => {
+  it("keeps what is playing and the controls, without the progress bar", () => {
+    const { chrome } = draw(scenes.drawerAll);
+    expect(chrome).toHaveAttribute("data-beside-drawer");
+    expect(
+      screen.getByRole("heading", { name: "Friday Night Football" }),
+    ).toBeVisible();
+    expect(controls().getAllByRole("button")).toHaveLength(5);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(button("Channels")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("is not arranged for the drawer otherwise", () => {
+    const { chrome } = draw(scenes.playing);
+    expect(chrome).not.toHaveAttribute("data-beside-drawer");
+  });
+});
+
+describe("under the guide", () => {
+  it("keeps only the top bar", () => {
+    draw(scenes.guideToday);
+    expect(
+      screen.getAllByRole("button").map((control) => control.textContent),
+    ).toEqual(["5 watching", "Channels", "Guide"]);
+    expect(button("Guide")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("group", { name: "Controls" })).toBeNull();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+});
+
+describe("while the captions and audio menu is open", () => {
+  it("marks both controls as open and underlines Captions alone", () => {
+    draw(scenes.captionsAudio);
+    expect(button("Captions")).toHaveAttribute("aria-expanded", "true");
+    expect(button("Audio track")).toHaveAttribute("aria-expanded", "true");
+    // The primitive underlines an open control. This class takes that off.
+    const unmarked = styles.unmarked ?? "missing";
+    expect(button("Audio track")).toHaveClass(unmarked);
+    expect(button("Captions")).not.toHaveClass(unmarked);
+  });
+
+  it("marks nothing else", () => {
+    draw(scenes.captionsAudio);
+    expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(2);
+  });
+});
+
+describe("while who is watching is open", () => {
+  it("marks the count", () => {
+    draw(scenes.watching);
+    expect(screen.getAllByRole("button", { expanded: true })).toEqual([
+      button("5 watching"),
+    ]);
+  });
+});
