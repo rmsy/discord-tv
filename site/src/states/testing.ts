@@ -6,7 +6,9 @@ export interface PlayedAnimation {
   keyframes: Keyframe[];
   options: KeyframeAnimationOptions;
   cancel: () => void;
-  onfinish: (() => void) | null;
+  addEventListener: (type: "finish", listener: () => void) => void;
+  /** Ends it, as the browser does when its time is up. */
+  finish: () => void;
 }
 
 /**
@@ -21,12 +23,14 @@ export function stubAnimate() {
     keyframes: Keyframe[],
     options: KeyframeAnimationOptions,
   ) {
+    const listeners: (() => void)[] = [];
     const animation: PlayedAnimation = {
       element: this,
       keyframes,
       options,
       cancel: vi.fn(),
-      onfinish: null,
+      addEventListener: (_type, listener) => listeners.push(listener),
+      finish: () => listeners.forEach((listener) => listener()),
     };
     played.push(animation);
     return animation;

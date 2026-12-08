@@ -97,7 +97,7 @@ describe("Tuning", () => {
       }),
     ]);
 
-    act(() => animate.played[0]?.onfinish?.());
+    act(() => animate.played[0]?.finish());
     expect(status()).not.toBeInTheDocument();
   });
 
@@ -117,6 +117,45 @@ describe("Tuning", () => {
     change({ tuning: null });
     expect(animate.played).toEqual([]);
     expect(status()).not.toBeInTheDocument();
+  });
+
+  it("keeps the keyboard off the controls it covers, and gives it back", () => {
+    const page = (tuned: TuningProps["tuning"]) => (
+      <>
+        <button>Under</button>
+        <Tuning tuning={tuned} />
+        <button>Over</button>
+      </>
+    );
+    const { rerender } = render(page(null));
+    act(() => screen.getByRole("button", { name: "Under" }).focus());
+
+    rerender(page(tuning));
+    expect(status()).toHaveFocus();
+    act(() => screen.getByRole("button", { name: "Under" }).focus());
+    expect(status()).toHaveFocus();
+    // A prompt raised over it is in front, so it may take the keyboard.
+    act(() => screen.getByRole("button", { name: "Over" }).focus());
+    expect(screen.getByRole("button", { name: "Over" })).toHaveFocus();
+
+    act(() => status()?.focus());
+    rerender(page(null));
+    expect(screen.getByRole("button", { name: "Under" })).toHaveFocus();
+  });
+
+  it("leaves even if the fade never reports its end", () => {
+    vi.useFakeTimers();
+    try {
+      const { change } = draw({ tuning });
+      change({ tuning: null });
+      expect(status()).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(HANDOFF.text.duration * 2);
+      });
+      expect(status()).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("has nothing axe can find wrong", async () => {
