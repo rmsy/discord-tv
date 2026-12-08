@@ -122,7 +122,12 @@ Until their tickets land, the modules' stubs do nothing in `start` and `stop`, s
 - **`runtime.events.on(type, listener)`** hears every event of one type, in the order they happened, and returns the function that stops it. An event published by a listener waits its turn. A listener that throws is logged and the others still hear.
 - **The tick.** Once started, the runtime runs `tickSessions` every second (`TICK_INTERVAL_MS`) and applies the result. A route calls `runtime.tick()` itself when it must not act on a session the next tick would drop.
 
-`Clock` is `now()` and `setTimeout(task, delayMs)`, which returns its own cancel. It is the clock the server reads, so that a test can move time: whatever waits for a moment of the server's own, as the session tick does, uses `runtime.clock.setTimeout` and never the global one. One wait is on the real clock today: `device.discover()` gives the device 10 seconds to answer, with `AbortSignal.timeout`. `Logger` writes one line of JSON for each event. The passcode, a `DeviceAuth`, a query string and anything about a viewer are never passed to it. As a second guard it blanks a passcode or a `DeviceAuth` that reaches it inside an address or a header.
+`Clock` is `now()` and `setTimeout(task, delayMs)`, which returns its own cancel. It is the clock the server reads, so that a test can move time. What time it is always comes from `runtime.clock.now()`. Which clock a wait uses depends on what it waits for:
+
+- **A moment in the server's own time** uses `runtime.clock.setTimeout`, never the global one, so that a test moves it by hand. The session tick (which also checks the idle timeout against `now()`), when the poller next asks and when the next guide download is due are all of this kind.
+- **How long to wait for the device or ffmpeg** uses the real clock: `AbortSignal.timeout`, or the global `setTimeout`. The limit on one request to the device, on a tune, on ffmpeg's first segments and on ffmpeg stopping are all of this kind. `device.discover()`, for one, gives the device 10 seconds to answer with `AbortSignal.timeout`. The device and ffmpeg run in real time, even under `startTestServer`, so such a limit kept on the fake clock would never pass unless a test moved time, and a test that moves two hours to expire sessions would end every one at once.
+
+`Logger` writes one line of JSON for each event. The passcode, a `DeviceAuth`, a query string and anything about a viewer are never passed to it. As a second guard it blanks a passcode or a `DeviceAuth` that reaches it inside an address or a header.
 
 ### The HTTP app
 
