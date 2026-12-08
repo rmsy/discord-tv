@@ -1,0 +1,67 @@
+# An example for Isaac to copy outside the repo and edit. Nothing in the repo
+# installs or runs it. The steps are in docs/deploy.md.
+#
+# It serves tv-home.isaacmoore.me over HTTPS with a certificate that Caddy gets
+# and renews by itself, and passes every request to the home server on this
+# Mac.
+#
+# Three things are yours: YOUR_USER below, and the two choices marked
+# "YOURS TO CHOOSE". After any edit, check the file:
+#
+#     caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile
+
+{
+	# The router forwards TCP only, and HTTP/3 travels over UDP.
+	servers {
+		protocols h1 h2
+	}
+
+	# Friends' browsers put the passcode in the address of many requests, as
+	# ?passcode=... (docs/deploy.md, "The passcode and Caddy's log"). So:
+	#   - there is no access log: do not add a `log` line to the site below;
+	#   - the log Caddy keeps about itself has the passcode cut out of every
+	#     address it writes, which is what the filter does. Keep it.
+	log {
+		output file /Users/YOUR_USER/Library/Logs/discord-tv/caddy.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete passcode
+				}
+			}
+		}
+	}
+}
+
+# YOURS TO CHOOSE: the outside port.
+#
+# The router forwards one outside TCP port to port 443 on this Mac, where
+# Caddy listens. This file is the same whichever outside port that is.
+#   - Outside port 443: nothing more to do.
+#   - Any other outside port: friends' browsers need it in the address, so
+#     HOME_SERVER_URL in site/wrangler.jsonc gains it, as in
+#     https://tv-home.isaacmoore.me:8443, and the certificate needs the DNS
+#     challenge below.
+tv-home.isaacmoore.me {
+	# YOURS TO CHOOSE: the certificate challenge, which is how Caddy proves
+	# the name is yours. Pick the one that fits the outside port.
+	#   - TLS-ALPN: needs outside port 443 to reach Caddy. Nothing to add
+	#     here.
+	#   - HTTP: needs outside port 80 forwarded to port 80 on this Mac as
+	#     well. Nothing to add here.
+	#   - DNS: works with any outside port. Needs a Caddy built with your DNS
+	#     provider's module, and a token for it in the environment file.
+	#     Uncomment the three lines below (written for Cloudflare) and follow
+	#     "The DNS challenge" in docs/deploy.md.
+	#
+	# tls {
+	# 	dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	# }
+
+	# The home server, at its HOST and PORT settings.
+	reverse_proxy 127.0.0.1:8080
+}

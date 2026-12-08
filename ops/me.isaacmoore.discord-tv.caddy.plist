@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  An example launchd service for Isaac to install himself (docs/deploy.md).
+  Nothing in the repo installs or runs it.
+
+  It starts Caddy when the Mac starts, and starts it again whenever it exits.
+  Caddy answers friends' browsers over HTTPS and passes each request to the
+  home server.
+
+  Placeholders: YOUR_USER, the folders that follow it, and where caddy is.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>me.isaacmoore.discord-tv.caddy</string>
+
+	<!-- Not root. macOS lets any user listen on ports 80 and 443. -->
+	<key>UserName</key>
+	<string>YOUR_USER</string>
+
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/caddy</string>
+		<string>run</string>
+		<string>--config</string>
+		<string>/Users/YOUR_USER/.config/discord-tv/Caddyfile</string>
+		<string>--adapter</string>
+		<string>caddyfile</string>
+	</array>
+
+	<!-- Caddy keeps its certificates under HOME. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/YOUR_USER</string>
+	</dict>
+
+	<!-- At boot, and again every time it exits, at most once in 10 seconds. -->
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+
+	<!-- Live video passes through it: no background limits. -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
+
+	<!--
+	  What Caddy says before it has read the Caddyfile, such as why it could
+	  not. Everything after that goes to caddy.log, which the Caddyfile names.
+	-->
+	<key>StandardOutPath</key>
+	<string>/Users/YOUR_USER/Library/Logs/discord-tv/caddy-start.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/YOUR_USER/Library/Logs/discord-tv/caddy-start.log</string>
+</dict>
+</plist>

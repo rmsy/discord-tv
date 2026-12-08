@@ -1,0 +1,291 @@
+#!/bin/sh
+# Checks the example files in ops/ and the scripts beside them:
+#
+#     ops/validate.sh
+#
+# Run it where development happens, the dev Mac or the cloud, and never on
+# the server Mac. It installs nothing. What it starts listens on 127.0.0.1
+# only, works in a temporary folder, and is stopped again before it ends.
+#
+# It needs the repo's dependencies (pnpm install), ffmpeg and curl, and Caddy
+# for the Caddyfile: the one on the PATH, or the one CADDY names. Without
+# Caddy everything else is still checked, and the run fails saying the
+# Caddyfile was not.
+set -eu
+
+ops=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$ops")
+caddy=${CADDY:-caddy}
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/discord-tv-validate.XXXXXX")
+pids=""
+cleanup() {
+	for pid in $pids; do
+		kill "$pid" 2>/dev/null || true
+	done
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+ok() {
+	echo "ok    $*"
+}
+fail() {
+	echo "FAIL  $*" >&2
+	exit 1
+}
+free_port() {
+	node -e 's = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'
+}
+# wait_for SECONDS COMMAND...: true once the command succeeds.
+wait_for() {
+	tries=$(($1 * 5))
+	shift
+	while [ "$tries" -gt 0 ]; do
+		if "$@" >/dev/null 2>&1; then return 0; fi
+		tries=$((tries - 1))
+		sleep 0.2
+	done
+	return 1
+}
+stopped() {
+	! kill -0 "$1" 2>/dev/null
+}
+size_of() {
+	echo $(($(wc -c <"$1")))
+}
+
+# ---------------------------------------------------------------------------
+# The scripts parse
+# ---------------------------------------------------------------------------
+
+for script in start-server.sh rotate-logs.sh validate.sh; do
+	sh -n "$ops/$script" || fail "$script does not parse"
+	[ -x "$ops/$script" ] || fail "$script is not executable"
+done
+ok "the scripts parse"
+
+# ---------------------------------------------------------------------------
+# The launchd files
+# ---------------------------------------------------------------------------
+
+# has_true FILE KEY: the key is there and set to true.
+has_true() {
+	grep -A1 "<key>$2</key>" "$1" | grep -q "<true/>"
+}
+
+for plist in "$ops"/*.plist; do
+	name=$(basename "$plist")
+	if command -v plutil >/dev/null 2>&1; then
+		plutil -lint -s "$plist" || fail "$name is not a property list"
+	elif command -v xmllint >/dev/null 2>&1; then
+		xmllint --noout "$plist" || fail "$name is not well-formed"
+	elif command -v python3 >/dev/null 2>&1; then
+		python3 -c 'import plistlib, sys; plistlib.load(open(sys.argv[1], "rb"))' "$plist" ||
+			fail "$name is not a property list"
+	else
+		fail "nothing here can read a property list: plutil, xmllint or python3"
+	fi
+	# launchd knows a service by its Label, and the notes by the file's name.
+	grep -q "<string>$(basename "$plist" .plist)</string>" "$plist" ||
+		fail "$name: Label is not the file's name"
+	has_true "$plist" RunAtLoad || fail "$name does not start at boot"
+done
+for service in server caddy; do
+	plist=$ops/me.isaacmoore.discord-tv.$service.plist
+	has_true "$plist" KeepAlive ||
+		fail "$(basename "$plist") does not start again after an exit"
+done
+ok "the launchd files are well-formed, start at boot and restart"
+
+# Placeholders only: no real user's folder in any example or in the notes.
+if grep -n "/Users/" "$ops"/*.plist "$ops/Caddyfile" "$ops"/*.example \
+	"$ops/start-server.sh" "$ops/rotate-logs.sh" "$repo/docs/deploy.md" |
+	grep -v "/Users/YOUR_USER"; then
+	fail "a path names a real user. Use /Users/YOUR_USER."
+fi
+ok "every path is a placeholder"
+
+# ---------------------------------------------------------------------------
+# Every setting is in the example and in the notes, with no real value
+# ---------------------------------------------------------------------------
+
+settings=$(sed -n '/^export const SETTINGS = {$/,/^} as const;$/p' "$repo/server/config.ts" |
+	sed -n 's/^  \([A-Z][A-Z_]*\):.*/\1/p')
+[ -n "$settings" ] || fail "could not read SETTINGS from server/config.ts"
+for setting in $settings; do
+	grep -Eq "^#?$setting=" "$ops/discord-tv.env.example" ||
+		fail "$setting is not in ops/discord-tv.env.example"
+	grep -q "\`$setting\`" "$repo/docs/deploy.md" ||
+		fail "$setting is not in docs/deploy.md"
+done
+for secret in PASSCODE DEVICE_URL CLOUDFLARE_API_TOKEN; do
+	grep -Eqx "#?$secret=" "$ops/discord-tv.env.example" ||
+		fail "$secret has a value in ops/discord-tv.env.example"
+done
+ok "all $(echo "$settings" | wc -w | tr -d ' ') settings are in the example and the notes, with no real values"
+
+# ---------------------------------------------------------------------------
+# rotate-logs.sh
+# ---------------------------------------------------------------------------
+
+mkdir "$tmp/rotate"
+log=$tmp/rotate/server.log
+fill() {
+	head -c 3000 /dev/zero | tr '\0' x >&9
+}
+# Held open for adding to, as a running service holds its log.
+exec 9>>"$log"
+
+fill
+MAX_BYTES=5000 "$ops/rotate-logs.sh" "$log" "$tmp/rotate/no-such.log"
+[ "$(size_of "$log")" -eq 3000 ] && [ ! -e "$log.1.gz" ] ||
+	fail "rotate-logs.sh touched a log under the limit"
+
+MAX_BYTES=1000 KEEP=2 "$ops/rotate-logs.sh" "$log"
+[ "$(size_of "$log")" -eq 0 ] || fail "rotate-logs.sh did not empty the log"
+[ "$(gzip -dc "$log.1.gz" | wc -c | tr -d ' ')" -eq 3000 ] ||
+	fail "rotate-logs.sh did not keep a copy of the log"
+echo "after" >&9
+[ "$(cat "$log")" = "after" ] ||
+	fail "after rotate-logs.sh the service no longer writes at the start of its log"
+
+for round in 2 3; do
+	fill
+	MAX_BYTES=1000 KEEP=2 "$ops/rotate-logs.sh" "$log"
+done
+[ -e "$log.1.gz" ] && [ -e "$log.2.gz" ] && [ ! -e "$log.3.gz" ] ||
+	fail "rotate-logs.sh did not keep exactly KEEP copies"
+exec 9>&-
+ok "rotate-logs.sh rotates a log that is held open, and keeps only KEEP copies"
+
+# ---------------------------------------------------------------------------
+# start-server.sh, against the fake device
+# ---------------------------------------------------------------------------
+
+[ -d "$repo/server/node_modules/tsx" ] ||
+	fail "the repo's dependencies are missing: run pnpm install --frozen-lockfile"
+
+(cd "$repo/server" && exec node --import tsx testing/main.ts) >"$tmp/fake.json" 2>"$tmp/fake.err" &
+fake_pid=$!
+pids="$pids $fake_pid"
+wait_for 120 test -s "$tmp/fake.json" || {
+	cat "$tmp/fake.err" >&2
+	fail "the fake device did not start"
+}
+fake() {
+	node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]' "$tmp/fake.json" "$1"
+}
+fake_url=$(fake url)
+
+# A folder named anything but hls is refused and left alone.
+mkdir "$tmp/precious"
+echo "keep" >"$tmp/precious/file"
+echo "HLS_DIR=$tmp/precious" >"$tmp/bad.env"
+if "$ops/start-server.sh" "$tmp/bad.env" "$tmp/bad.log"; then
+	fail "start-server.sh started with an HLS_DIR that is not named hls"
+fi
+[ -e "$tmp/precious/file" ] || fail "start-server.sh deleted a folder that is not named hls"
+
+# What a crash leaves: a channel's folder with a segment, and a half-written file.
+hls=$tmp/cache/hls
+mkdir -p "$hls/7.1"
+echo "left behind" >"$hls/7.1/segment.ts"
+echo "left behind" >"$hls/7.1/index.m3u8.tmp"
+server_port=$(free_port)
+server_log=$tmp/logs/server.log
+# The passcode is quoted the way the example says one with a # or a space is.
+cat >"$tmp/env" <<SETTINGS
+PASSCODE='validate # passcode'
+DEVICE_URL=$fake_url
+DEVICE_STREAM_URL=$(fake streamUrl)
+GUIDE_URL=$(fake guideUrl)
+GUIDE_CACHE_DIR=$tmp/guide
+HLS_DIR=$hls
+ENCODER=x264
+PORT=$server_port
+SETTINGS
+
+"$ops/start-server.sh" "$tmp/env" "$server_log" &
+server_pid=$!
+pids="$pids $server_pid"
+wait_for 60 grep -q '"event":"listening"' "$server_log" || {
+	cat "$server_log" >&2
+	fail "start-server.sh did not get the server listening"
+}
+[ ! -e "$hls/7.1" ] || fail "start-server.sh left a crashed channel's folder behind"
+# 401 says the server read the quoted passcode: unquoted, "validate" would be let in.
+[ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$server_port/channels?passcode=validate")" = 401 ] ||
+	fail "the server did not read the passcode from the environment file as written"
+# launchd stops a service with SIGTERM. It must reach the server itself.
+kill -TERM "$server_pid"
+wait_for 20 stopped "$server_pid" || fail "the server did not stop on SIGTERM"
+grep -q '"event":"stopping"' "$server_log" || fail "the server was stopped without being told"
+ok "start-server.sh clears what a crash left, starts the server, and SIGTERM stops it"
+
+# ---------------------------------------------------------------------------
+# The Caddyfile
+# ---------------------------------------------------------------------------
+
+if ! command -v "$caddy" >/dev/null 2>&1; then
+	echo "FAIL  the Caddyfile was NOT checked: no caddy on the PATH. Install Caddy, or name one with CADDY=/path/to/caddy." >&2
+	exit 1
+fi
+# Caddy keeps its own files in the temporary folder too.
+export XDG_DATA_HOME="$tmp/caddy-data" XDG_CONFIG_HOME="$tmp/caddy-config"
+caddy_logs=$tmp/caddy-logs
+
+# The example as Isaac would have it, with only the log's folder changed.
+sed "s|/Users/YOUR_USER/Library/Logs/discord-tv|$caddy_logs|" "$ops/Caddyfile" >"$tmp/Caddyfile"
+"$caddy" validate --config "$tmp/Caddyfile" --adapter caddyfile >"$tmp/caddy-validate.out" 2>&1 || {
+	cat "$tmp/caddy-validate.out" >&2
+	fail "caddy validate refused ops/Caddyfile"
+}
+ok "caddy validate accepts ops/Caddyfile ($("$caddy" version | cut -d' ' -f1))"
+
+# The same file run for real, changed only so that it can run here: plain
+# HTTP on a local port in place of the real name and its certificate, the
+# fake device in place of the home server, and no admin port.
+site_port=$(free_port)
+upstream=${fake_url#http://}
+awk -v site="http://127.0.0.1:$site_port" -v upstream="$upstream" '
+	/^\{$/ && !admin { print; print "\tadmin off"; admin = 1; next }
+	/^tv-home\.isaacmoore\.me \{$/ { print site " {"; next }
+	{ sub(/reverse_proxy 127\.0\.0\.1:8080/, "reverse_proxy " upstream); print }
+' "$tmp/Caddyfile" >"$tmp/Caddyfile.run"
+for changed in "admin off" "http://127.0.0.1:$site_port {" "reverse_proxy $upstream"; do
+	grep -qF "$changed" "$tmp/Caddyfile.run" ||
+		fail "could not prepare ops/Caddyfile to run here: \"$changed\" did not go in"
+done
+
+"$caddy" run --config "$tmp/Caddyfile.run" --adapter caddyfile >"$tmp/caddy.out" 2>&1 &
+caddy_pid=$!
+pids="$pids $caddy_pid"
+passcode="validate-passcode-$$"
+status() {
+	curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$site_port$1"
+}
+wait_for 30 test "$(status "/discover.json?passcode=$passcode")" = 200 || {
+	cat "$tmp/caddy.out" >&2
+	fail "Caddy did not pass a request on to the server behind it"
+}
+# With nothing behind it, Caddy has an error to write about the request.
+kill "$fake_pid"
+wait_for 20 stopped "$fake_pid" || fail "the fake device did not stop"
+[ "$(status "/events?passcode=$passcode&after=1")" = 502 ] ||
+	fail "Caddy did not answer 502 with nothing behind it"
+kill -TERM "$caddy_pid"
+wait_for 20 stopped "$caddy_pid" || fail "Caddy did not stop on SIGTERM"
+
+if grep -rn "$passcode" "$caddy_logs" "$tmp/caddy.out"; then
+	fail "Caddy wrote the passcode to a log"
+fi
+grep -rq "/events" "$caddy_logs" "$tmp/caddy.out" ||
+	fail "Caddy wrote nothing about the failed request, so the filter was not put to the test"
+if grep -rn "discover.json" "$caddy_logs" "$tmp/caddy.out"; then
+	fail "Caddy keeps an access log"
+fi
+ok "Caddy logs a failed request without its passcode, and keeps no access log"
+
+echo "All of ops/ is in order."
