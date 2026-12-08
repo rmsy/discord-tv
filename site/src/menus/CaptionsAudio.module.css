@@ -1,0 +1,46 @@
+.menu {
+  /*
+   * Just above the row that holds what is playing and the controls. The
+   * artboard puts the menu 262px up, over a row of channel cards that no
+   * longer exists (D2): this is that, less the cards and the gap above them.
+   */
+  --menu-bottom: 158px;
+
+  right: var(--inset-x);
+  bottom: var(--menu-bottom);
+  width: 440px;
+  max-width: calc(100% - 2 * var(--inset-x));
+  /*
+   * A channel with many tracks scrolls inside the menu. It stops where the
+   * drawer does, clear of the top bar, but always keeps three rows' worth.
+   */
+  max-height: max(
+    calc(100% - var(--menu-bottom) - var(--drawer-top)),
+    3 * var(--row-option)
+  );
+  overflow-y: auto;
+  padding: var(--space-18) var(--space-16);
+}
+
+.columns {
+  display: flex;
+  gap: var(--space-12);
+}
+
+.column {
+  flex: 1;
+  min-width: 0;
+}
+
+.heading {
+  /* In line with the labels, past the room each row keeps for its check. */
+  padding: 0 0 var(--space-6) calc(20px + var(--space-10));
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
+}
+
+.label {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
