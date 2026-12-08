@@ -13,6 +13,7 @@ import {
   stillWatching,
   tickSessions,
   viewerCounts,
+  watchAgain,
   watchChannel,
 } from "./sessions";
 import type { SessionSettings, SessionState } from "./state";
@@ -323,6 +324,56 @@ describe("changing channel", () => {
     const step = watchChannel(state, ann, "7.1", T0 + 5_000);
     expect(viewerCounts(step.state)).toEqual({ "7.1": 1 });
     expect(step.effects).toEqual([]);
+  });
+});
+
+describe("the page asking again by itself (T6)", () => {
+  const dee: SessionId = "dee-0000000000000000";
+  /** Ann's moments, idle since `T0`. */
+  const moments = { asksAt: T0 + 2 * HOUR, stopsAt: T0 + 2 * HOUR + MINUTE };
+  const idle = () => leftOpen(watching([ann, "7.1"]), ann, T0, T0 + HOUR);
+  /** Ann's channel ended an hour in, which drops her session. */
+  const ended = () => leaveSession(idle(), ann).state;
+  const momentsOf = (state: SessionState, id: SessionId) =>
+    stillWatching(state.sessions.get(id)!, settings);
+
+  test("a session the channel dropped keeps its moments under a new id", () => {
+    const now = T0 + HOUR + 10_000;
+    const step = watchAgain(ended(), dee, "7.1", moments.asksAt, settings, now);
+    expect(viewerCounts(step.state)).toEqual({ "7.1": 1 });
+    expect(momentsOf(step.state, dee)).toEqual(moments);
+    expect(step.state.sessions.get(dee)!.lastHeartbeatAt).toBe(now);
+  });
+
+  test("a session the server still has keeps its own moments", () => {
+    const now = T0 + HOUR;
+    const { state } = watchAgain(idle(), ann, "7.1", now, settings, now);
+    expect(momentsOf(state, ann)).toEqual(moments);
+  });
+
+  test("a prompt already showing keeps its moment to stop", () => {
+    const now = moments.asksAt + 10_000;
+    const step = watchAgain(ended(), dee, "7.1", moments.asksAt, settings, now);
+    expect(momentsOf(step.state, dee)).toEqual(moments);
+    // The page's heartbeat carries on, without interaction.
+    const kept = leftOpen(step.state, dee, now, moments.stopsAt - 1);
+    expect(tickSessions(kept, settings, moments.stopsAt - 1).state).toBe(kept);
+    expect(
+      tickSessions(kept, settings, moments.stopsAt).state.sessions.size,
+    ).toBe(0);
+  });
+
+  test("the page cannot put the prompt later than choosing would", () => {
+    const now = T0 + HOUR;
+    const step = watchAgain(ended(), dee, "7.1", now + 5 * HOUR, settings, now);
+    expect(momentsOf(step.state, dee).asksAt).toBe(now + 2 * HOUR);
+  });
+
+  test("announces counts as choosing the channel does", () => {
+    const state = watching([bob, "7.1"]);
+    expect(watchAgain(state, dee, "7.1", T0, settings, T0).effects).toEqual(
+      watchChannel(state, dee, "7.1", T0).effects,
+    );
   });
 });
 

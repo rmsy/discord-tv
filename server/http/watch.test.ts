@@ -10,6 +10,7 @@ import {
   type ChannelNumber,
   type ErrorResponse,
   type HeartbeatResponse,
+  type WatchRequest,
   type WatchResponse,
 } from "@discord-tv/shared";
 import {
@@ -83,7 +84,7 @@ const post = (
 /** Asks to watch, and reads the answer as the contract's and nothing more. */
 async function watch(
   server: TestServer,
-  body: { channel: ChannelNumber; sessionId?: string },
+  body: WatchRequest,
 ): Promise<WatchResponse> {
   const response = await post(server, routes.watch, body);
   const answer = await response.json();
@@ -742,6 +743,37 @@ describe.concurrent(
         expect(again.sessionId).not.toBe(first.sessionId);
         expect(viewers(server)).toEqual({ [channel]: 1 });
         await expectOn(server, [channel]);
+      },
+    );
+
+    test(
+      "a page asking again by itself for a channel that ended keeps its idle time (T6)",
+      { timeout: 2 * START_MS },
+      async ({ onTestFinished }) => {
+        const server = await startServer(onTestFinished);
+        const { clock } = server;
+        const [channel = ""] = quickChannels(server);
+        const first = await watch(server, { channel });
+        clock.advance(first.heartbeatIntervalMs);
+        const { stillWatching } = await heartbeatAnswer(
+          server,
+          first.sessionId,
+        );
+        const [ffmpeg = 0] = await ffmpegs(server);
+        process.kill(ffmpeg, "SIGKILL");
+        await soon(() => expect(viewers(server)).toEqual({}));
+        clock.advance(first.heartbeatIntervalMs);
+
+        const again = await watch(server, {
+          channel,
+          sessionId: first.sessionId,
+          retry: { asksInMs: stillWatching.asksAt - clock.now() },
+        });
+        clock.advance(again.heartbeatIntervalMs);
+        const answer = await heartbeatAnswer(server, again.sessionId);
+
+        expect(again.sessionId).not.toBe(first.sessionId);
+        expect(answer.stillWatching).toEqual(stillWatching);
       },
     );
 

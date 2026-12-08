@@ -108,6 +108,14 @@ describe("each route", () => {
     expect(sent(fetch).body).toEqual({ channel: "9.1", sessionId });
   });
 
+  test("watch says when the page asks again by itself", async () => {
+    const fetch = answering(watchResponses.joined);
+
+    await clientFor(fetch).watch(watchRequests.retry);
+
+    expect(sent(fetch).body).toEqual(watchRequests.retry);
+  });
+
   test("heartbeat posts the session and whether the viewer interacted", async () => {
     const fetch = answering(heartbeatResponses.watching);
 

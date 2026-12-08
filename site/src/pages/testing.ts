@@ -137,8 +137,10 @@ export function fakeServer() {
     async answers() {
       const watch = asked.shift();
       if (!watch) throw new Error("No watch request is waiting");
-      const { channel } = watch.request;
-      idleSince = Date.now();
+      const { channel, retry } = watch.request;
+      // Asking again by itself is not the viewer's doing (T6).
+      idleSince =
+        Date.now() + Math.min(retry ? retry.asksInMs - IDLE_MS : 0, 0);
       server.session = true;
       watch.settle(
         ok({
