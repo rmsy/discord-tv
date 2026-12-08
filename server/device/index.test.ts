@@ -26,6 +26,7 @@ import {
   type Device,
   type DeviceTimeouts,
 } from "./index";
+import { createRegistry } from "./registry";
 
 /**
  * What ticket 11's filter makes of the lineup ticket 1 captured. No channel
@@ -269,6 +270,72 @@ describe("keeping the channels fresh", () => {
 
     await eventually(() => expect(device.channel(SECOND.number)).toBeNull());
     expect(events("lineup_refresh_failed")).toHaveLength(1);
+  });
+});
+
+describe("while the device scans for channels", () => {
+  test("the lineup is left alone until the scan is over", async () => {
+    // The fake device never scans, so the registry is asked directly.
+    let scanning = false;
+    let lineup = LINEUP;
+    const stopped = new AbortController();
+    const registry = createRegistry({
+      readLineup: () => Promise.resolve(lineup),
+      isScanning: () => Promise.resolve(scanning),
+      runtime,
+      log: captured.log,
+      signal: stopped.signal,
+    });
+    await registry.start();
+    expect(registry.channels()).toEqual(WATCHABLE);
+
+    try {
+      // Half way through a scan the device lists only what it has found.
+      scanning = true;
+      lineup = LINEUP.slice(0, 3);
+      clock.advance(LINEUP_REFRESH_MS);
+
+      await eventually(() =>
+        expect(events("lineup_scan_in_progress")).toHaveLength(1),
+      );
+      expect(registry.channels()).toEqual(WATCHABLE);
+      expect(events("lineup_changed")).toEqual([]);
+
+      scanning = false;
+      lineup = LINEUP.filter((entry) => entry.GuideNumber !== SECOND.number);
+      await eventually(() => expect(clock.pending).toBe(1));
+      clock.advance(LINEUP_REFRESH_MS);
+
+      await eventually(() =>
+        expect(registry.channel(SECOND.number)).toBeNull(),
+      );
+      expect(registry.channels()).toHaveLength(WATCHABLE.length - 1);
+    } finally {
+      stopped.abort();
+    }
+    expect(clock.pending).toBe(0);
+  });
+
+  test("the device is asked whether it is scanning before each later read", async () => {
+    await device.start();
+    const before = device.channels();
+
+    // lineup_status.json goes unanswered, so the read cannot be trusted.
+    const ports = {
+      port: Number(new URL(fake.url).port),
+      streamPort: Number(new URL(fake.streamUrl).port),
+    };
+    await fake.stop();
+    clock.advance(LINEUP_REFRESH_MS);
+
+    await eventually(() =>
+      expect(events("lineup_refresh_failed")).toHaveLength(1),
+    );
+    expect(JSON.stringify(events("lineup_refresh_failed"))).toContain(
+      "did not answer lineup_status.json",
+    );
+    expect(device.channels()).toBe(before);
+    fake = await startFakeDevice(ports);
   });
 });
 

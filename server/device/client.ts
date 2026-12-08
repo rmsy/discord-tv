@@ -35,6 +35,18 @@ export const DEVICE_TIMEOUTS: DeviceTimeouts = {
   streamMs: 15_000,
 };
 
+/**
+ * `GET /lineup_status.json`, as far as the server reads it. Ticket 1's
+ * capture of it is `{"ScanInProgress":0,"ScanPossible":1,...}`. Silicondust's
+ * own pages do not describe this file, so the field is optional and anything
+ * else in it is kept.
+ */
+export const deviceLineupStatusSchema = z.looseObject({
+  /** Not zero while the device is scanning for channels. */
+  ScanInProgress: z.number().optional(),
+});
+export type DeviceLineupStatus = z.infer<typeof deviceLineupStatusSchema>;
+
 /** One of the device's JSON calls failed. */
 export class DeviceError extends Error {
   /**
@@ -144,6 +156,11 @@ export interface DeviceClient {
    * Rejects with a `DeviceError`.
    */
   lineup: () => Promise<DeviceLineupEntry[]>;
+  /**
+   * `GET /lineup_status.json`: whether the device is scanning for channels,
+   * when the lineup is not to be trusted. Rejects with a `DeviceError`.
+   */
+  lineupStatus: () => Promise<DeviceLineupStatus>;
   /**
    * `GET /status.json`: every tuner, in use or not (`tunerInUse`). Rejects
    * with a `DeviceError`.
@@ -307,6 +324,7 @@ export function createDeviceClient(options: {
   return {
     discover: () => getJson("discover.json", deviceDiscoverSchema),
     lineup: () => getJson("lineup.json", deviceLineupSchema),
+    lineupStatus: () => getJson("lineup_status.json", deviceLineupStatusSchema),
     status: () => getJson("status.json", deviceStatusSchema),
 
     async openStream(channel, { signal } = {}) {

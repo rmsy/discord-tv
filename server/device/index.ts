@@ -110,6 +110,8 @@ export const createDevice: CreateDevice = ({
   });
   const registry = createRegistry({
     readLineup: client.lineup,
+    isScanning: async () =>
+      Boolean((await client.lineupStatus()).ScanInProgress),
     runtime,
     log,
     signal: stopped.signal,

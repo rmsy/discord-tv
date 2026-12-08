@@ -22,16 +22,19 @@ const numbersOf = (channels: readonly LineupChannel[]): Set<ChannelNumber> =>
 /**
  * @param options.readLineup `GET /lineup.json`, as the device client reads
  *   it.
+ * @param options.isScanning Whether the device is scanning for channels
+ *   now, from its `lineup_status.json`.
  * @param options.signal Aborted as the server stops: the lineup is not read
  *   again, and a read on its way changes nothing.
  */
 export function createRegistry(options: {
   readLineup: () => Promise<DeviceLineupEntry[]>;
+  isScanning: () => Promise<boolean>;
   runtime: Runtime;
   log: Logger;
   signal: AbortSignal;
 }) {
-  const { readLineup, runtime, log, signal } = options;
+  const { readLineup, isScanning, runtime, log, signal } = options;
   let cancelRefresh: (() => void) | null = null;
   signal.addEventListener("abort", () => cancelRefresh?.(), { once: true });
 
@@ -43,12 +46,18 @@ export function createRegistry(options: {
   };
 
   const refresh = async (): Promise<void> => {
+    // What the lineup holds half way through a scan is not known, and need
+    // not be: the list it had stays until the scan is over.
+    if (await isScanning()) {
+      if (!signal.aborted) log.info("lineup_scan_in_progress");
+      return;
+    }
     const { channels, hidden } = await read();
     const before = runtime.state.channels;
     if (JSON.stringify(before) === JSON.stringify(channels)) return;
     if (channels.length === 0) {
       // A device that had channels and now lists none is busy with
-      // something, a scan for example. The list it had is the better guess.
+      // something. The list it had is the better guess.
       log.warn("lineup_empty", { hidden });
       return;
     }
