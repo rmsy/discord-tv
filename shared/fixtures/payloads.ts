@@ -131,8 +131,18 @@ export const streamTracks = {
       { id: "audio-2", label: "Spanish", language: "es" },
     ],
   },
+  /** One of each label D30 adds, the longest last. */
+  everyAudioLabel: {
+    captions: [{ id: "cc1", label: "English", language: "en" }],
+    audio: [
+      { id: "audio-1", label: "English", language: "en" },
+      { id: "audio-2", label: "English 2", language: "en" },
+      { id: "audio-3", label: "Audio", language: null },
+      { id: "audio-4", label: "Descriptive audio (Spanish)", language: "es" },
+    ],
+  },
   oneAudioTrack: {
     captions: [{ id: "cc1", label: "English", language: "en" }],
-    audio: [{ id: "audio-1", label: "English", language: null }],
+    audio: [{ id: "audio-1", label: "English", language: "en" }],
   },
 } satisfies Record<string, StreamTracks>;

@@ -168,6 +168,14 @@ export const scenes = {
       picture: { ...picture, tracks: streamTracks.oneAudioTrack },
     },
   ),
+  captionsAudioEveryLabel: scene(
+    "Captions and audio menu, every audio label",
+    [],
+    {
+      open: { panel: "captions-audio" },
+      picture: { ...picture, tracks: streamTracks.everyAudioLabel },
+    },
+  ),
 
   watching: scene("Who is watching", ["Menu-watching.dc.html"], {
     open: { panel: "watching" },
