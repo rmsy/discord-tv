@@ -1,23 +1,21 @@
-import { readdirSync, readFileSync } from "node:fs";
+import fontFaces from "@fontsource-variable/hanken-grotesk/wght.css?raw";
 import { describe, expect, it } from "vitest";
+import base from "./base.css?raw";
+import fonts from "./fonts.css?raw";
+import tokens from "./tokens.css?raw";
 
-// Read from disk: the test runner hands back an empty string for imported CSS.
-const read = (path: string) =>
-  readFileSync(new URL(path, import.meta.url), "utf8");
+// The text of every stylesheet, by its path from this folder. The list is
+// made when this file loads, so a watching run needs a restart to see a new one.
+const stylesheets = import.meta.glob<string>(["./*.css", "../ui/*.css"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
-const tokens = read("./tokens.css");
-const base = read("./base.css");
-const fonts = read("./fonts.css");
-const fontFaces = read(
-  "../../node_modules/@fontsource-variable/hanken-grotesk/wght.css",
-);
-const stylesheets = Object.fromEntries(
-  ["./", "../ui/"].flatMap((folder) =>
-    readdirSync(new URL(folder, import.meta.url))
-      .filter((file) => file.endsWith(".css"))
-      .map((file) => [folder + file, read(folder + file)]),
-  ),
-);
+// A stylesheet the test runner left out arrives empty and would pass unchecked.
+it.each(Object.entries(stylesheets))("%s is read as text", (_file, css) => {
+  expect(css).not.toBe("");
+});
 
 /** The value of a token as written in the first `:root` block. */
 function token(name: string): string {

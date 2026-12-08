@@ -9,5 +9,8 @@ export default defineProject({
     name: "site",
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
+    // In tests a stylesheet is empty and a CSS module gives stable class
+    // names. Only a `?raw` import is read, so a test can check the CSS text.
+    css: { include: /\.css\?raw$/ },
   },
 });
