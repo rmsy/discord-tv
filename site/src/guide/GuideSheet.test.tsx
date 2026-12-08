@@ -8,7 +8,7 @@ import {
 } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GUIDE_SHEET_ID, GuideSheet, type GuideSheetProps } from "./GuideSheet";
 
 // The sheet writes times on the viewer's own clock. Here the viewer is in
@@ -21,12 +21,7 @@ vi.mock("./clock", () => ({
   }),
 }));
 
-// jsdom lays nothing out, so it has nothing to scroll.
-const scrollIntoView = vi.fn();
-beforeAll(() => {
-  Element.prototype.scrollIntoView = scrollIntoView;
-});
-afterEach(() => scrollIntoView.mockClear());
+afterEach(() => vi.restoreAllMocks());
 
 const actions = () => ({
   tune: vi.fn(),
@@ -384,10 +379,44 @@ describe("the keyboard", () => {
     sheet();
     press("ArrowRight");
     expect(stops()).toEqual([programme("Postgame Report")]);
-    // It is brought into view, which taking focus alone does not promise.
-    expect(scrollIntoView.mock.contexts).toEqual([
-      programme("Postgame Report"),
+  });
+
+  it("scrolls the grid as far as it takes to show the programme it moves to", () => {
+    sheet();
+    const view = grid().parentElement;
+    if (!view) throw new Error("The grid is not in a scroller");
+    // jsdom lays nothing out, so the test says where things are: a view 400
+    // wide and 300 high, and each programme 300 wide in a row of 62.
+    const places = new Map<Element, [left: number, top: number]>([
+      [programme("Postgame Report"), [350, 100]],
+      [programme("The Big Draw"), [150, 280]],
+      [programme("Trivia Night Live"), [50, 280]],
     ]);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this === view) return new DOMRect(0, 0, 400, 300);
+        const [left, top] = places.get(this) ?? [0, 0];
+        return new DOMRect(
+          left - view.scrollLeft,
+          top - view.scrollTop,
+          300,
+          62,
+        );
+      },
+    );
+
+    // Its end is 250 past the right edge.
+    press("ArrowRight");
+    expect([view.scrollLeft, view.scrollTop]).toEqual([250, 0]);
+    // Down a row: its start is now 100 before the left edge, its foot 42 below.
+    press("ArrowDown");
+    expect(focused()).toMatch(/^The Big Draw, /);
+    expect([view.scrollLeft, view.scrollTop]).toEqual([150, 42]);
+    // Nothing moves for what is already in view.
+    view.scrollLeft = 0;
+    press("ArrowLeft");
+    expect(focused()).toMatch(/^Trivia Night Live, /);
+    expect([view.scrollLeft, view.scrollTop]).toEqual([0, 42]);
   });
 
   it("keeps to one time while it moves up and down", () => {

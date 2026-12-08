@@ -88,10 +88,39 @@ function axisTimes(from: Timestamp, to: Timestamp) {
   }));
 }
 
-/** Browsers differ on how far taking focus scrolls, so it is asked for. */
-function goTo(button: HTMLElement | null | undefined) {
-  button?.focus({ preventScroll: true });
-  button?.scrollIntoView({ block: "nearest", inline: "nearest" });
+/**
+ * How far to scroll along one way so that something lies between two edges,
+ * given how far its start is past the near edge and its end past the far
+ * one. As little as it takes, and nothing for what already fills the view.
+ */
+function intoView(start: number, end: number): number {
+  if (start < 0 && end < 0) return Math.max(start, end);
+  if (start > 0 && end > 0) return Math.min(start, end);
+  return 0;
+}
+
+/**
+ * Moves focus to a programme and brings it into view, clear of the channel
+ * names and the times. Browsers differ on how far taking focus scrolls, and
+ * `scrollIntoView` can move the screen behind the sheet, so the grid scrolls
+ * itself, by the `scroll-padding` its stylesheet sets.
+ */
+function goTo(view: HTMLElement | null, button: HTMLElement | null) {
+  if (!view || !button) return;
+  button.focus({ preventScroll: true });
+  const style = getComputedStyle(view);
+  const pad = (side: string) =>
+    parseFloat(style.getPropertyValue(`scroll-padding-${side}`)) || 0;
+  const box = view.getBoundingClientRect();
+  const at = button.getBoundingClientRect();
+  view.scrollLeft += intoView(
+    at.left - box.left - pad("left"),
+    at.right - box.right + pad("right"),
+  );
+  view.scrollTop += intoView(
+    at.top - box.top - pad("top"),
+    at.bottom - box.bottom + pad("bottom"),
+  );
 }
 
 /**
@@ -140,7 +169,8 @@ export function GuideGrid({
     if (!held.current || held.current.isConnected) return;
     held.current = null;
     if (document.activeElement === document.body) {
-      goTo(scroller.current?.querySelector<HTMLElement>("[data-autofocus]"));
+      const view = scroller.current;
+      goTo(view, view?.querySelector("[data-autofocus]") ?? null);
     }
   });
 
@@ -192,11 +222,11 @@ export function GuideGrid({
     if (!next) return;
     const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
     column.current = vertical ? { cell: next, time } : null;
-    goTo(
-      scroller.current?.querySelector<HTMLElement>(
-        `[data-channel="${next.channel}"][data-starts-at="${next.startsAt}"]`,
-      ),
+    const view = scroller.current;
+    const button = view?.querySelector<HTMLElement>(
+      `[data-channel="${next.channel}"][data-starts-at="${next.startsAt}"]`,
     );
+    goTo(view, button ?? null);
   }
 
   const names = new Map(channels.map(({ number, name }) => [number, name]));
