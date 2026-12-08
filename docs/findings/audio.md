@@ -306,13 +306,16 @@ Then open `http://<the dev Mac's name>.local:8765/?native=1` on the phone and ta
 - ffprobe alone finds one descriptive track of six. The AC-3 descriptor's `bsmod` in the PMT finds the others.
 - It writes the master playlist: one `EXT-X-MEDIA` line per track with `NAME`, `LANGUAGE` as `en` or `es`, and `CHARACTERISTICS="public.accessibility.describes-video"` on a descriptive track. Its `EXT-X-STREAM-INF` values must match the channel's real encode.
 - `NAME` follows D30 in `docs/requirements.md`, decided on December 8, 2026 after this check (#67). On the air here its rules meet 2.1 (two English tracks), 23.1 and 49.1 (a track tagged `mul`), 8.8 and 33.1 (descriptive and Spanish) and 13.1 to 13.4 (descriptive and English).
+- The language comes from the ISO 639 descriptor, which is what ffmpeg reports. On 21.1 the AC-3 descriptor names a different one.
+- The server needs no language table of its own: Node's `Intl.DisplayNames` turns `spa`, `fra`, `vie` and the rest into "Spanish", "French", "Vietnamese". It also names `mul` ("Multiple languages") and `zxx`, so those two, `und` and any code it cannot name have to be treated as no language first. D30 does not speak of a code Node cannot name; treating it as no language is this ticket's reading.
+- For an "Audio" track, leave `LANGUAGE` out so the player reports none. Not tested here: neither capture had such a track, and the spike writes `und`.
 - "Enough segments exist" has to hold for the video folder and every audio folder.
 
 **#22 Captions and audio menu**
 
 - The labels arrive ready made. It needs no language table of its own if the server writes `NAME`.
 - It shows each label as it arrives. The server applies D30 when it writes `NAME`.
-- Its tests should cover what D30 can produce: "English" and "English 2", "Audio", and "Descriptive audio (Spanish)".
+- Its tests should cover what D30 can produce: "English" and "English 2", "Audio", and "Descriptive audio (Spanish)". The shared fixtures do not have these yet (#84).
 
 **#27 Video engine**
 
