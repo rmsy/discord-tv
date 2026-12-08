@@ -1,8 +1,18 @@
-// Stub left by ticket 9. Ticket 19 replaces the body of this file and keeps
-// the props, which are what PlayerScreen passes. If something is missing,
-// stop and raise it instead of editing PlayerScreen.
-import type { ChannelNowNext, Timestamp } from "@discord-tv/shared";
+import type { ChannelNowNext, Programme, Timestamp } from "@discord-tv/shared";
+import { useCallback, useRef } from "react";
+import {
+  IconButton,
+  LiveBadge,
+  PillButton,
+  type PillButtonProps,
+  ProgressBar,
+  ViewerBadge,
+} from "../ui";
+import styles from "./PlayerChrome.module.css";
 import type { Controls, Panel, PlayerActions } from "./PlayerScreen";
+import { formatTime, untilLine } from "./programme";
+import { useIdle } from "./useIdle";
+import { VolumeSlider } from "./VolumeSlider";
 
 export interface PlayerChromeProps {
   /** The channel on screen. Null while there is no picture yet. */
@@ -36,20 +46,230 @@ export interface PlayerChromeProps {
   >;
 }
 
+/** What a control that opens a panel needs: which is open, and how to ask. */
+type Opening = Pick<PlayerChromeProps, "open"> & {
+  actions: Pick<PlayerActions, "open" | "close">;
+};
+
+/** The props of a control that opens `panel`, and closes it when it is open. */
+function opener(panel: Panel, { open, actions }: Opening) {
+  const expanded = open === panel;
+  return {
+    "aria-haspopup": "dialog" as const,
+    "aria-expanded": expanded,
+    onClick: () => (expanded ? actions.close() : actions.open(panel)),
+  };
+}
+
 /**
  * What sits over the picture: the top bar, what is playing and the controls.
- * It is drawn above the drawer and the guide sheet, so it must let presses
+ * It is drawn above the drawer and the guide sheet, so it lets presses
  * through everywhere but on its own controls.
+ *
+ * Without a channel there is nothing to describe or control, so only the top
+ * bar shows.
  */
 export function PlayerChrome({
   channel,
+  now,
   watching,
+  muted,
+  volume,
+  touch,
   controls,
+  open,
+  actions,
 }: PlayerChromeProps) {
+  const root = useRef<HTMLDivElement>(null);
+  useIdle(root, {
+    controls,
+    hold: open !== null,
+    setControls: actions.setControls,
+  });
+
+  const besideDrawer = open === "drawer";
+  const playing = open === "guide" ? null : channel;
+
   return (
-    <p data-stub>
-      Player chrome (ticket 19): {channel?.number ?? "no channel"}, {watching}{" "}
-      watching, controls {controls}
-    </p>
+    <div
+      ref={root}
+      className={styles.chrome}
+      data-controls={controls}
+      data-beside-drawer={besideDrawer || undefined}
+    >
+      <div className={styles.shadeTop} />
+      {playing && <div className={styles.shadeBottom} />}
+
+      <TopBar watching={watching} open={open} actions={actions} />
+
+      {playing && (
+        <div className={styles.bottom}>
+          <div className={styles.row}>
+            <NowPlaying channel={playing} />
+            <ControlRow
+              muted={muted}
+              volume={volume}
+              touch={touch}
+              open={open}
+              actions={actions}
+            />
+          </div>
+          {playing.now && !besideDrawer && (
+            <ProgrammeProgress programme={playing.now} now={now} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type TopBarProps = Pick<PlayerChromeProps, "watching"> & Opening;
+
+/** The wordmark, how many are watching, and the way to the channels and the guide. */
+export function TopBar({ watching, ...opening }: TopBarProps) {
+  return (
+    <header className={styles.topBar}>
+      <div className={styles.wordmark}>Discord TV</div>
+      <div className={styles.cluster}>
+        {/* With nobody watching the menu would be empty. */}
+        {watching > 0 && (
+          <ViewerBadge count={watching} {...opener("watching", opening)} />
+        )}
+        <PillButton
+          variant="outline"
+          size="sm"
+          icon="channels"
+          {...opener("drawer", opening)}
+        >
+          Channels
+        </PillButton>
+        <PillButton
+          variant="outline"
+          size="sm"
+          icon="guide"
+          {...opener("guide", opening)}
+        >
+          Guide
+        </PillButton>
+      </div>
+    </header>
+  );
+}
+
+/**
+ * "Live", the channel, and what the guide says is on. A channel the guide
+ * knows nothing about shows as its number and name alone.
+ */
+export function NowPlaying({ channel }: { channel: ChannelNowNext }) {
+  return (
+    <div className={styles.nowPlaying}>
+      <p className={styles.channel}>
+        <LiveBadge />
+        {channel.number} {channel.name}
+      </p>
+      {channel.now && (
+        <>
+          <h1 className={styles.title}>{channel.now.title}</h1>
+          <p className={styles.line}>{untilLine(channel.now)}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+export interface ProgrammeProgressProps {
+  programme: Programme;
+  /** The wall clock. */
+  now: Timestamp;
+}
+
+/** When the programme started and ends, with a line between that fills. */
+export function ProgrammeProgress({ programme, now }: ProgrammeProgressProps) {
+  const { startsAt, endsAt } = programme;
+  return (
+    <div className={styles.progress}>
+      <span>{formatTime(startsAt, true)}</span>
+      <ProgressBar
+        label="Programme progress"
+        value={(now - startsAt) / (endsAt - startsAt)}
+        className={styles.bar}
+      />
+      <span>{formatTime(endsAt, true)}</span>
+    </div>
+  );
+}
+
+export type UnmutePillProps = Pick<PlayerChromeProps, "touch"> &
+  Pick<PillButtonProps, "ref" | "onClick">;
+
+/** The quiet invitation the page starts with (D1): the one solid pill. */
+export function UnmutePill({ touch, ...button }: UnmutePillProps) {
+  return (
+    <PillButton variant="solid" size="sm" icon="muted" {...button}>
+      {touch ? "Tap to unmute" : "Click to unmute"}
+    </PillButton>
+  );
+}
+
+type ControlRowProps = Pick<
+  PlayerChromeProps,
+  "muted" | "volume" | "touch" | "open" | "actions"
+>;
+
+function ControlRow({ muted, volume, touch, open, actions }: ControlRowProps) {
+  // "Mute" and the invitation to unmute take each other's place. Focus that
+  // was on the one taken away would be left nowhere, so it moves to the other.
+  const hadFocus = useRef(false);
+  const sound = useCallback((node: HTMLButtonElement) => {
+    if (hadFocus.current && document.activeElement === document.body) {
+      node.focus();
+    }
+    hadFocus.current = false;
+    return () => {
+      hadFocus.current = document.activeElement === node;
+    };
+  }, []);
+
+  // One menu holds the captions and the audio tracks, and either control
+  // opens it. Both say so, and the artboard underlines the first.
+  const tracks = opener("captions-audio", { open, actions });
+
+  return (
+    <div className={styles.controls} role="group" aria-label="Controls">
+      {muted ? (
+        <UnmutePill
+          ref={sound}
+          touch={touch}
+          onClick={() => actions.setMuted(false)}
+        />
+      ) : (
+        <>
+          <IconButton
+            ref={sound}
+            icon="volume"
+            label="Mute"
+            onClick={() => actions.setMuted(true)}
+          />
+          <VolumeSlider volume={volume} onChange={actions.setVolume} />
+        </>
+      )}
+      <IconButton icon="captions" label="Captions" {...tracks} />
+      <IconButton
+        icon="audio"
+        label="Audio track"
+        className={styles.unmarked}
+        {...tracks}
+      />
+      <IconButton
+        icon="pictureInPicture"
+        label="Picture in picture"
+        onClick={() => actions.togglePictureInPicture()}
+      />
+      <IconButton
+        icon="fullScreen"
+        label="Full screen"
+        onClick={() => actions.toggleFullScreen()}
+      />
+    </div>
   );
 }

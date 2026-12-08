@@ -1,0 +1,93 @@
+import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
+import type { Controls } from "./PlayerScreen";
+
+/** How long the viewer is still before the chrome asks to hide. */
+export const IDLE_MS = 3000;
+
+export interface IdleOptions {
+  /** What the page has the chrome at now. */
+  controls: Controls;
+  /** Stay shown however still the viewer is, as while a panel is open. */
+  hold: boolean;
+  setControls: (controls: Controls) => void;
+}
+
+/**
+ * Asks for the chrome to hide once the viewer has been still for `IDLE_MS`,
+ * and to come back when the pointer moves or presses, a key is pressed or
+ * focus moves.
+ *
+ * It does not ask to hide while the mouse rests on a control inside `root`:
+ * the viewer is about to use it.
+ */
+export function useIdle(
+  root: RefObject<HTMLElement | null>,
+  { controls, hold, setControls }: IdleOptions,
+) {
+  // Where the pointer last was. It outlives the effect below, which starts
+  // again each time the chrome shows or hides.
+  const pointer = useRef({ x: NaN, y: NaN, onControl: false });
+  const ask = useEffectEvent(setControls);
+
+  useEffect(() => {
+    const last = pointer.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    function rest() {
+      clearTimeout(timer);
+      if (controls === "hidden") return;
+      timer = setTimeout(() => {
+        if (hold || last.onControl) rest();
+        else ask("hidden");
+      }, IDLE_MS);
+    }
+
+    function stir() {
+      if (controls === "hidden") ask("shown");
+      rest();
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      const mouse = event.pointerType === "mouse";
+      // A finger does not hover: it would count as resting there for good.
+      last.onControl =
+        mouse &&
+        event.target instanceof Node &&
+        (root.current?.contains(event.target) ?? false);
+
+      // A browser reports a move when the page changes under a pointer that
+      // is still, as it does when the chrome fades. That is not the viewer.
+      if (event.screenX === last.x && event.screenY === last.y) return;
+      last.x = event.screenX;
+      last.y = event.screenY;
+
+      // A finger brings the chrome back with a tap, which arrives as a click
+      // on the picture. Coming back any sooner would put a control the viewer
+      // could not see under the finger before it lifts.
+      if (controls === "shown" || mouse) stir();
+    }
+
+    function onLeave() {
+      last.onControl = false;
+    }
+
+    const listening = new AbortController();
+    const { signal } = listening;
+    // On the way down, so a control that keeps an event to itself still counts.
+    const options = { capture: true, signal };
+    document.addEventListener("pointermove", onPointerMove, options);
+    document.addEventListener("click", stir, options);
+    document.addEventListener("keydown", stir, options);
+    document.addEventListener("focusin", stir, options);
+    // Not on the way down: that would hear the pointer leave any element.
+    document.documentElement.addEventListener("pointerleave", onLeave, {
+      signal,
+    });
+    rest();
+
+    return () => {
+      clearTimeout(timer);
+      listening.abort();
+    };
+  }, [root, controls, hold]);
+}
