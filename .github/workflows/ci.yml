@@ -69,10 +69,21 @@ jobs:
         run: ops/validate.sh
       - run: pnpm build
 
+  # One job for each browser, side by side, so the run takes as long as the
+  # slower browser and not both. Not more workers in one job: each spec starts
+  # its own Vite dev server, and some ffmpeg, so on a private repository's
+  # two-core runner two workers took longer than one and failed video tests.
   e2e:
-    name: End to end
+    name: End to end (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      # A failure in one browser does not hide what the other finds.
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      E2E_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -82,7 +93,8 @@ jobs:
           cache: pnpm
       - uses: ./.github/actions/apt-archives/restore
         with:
-          name: e2e
+          # Each browser installs system packages of its own.
+          name: e2e-${{ matrix.browser }}
       - name: Install ffmpeg
         timeout-minutes: 5
         run: |
@@ -90,16 +102,16 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ffmpeg
           ffmpeg -hide_banner -encoders | grep libx264
       - run: pnpm install --frozen-lockfile
-      - name: Install Chromium and WebKit
+      - name: Install ${{ matrix.browser }}
         timeout-minutes: 10
-        run: pnpm exec playwright install --with-deps chromium webkit
+        run: pnpm exec playwright install --with-deps "$E2E_BROWSER"
       - uses: ./.github/actions/apt-archives/save
         if: ${{ !cancelled() }}
-      - run: pnpm test:e2e
+      - run: pnpm test:e2e --project="$E2E_BROWSER"
       - name: Upload traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.browser }}
           path: test-results/
           retention-days: 7
