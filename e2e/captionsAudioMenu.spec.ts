@@ -10,24 +10,14 @@ import { expect, test, type Page } from "@playwright/test";
 // where the chrome draws no progress row. The menu must end the same
 // distance above the controls either way. Only a real browser lays it out.
 //
-// It looks at a fixture scene, which is a development page: the built site
-// does not have it, and this file starts the site's dev server to reach it.
-// No scene opens the menu on a channel with no programme, and the fixtures
-// are frozen, so until one does this adds it to them as the page loads them:
-// the captionsAudio scene on 55.12, the one channel with no guide data.
+// It looks at fixture scenes, which are development pages: the built site
+// does not have them, and this file starts the site's dev server to reach
+// them. fullLineupCaptionsAudio opens the menu on 55.12, the one channel
+// with no guide data.
 
 const SCENE = "captionsAudio";
-const NO_PROGRAMME = "captionsAudioNoProgramme";
+const NO_PROGRAMME = "fullLineupCaptionsAudio";
 const sceneUrl = (scene: string) => `/src/dev/scene.html?scene=${scene}`;
-
-/** Appended to the fixtures' scenes module as the dev server sends it. */
-const ADD_SCENE = `
-scenes.${NO_PROGRAMME} = {
-  ...scenes.captionsAudio,
-  channels: scenes.fullLineupDrawer.channels,
-  picture: { ...scenes.captionsAudio.picture, channel: "55.12" },
-};
-`;
 
 let server: ChildProcess | undefined;
 /** Settles when the dev server has stopped, or could not be started. */
@@ -91,17 +81,6 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-/** Adds the scene with no programme to the fixtures the page loads. */
-async function addSceneWithoutProgramme(page: Page) {
-  await page.route("**/shared/fixtures/scenes.ts*", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      body: (await response.text()) + ADD_SCENE,
-    });
-  });
-}
-
 /** Opens a scene and waits for its menu to be still. */
 async function openMenu(page: Page, scene: string) {
   await page.goto(origin + sceneUrl(scene));
@@ -149,7 +128,6 @@ for (const [width, height] of [
     // As design/Menu-captions-audio.dc.html has it.
     expect(withProgramme).toBeCloseTo(51, 0);
 
-    await addSceneWithoutProgramme(page);
     const withoutProgramme = await menuGap(page, NO_PROGRAMME);
     await expect(page.getByText("55.12 EMLW")).toBeVisible();
     await expect(progressRow(page)).toHaveCount(0);

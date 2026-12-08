@@ -258,4 +258,13 @@ export const scenes = {
       open: { panel: "guide", day: 1, window: fullGuide.tomorrow },
     },
   ),
+  fullLineupCaptionsAudio: scene(
+    "Captions and audio menu, a channel with no guide data",
+    [],
+    {
+      ...fullLineup,
+      open: { panel: "captions-audio" },
+      picture: { ...picture, channel: "55.12", captionTrack: "cc1" },
+    },
+  ),
 } satisfies Record<string, Scene>;
