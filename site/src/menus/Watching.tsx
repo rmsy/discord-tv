@@ -89,7 +89,8 @@ export function Watching({
           title={title}
           meta={
             own ? (
-              `${count}, with you`
+              // Alone on their channel there is nobody to be with.
+              `${count}, ${count === 1 ? "just you" : "with you"}`
             ) : (
               <span className={styles.join}>{count}, join</span>
             )
