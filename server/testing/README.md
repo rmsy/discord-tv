@@ -65,9 +65,8 @@ test("each part, once", async () => {
   const refused = await server.fetch(routes.channels, { passcode: null });
   expect(refused.status).toBe(errorStatus.unauthorized);
 
-  // Every line logged so far, as written. Their times are the fake clock's.
-  const last = JSON.parse(server.logs.at(-1) ?? "{}") as unknown;
-  expect(last).toMatchObject({
+  // Every line logged so far, read back. Their times are the fake clock's.
+  expect(server.logEntries().at(-1)).toMatchObject({
     event: "request",
     status: errorStatus.unauthorized,
     time: new Date(server.clock.now()).toISOString(),
@@ -82,6 +81,7 @@ test("each part, once", async () => {
 | `fake`              | The fake device it talks to, with every control below                                              |
 | `clock`             | The `FakeClock` the server runs on                                                                 |
 | `logs`              | Every line logged so far, one JSON object a line                                                   |
+| `logEntries()`      | The same lines, read back as objects                                                               |
 | `runtime`           | The server's own runtime: `runtime.state`, `runtime.events`                                        |
 | `config`            | The settings it started with                                                                       |
 | `url`               | Where it listens, such as `http://127.0.0.1:51234`                                                 |
@@ -95,7 +95,27 @@ server = await startTestServer({ config: { segmentSeconds: 1 } });
 
 Each key given replaces the whole setting. `sessions` is one setting, so it is given with all four of its durations. A folder the test names itself, as `hlsDir` or `guideCacheDir`, is the test's to delete.
 
-`startTestServer`, `FakeClock` and `captureLog` are imported from their own files, `harness.ts`, `fake-clock.ts` and `capture-log.ts`. `../testing` exports only the fake device, the fixtures, the samples and the probes.
+`startTestServer`, `FakeClock` and `captureLog` are imported from their own files, `harness.ts`, `fake-clock.ts` and `capture-log.ts`. `../testing` exports the fake device, the fixtures, the samples, the probes and the two helpers below that need no server.
+
+### Putting channels on
+
+| Helper                   | Where        | What it gives                                                                                  |
+| ------------------------ | ------------ | ---------------------------------------------------------------------------------------------- |
+| `startQuickServer()`     | `harness.ts` | A test server with segments of one second: a picture is ready in about 3 seconds rather than 6 |
+| `quickChannels(server)`  | `harness.ts` | The device's channels whose sample starts soonest, the MPEG-2 ones, as the server lists them   |
+| `tunersInUse(fake)`      | `../testing` | The channels the fake device has a tuner on, as its `status.json` says                         |
+| `ffmpegsWriting(folder)` | `../testing` | Every process whose command names the folder, with its `pid` and `command`, on Linux and macOS |
+
+`startQuickServer` takes what `startTestServer` takes. `ffmpegsWriting(server.config.hlsDir)` is every ffmpeg of one server. A test that starts a server of its own stops it as soon as it is over, or its ffmpegs keep working beside the tests still running:
+
+```ts
+test("puts a channel on", async ({ onTestFinished }) => {
+  const server = await startQuickServer();
+  onTestFinished(() => server.stop());
+  const [channel = ""] = quickChannels(server);
+  // ...
+});
+```
 
 ### The fake clock
 
@@ -107,7 +127,7 @@ Each key given replaces the whole setting. `sessions` is one setting, so it is g
 
 ### The captured log
 
-`server.logs` holds the lines as the server wrote them. A test that needs a log and no server, of one module or of the runtime, makes its own with `captureLog(clock)` in `capture-log.ts`:
+`server.logs` holds the lines as the server wrote them, and `server.logEntries()` the same lines read back. A test that needs a log and no server, of one module or of the runtime, makes its own with `captureLog(clock)` in `capture-log.ts`:
 
 ```ts
 import { captureLog } from "../testing/capture-log";

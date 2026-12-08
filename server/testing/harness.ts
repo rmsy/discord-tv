@@ -16,7 +16,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { passcodeHeaders } from "@discord-tv/shared";
+import { passcodeHeaders, type ChannelNumber } from "@discord-tv/shared";
 import { loadConfig, type Config } from "../config";
 import { startServer, type RunningServer } from "../index";
 import { captureLog } from "./capture-log";
@@ -32,6 +32,8 @@ export interface TestServer extends RunningServer {
   config: Config;
   /** Every line logged so far, as written. */
   logs: string[];
+  /** The same lines, read back. */
+  logEntries: () => Record<string, unknown>[];
   /**
    * Asks the server as the page does: from the site's origin, with the
    * passcode in the header. `passcode: null` sends none.
@@ -52,7 +54,7 @@ export async function startTestServer(
   options: { config?: Partial<Config>; clock?: FakeClock } = {},
 ): Promise<TestServer> {
   const clock = options.clock ?? new FakeClock();
-  const { log, lines: logs } = captureLog(clock);
+  const { log, lines: logs, entries: logEntries } = captureLog(clock);
   // The fake first: if it cannot start, there is nothing yet to clean up.
   const fake = await startFakeDevice();
   const folder = await mkdtemp(join(tmpdir(), "discord-tv-test-"));
@@ -89,6 +91,7 @@ export async function startTestServer(
     clock,
     config,
     logs,
+    logEntries,
     fetch: (path, { passcode = config.passcode, ...init } = {}) => {
       const headers = new Headers(init.headers);
       headers.set("Origin", config.siteOrigin);
@@ -103,3 +106,25 @@ export async function startTestServer(
     },
   };
 }
+
+/**
+ * A test server that puts a channel on in about 3 seconds rather than 6:
+ * segments of one second, unless `options.config` says otherwise.
+ */
+export const startQuickServer = (
+  options: Parameters<typeof startTestServer>[0] = {},
+): Promise<TestServer> =>
+  startTestServer({
+    ...options,
+    config: { segmentSeconds: 1, ...options.config },
+  });
+
+/**
+ * The device's channels whose sample starts soonest, as the server lists
+ * them: the MPEG-2 ones, which play the sample with two audio tracks. No
+ * test writes a channel down.
+ */
+export const quickChannels = (server: TestServer): ChannelNumber[] =>
+  server.runtime.state.channels
+    .filter((channel) => channel.videoCodec === "MPEG2")
+    .map((channel) => channel.number);

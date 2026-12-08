@@ -18,7 +18,8 @@ import {
 } from "../core";
 import { ensureSamples } from "../testing";
 import {
-  startTestServer,
+  quickChannels,
+  startQuickServer,
   TEST_PASSCODE,
   type TestServer,
 } from "../testing/harness";
@@ -34,15 +35,6 @@ let watching: WatchResponse;
 
 const post = (on: TestServer, path: string, body: unknown): Promise<Response> =>
   on.fetch(path, { method: "POST", body: JSON.stringify(body) });
-
-/**
- * No channel is written down here: these are the device's own. The sample
- * for an MPEG-2 channel has two audio tracks and starts soonest.
- */
-const channelsOf = (on: TestServer): ChannelNumber[] =>
-  on.runtime.state.channels
-    .filter((entry) => entry.videoCodec === "MPEG2")
-    .map((entry) => entry.number);
 
 /** As a page's player asks: the passcode in the query and nowhere else. */
 const get = (path: string, init: RequestInit = {}): Promise<Response> =>
@@ -71,8 +63,8 @@ const PLAYLIST = "application/vnd.apple.mpegurl";
 
 beforeAll(async () => {
   await ensureSamples();
-  server = await startTestServer({ config: { segmentSeconds: 1 } });
-  [channel = "", off = ""] = channelsOf(server);
+  server = await startQuickServer();
+  [channel = "", off = ""] = quickChannels(server);
   const response = await post(server, routes.watch, { channel });
   expect(response.status).toBe(200);
   watching = (await response.json()) as WatchResponse;
@@ -280,12 +272,12 @@ describe("a channel's HLS files, on the whole server", () => {
 describe("a channel that is not on", () => {
   let other: TestServer;
   beforeAll(async () => {
-    other = await startTestServer({ config: { segmentSeconds: 1 } });
+    other = await startQuickServer();
   });
   afterAll(() => other.stop());
 
   test("serves nothing while it starts, and nothing once its last viewer has left", async () => {
-    const [starting = ""] = channelsOf(other);
+    const [starting = ""] = quickChannels(other);
     const playlist = (): Promise<Response> =>
       other.fetch(inChannel(ENTRY_PLAYLIST, starting));
     expect((await playlist()).status).toBe(404);
