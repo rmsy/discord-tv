@@ -180,6 +180,18 @@ test("only the still watching scene is asking, with 60 seconds to go", () => {
   expect((stillWatching?.stopsAt ?? 0) - now).toBe(MINUTE);
 });
 
+// Keeps the fixtures to pairs the server can send: under D30 a track with no
+// language is "Audio". The server's own labelling is tested where it writes
+// the labels (ticket 17). A track tagged as several languages is "Audio"
+// too, so "Audio" alone does not mean null.
+test("every audio track with no language is called Audio", () => {
+  for (const { audio } of Object.values(streamTracks)) {
+    for (const { label, language } of audio) {
+      if (language === null) expect(label).toBe("Audio");
+    }
+  }
+});
+
 describe("the design's channels read as the screens draw them", () => {
   const byNumber = Object.fromEntries(
     designChannels.channels.map((channel) => [channel.number, channel]),
