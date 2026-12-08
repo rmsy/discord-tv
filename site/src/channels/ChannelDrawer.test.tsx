@@ -9,7 +9,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { ChannelDrawer, type ChannelDrawerProps } from "./ChannelDrawer";
+import {
+  CHANNEL_DRAWER_ID,
+  ChannelDrawer,
+  type ChannelDrawerProps,
+} from "./ChannelDrawer";
 
 function actions(): ChannelDrawerProps["actions"] {
   return {
@@ -97,7 +101,9 @@ describe("the drawer", () => {
 
   it("is a panel named Channels with two tabs", () => {
     draw(scenes.drawerAll);
-    expect(screen.getByRole("dialog", { name: "Channels" })).toBeVisible();
+    const drawer = screen.getByRole("dialog", { name: "Channels" });
+    expect(drawer).toBeVisible();
+    expect(drawer).toHaveAttribute("id", CHANNEL_DRAWER_ID);
     expect(screen.getAllByRole("tab").map((each) => each.textContent)).toEqual([
       "All channels",
       "Favorites",

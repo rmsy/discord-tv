@@ -62,6 +62,9 @@ function scrollerOf(element: Element) {
   return null;
 }
 
+/** The drawer's id, for the `aria-controls` of the control that opens it. */
+export const CHANNEL_DRAWER_ID = "channel-drawer";
+
 const tabs: readonly Tab<DrawerTab>[] = [
   { id: "all", label: "All channels" },
   { id: "favorites", label: "Favorites" },
@@ -83,6 +86,7 @@ export function ChannelDrawer({
     <Drawer
       open={open}
       label="Channels"
+      id={CHANNEL_DRAWER_ID}
       onClose={actions.close}
       header={
         <div className={styles.header}>
