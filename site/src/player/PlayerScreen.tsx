@@ -197,6 +197,20 @@ export function PlayerScreen({ state, ...rest }: PlayerScreenProps) {
 }
 
 /**
+ * A prompt the viewer has to answer is up: a failure, or "Still watching?"
+ * once it is asked. It takes its own keys, so the shortcuts wait for it.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- the keyboard's too
+export function mustAnswer(state: GrantedState): boolean {
+  return state.failure !== null || askingNow(state) !== null;
+}
+
+/** "Still watching?" once `now` has reached the time to ask it. */
+function askingNow({ stillWatching, now }: GrantedState): Asking | null {
+  return stillWatching && now >= stillWatching.asksAt ? stillWatching : null;
+}
+
+/**
  * The box every screen is drawn in. While it is `bare` the mouse pointer is
  * hidden over it: on a desktop, with the controls hidden and no panel,
  * prompt or full page state showing.
@@ -252,10 +266,7 @@ function Granted({
           name: station?.name ?? null,
           title: station?.now?.title ?? null,
         };
-  const asking =
-    state.stillWatching && now >= state.stillWatching.asksAt
-      ? state.stillWatching
-      : null;
+  const asking = askingNow(state);
 
   const chrome: PlayerChromeProps = {
     channel: find(current),
@@ -306,8 +317,7 @@ function Granted({
     state.controls === "hidden" &&
     panel === null &&
     tuning === null &&
-    failure === null &&
-    asking === null &&
+    !mustAnswer(state) &&
     state.numberEntry === null;
 
   return (
