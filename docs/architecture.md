@@ -145,7 +145,7 @@ An address or a method the contract does not have is answered `bad_request`. A r
 
 `loadConfig` in `server/config.ts` is the only place the environment is read. It names every setting it finds missing or wrong at once, in a `ConfigError`, and `pnpm start` prints that in plain words. `SETTINGS` there lists them all, and `docs/deploy.md` (ticket 37) lists them for Isaac. Two are not in the ticket plan:
 
-- `HOST`: the address to listen on. `127.0.0.1` unless set, which is where Caddy reaches it. `loadConfig` takes it as given, so a wrong one fails only when the server tries to listen.
+- `HOST`: the address to listen on. `127.0.0.1` unless set, which is where Caddy reaches it. It must be an IPv4 or IPv6 address, not a name such as `localhost`, and `loadConfig` names a wrong one with the other wrong settings. An address that is not this Mac's still fails only when the server tries to listen.
 - `DEVICE_STREAM_URL`: where the device's streams are. Port 5004 of the device unless set. The fake device's streams are on another port, so tests set it.
 
 ## One channel, one tuner, one transcode
