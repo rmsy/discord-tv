@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  An example launchd service for Isaac to install himself (docs/deploy.md).
+  Nothing in the repo installs or runs it.
+
+  It starts the home server when the Mac starts, and starts it again whenever
+  it exits. The server stops by itself if the HDHomeRun does not answer, so
+  this is also what keeps trying until the device is back.
+
+  Placeholders: YOUR_USER, the folders that follow it, and the PATH, which
+  must hold node and ffmpeg.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>me.isaacmoore.discord-tv.server</string>
+
+	<!-- Not root: the server and ffmpeg run as you. -->
+	<key>UserName</key>
+	<string>YOUR_USER</string>
+
+	<!-- The script, the environment file, and the log. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/YOUR_USER/discord-tv/ops/start-server.sh</string>
+		<string>/Users/YOUR_USER/.config/discord-tv/env</string>
+		<string>/Users/YOUR_USER/Library/Logs/discord-tv/server.log</string>
+	</array>
+
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>HOME</key>
+		<string>/Users/YOUR_USER</string>
+	</dict>
+
+	<!-- At boot, and again every time it exits, at most once in 10 seconds. -->
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+
+	<!-- Live video: no background limits on its processor or disk use. -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>
