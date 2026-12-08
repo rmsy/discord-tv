@@ -1,0 +1,202 @@
+{
+  "note": "Hand-written from captures of the real device on 2026-12-08; not a device format. Stream requests go to port 5004, JSON requests to port 80. A 200 stream reply has a raw MPEG transport stream as its body, with no Content-Length, until the client disconnects. Every other stream reply has an empty body. Seconds are measured from opening the connection, from a Mac on the same home network.",
+  "json": {
+    "status": 200,
+    "headers": {
+      "Server": "HDHomeRun/1.0",
+      "Connection": "close",
+      "Content-Type": "application/json; charset=\"utf-8\"",
+      "Cache-Control": "no-cache",
+      "Access-Control-Allow-Origin": "*"
+    },
+    "alsoSent": "A Date header on every reply, and Content-Length on the endpoints listed in withContentLength.",
+    "withContentLength": [
+      "discover.json",
+      "status.json"
+    ]
+  },
+  "guide": {
+    "what": "Silicondust's reply to GET https://api.hdhomerun.com/api/xmltv?DeviceAuth=..., sent with Accept-Encoding: gzip",
+    "status": 200,
+    "headers": {
+      "Server": "nginx",
+      "Date": "Tue, 08 Dec 2026 05:44:10 GMT",
+      "Content-Type": "application/xml; charset=\"utf-8\"",
+      "Transfer-Encoding": "chunked",
+      "Connection": "keep-alive",
+      "Content-Location": "xmltv.php",
+      "Vary": "negotiate,Accept-Encoding",
+      "TCN": "choice",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "max-age=86400, max-age=1800",
+      "Expires": "Tue, 08 Dec 2026 06:14:09 GMT",
+      "Content-Encoding": "gzip",
+      "Age": "0",
+      "Accept-Ranges": "bytes"
+    }
+  },
+  "streams": [
+    {
+      "what": "A regular channel with a free tuner",
+      "request": "GET /auto/v2.1",
+      "status": 200,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Type": "video/mpeg",
+        "Cache-Control": "no-cache",
+        "Access-Control-Allow-Origin": "*",
+        "transferMode.dlna.org": "Streaming",
+        "Date": "Tue, 08 Dec 2026 05:37:37 GMT",
+        "X-HDHomeRun-Resource": "tuner2"
+      },
+      "secondsToHeaders": 0.362,
+      "secondsToFirstBytes": 0.367
+    },
+    {
+      "what": "An ATSC 3.0 channel without DRM (hidden from friends, kept here for its Content-Type)",
+      "request": "GET /auto/v133.1",
+      "status": 200,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Type": "video/mpeg;codecs=\"hev1\"",
+        "Cache-Control": "no-cache",
+        "Access-Control-Allow-Origin": "*",
+        "transferMode.dlna.org": "Streaming",
+        "Date": "Tue, 08 Dec 2026 05:38:39 GMT",
+        "X-HDHomeRun-Resource": "tuner0"
+      },
+      "secondsToHeaders": 2.539,
+      "secondsToFirstBytes": 2.539
+    },
+    {
+      "what": "All four tuners busy, a channel nobody is on",
+      "request": "GET /auto/v13.1",
+      "status": 503,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "805 All Tuners In Use"
+      },
+      "secondsToHeaders": 0.021
+    },
+    {
+      "what": "All four tuners busy, a channel one of the four is already on",
+      "request": "GET /auto/v2.1",
+      "status": 503,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "805 All Tuners In Use"
+      },
+      "secondsToHeaders": 0.02
+    },
+    {
+      "what": "A named tuner that is busy",
+      "request": "GET /tuner0/v13.1",
+      "status": 503,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "804 Tuner In Use"
+      },
+      "secondsToHeaders": 0.02
+    },
+    {
+      "what": "No signal: a lineup channel with no usable signal (8.1 that night)",
+      "request": "GET /auto/v8.1",
+      "status": 503,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "807 No Video Data"
+      },
+      "secondsToHeaders": 10.011
+    },
+    {
+      "what": "No signal: a frequency nobody broadcasts on",
+      "request": "GET /auto/ch479000000-3",
+      "status": 503,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "807 No Video Data"
+      },
+      "secondsToHeaders": 10.011
+    },
+    {
+      "what": "Wrong program: a real frequency, a program it does not carry",
+      "request": "GET /auto/ch563000000-999",
+      "status": 503,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "807 No Video Data"
+      },
+      "secondsToHeaders": 10.01
+    },
+    {
+      "what": "A channel number not in the lineup",
+      "request": "GET /auto/v999.9",
+      "status": 404,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "801 Unknown Channel"
+      },
+      "secondsToHeaders": 0.012
+    },
+    {
+      "what": "A protected (DRM) channel",
+      "request": "GET /auto/v104.1",
+      "status": 503,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache",
+        "X-HDHomeRun-Error": "811 Content Protection Required"
+      },
+      "secondsToHeaders": 3.924
+    },
+    {
+      "what": "A path the device does not understand",
+      "request": "GET /auto/nonsense",
+      "status": 404,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache"
+      },
+      "secondsToHeaders": 0.011
+    },
+    {
+      "what": "A tuner that does not exist",
+      "request": "GET /tuner9/v2.1",
+      "status": 404,
+      "headers": {
+        "Server": "HDHomeRun/1.0",
+        "Connection": "close",
+        "Content-Length": "0",
+        "Cache-Control": "no-cache"
+      },
+      "secondsToHeaders": 0.014
+    }
+  ]
+}

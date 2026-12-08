@@ -1,0 +1,1 @@
+[{"Resource":"tuner0"},{"Resource":"tuner1"},{"Resource":"tuner2","VctNumber":"5.1","VctName":"KXAS-HD","Frequency":533000000,"SignalStrengthPercent":54,"SignalQualityPercent":77,"SymbolQualityPercent":100,"TargetIP":"192.0.2.20","NetworkRate":1214720},{"Resource":"tuner3"}]
