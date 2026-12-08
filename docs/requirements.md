@@ -90,13 +90,17 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **How it is built**
 
 - **D17. The home server is TypeScript on Node**, in one pnpm workspace with the site and a shared types package.
-- **D18. Addresses.** `tv.isaacmoore.me` is the site on Cloudflare Workers. `tv-home.isaacmoore.me` is DNS only and points at the Mac at home through a forwarded port. The home IP address is fixed.
-- **D19. The server is an early 2024 MacBook Pro**, plugged in with the lid closed. It is not the Mac Isaac works on. Hardware checks run on the server.
-- **D20. HTTPS on the Mac is Caddy** with an automatic certificate, in front of the Node server.
+- **D18. Addresses.** `tv.isaacmoore.me` is the site on Cloudflare Workers. `tv-home.isaacmoore.me` is DNS only and points at the Mac at home through a forwarded port. The home IP address is fixed. The DNS record and the port forward are Isaac's to set up (D28).
+- **D19. The server is an early 2024 MacBook Pro**, plugged in with the lid closed. It is not the Mac Isaac works on, and nothing in this project runs on it (D28). Checks on real hardware run on Isaac's dev Mac.
+- **D20. HTTPS on the Mac is Caddy** with an automatic certificate, in front of the Node server. The repo carries an example Caddyfile. Isaac installs and runs Caddy.
 - **D21. The encoder is switchable**: VideoToolbox on the Mac, software x264 in CI, so tests run on Linux runners.
 - **D22. Tests use a fake HDHomeRun and synthetic sample streams.** No broadcast recording goes into the repo, and no test calls Silicondust.
 - **D23. Viewer counts and availability reach the page over a heartbeat and server-sent events.** There is no WebSocket.
-- **D24. Deploys are Isaac's, by hand**: `pnpm deploy` for the site, a launchd service for the home server.
+- **D24. Deploys are Isaac's, by hand**: `pnpm deploy` for the site, a launchd service for the home server. No agent, script or CI job deploys anything.
 - **D25. Frontend**: React, TypeScript and Vite with Cloudflare's Vite plugin, hls.js for playback, CSS modules with tokens lifted from the Whisper design, Hanken Grotesk hosted with the site.
 - **D26. ATSC 3.0 channels are left out of v1**, because many are encrypted and the rest use AC-4 audio.
 - **D27. The free guide is downloaded once every 20 to 28 hours at a random time**, as Silicondust asks, using a fresh `DeviceAuth` from the device.
+
+**Scope**
+
+- **D28. This project only develops the application.** Isaac deploys it to the server Mac himself. Nothing in this project runs on the server Mac, and no ticket sets up or tests the router, the port forward, DNS, Caddy on the server, or keeping the Mac awake. Development and checks on real hardware happen on Isaac's dev Mac or in the cloud. The repo keeps deployment notes and example files for Isaac to use (`docs/deploy.md`, `docs/runbook.md`, `ops/`).
