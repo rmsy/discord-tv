@@ -29,8 +29,14 @@ const LONGEST_ENTRY = 6;
  * their own keys. A key that something on the page has already used, such
  * as Esc closing an overlay or an arrow moving the volume slider, never
  * reaches it.
+ *
+ * Where the page cannot set the volume (`canSetVolume` in ./volume), Up and
+ * Down are left alone too: they would change a volume nobody hears.
  */
-export function useShortcuts(player: Player): Player {
+export function useShortcuts(
+  player: Player,
+  { canSetVolume = true }: { canSetVolume?: boolean } = {},
+): Player {
   const [entry, setEntry] = useState<string | null>(null);
   const lastCaption = useRef<string | null>(null);
 
@@ -79,8 +85,12 @@ export function useShortcuts(player: Player): Player {
         (event.shiftKey && key.startsWith("Arrow")) ||
         (event.repeat && !shortcut.repeats) ||
         (state.tuning !== null && !shortcut.whileTuning) ||
-        shortcut.run({ state, actions, lastCaption: lastCaption.current }) ===
-          false
+        shortcut.run({
+          state,
+          actions,
+          lastCaption: lastCaption.current,
+          canSetVolume,
+        }) === false
       ) {
         return;
       }
@@ -123,6 +133,8 @@ interface OnScreen {
   actions: PlayerActions;
   /** The caption track the viewer last had on, on any channel. */
   lastCaption: string | null;
+  /** The chrome's `canSetVolume`: false leaves Up and Down alone. */
+  canSetVolume: boolean;
 }
 
 interface Shortcut {
@@ -150,7 +162,8 @@ const onPicture = (
 
 const volume = (steps: 1 | -1): Shortcut => ({
   // On the slider's steps, so the two always agree.
-  run: ({ state, actions }) =>
+  run: ({ state, actions, canSetVolume }) =>
+    canSetVolume &&
     actions.setVolume(
       (percentOf(state.remembered.volume) + steps * VOLUME_STEP) / 100,
     ),

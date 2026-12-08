@@ -7,12 +7,21 @@ import styles from "./Shortcuts.module.css";
 export interface ShortcutsProps {
   open: boolean;
   actions: Pick<PlayerActions, "close">;
+  /** The chrome's `canSetVolume`. False leaves the volume line out. */
+  canSetVolume?: boolean;
 }
 
 const HEADING = "Keyboard shortcuts";
 
 /** The list of keyboard shortcuts. */
-export function Shortcuts({ open, actions }: ShortcutsProps) {
+export function Shortcuts({
+  open,
+  actions,
+  canSetVolume = true,
+}: ShortcutsProps) {
+  const lines = shortcutList.filter(
+    (line) => canSetVolume || !("volume" in line),
+  );
   return (
     <Scrim
       open={open}
@@ -32,7 +41,7 @@ export function Shortcuts({ open, actions }: ShortcutsProps) {
           />
         </div>
         <dl className={styles.list}>
-          {shortcutList.map(({ keys, does }) => (
+          {lines.map(({ keys, does }) => (
             <div key={keys} className={styles.row}>
               <dt className={styles.keys}>
                 <kbd>{keys}</kbd>

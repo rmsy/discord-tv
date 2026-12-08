@@ -20,9 +20,11 @@ const sheet = [
   ["Esc", "Close"],
 ];
 
-function draw(open = true) {
+function draw(open = true, canSetVolume?: boolean) {
   const actions = { close: vi.fn() };
-  const { container } = render(<Shortcuts open={open} actions={actions} />);
+  const { container } = render(
+    <Shortcuts open={open} actions={actions} canSetVolume={canSetVolume} />,
+  );
   return { actions, container };
 }
 
@@ -51,6 +53,14 @@ describe("Keyboard shortcuts", () => {
     for (const key of keys) {
       expect(within(key).getByText(key.textContent).tagName).toBe("KBD");
     }
+  });
+
+  it("leaves the volume line out where the page cannot set the volume", () => {
+    draw(true, false);
+    expect(screen.getAllByRole("term").map((key) => key.textContent)).toEqual(
+      sheet.map(([keys]) => keys).filter((keys) => keys !== "Up / Down"),
+    );
+    expect(screen.queryByText("Volume")).toBeNull();
   });
 
   it("closes from its button", () => {
