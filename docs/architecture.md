@@ -2,7 +2,7 @@
 
 How Discord TV is built. What it does is in `docs/requirements.md`; this file is about the code. Requirement codes (T3, P4, D7) refer to that document.
 
-This is the starting architecture, written before any code. Tickets 6 and 10 fix the exact type names, routes and file names, and the three check tickets can change the parts marked "until the checks".
+This is the starting architecture, written before any code. Tickets 6 and 10 fix the exact type names, routes and file names. "The stream" follows what the check tickets found on the real device (`docs/findings/`).
 
 ## Shape
 
@@ -73,8 +73,8 @@ The HDHomeRun gives every connection its own tuner, so sharing has to happen in 
 1. A page asks to watch a channel.
 2. The registry (`server/device/`) looks the channel up. Hidden channels do not exist as far as the routes are concerned (D7).
 3. The allocator (`core/tuners.ts`) answers: join the transcode already running, start a new one, or refuse because no tuner is free. A refusal lists the channels that can be joined (T3). The number of tuners comes from the device, not from a constant.
-4. To start, the supervisor (`server/transcode/`) opens the device's stream through the device client and pipes it into ffmpeg. Opening the stream itself, instead of handing ffmpeg the address, keeps the device's status and headers visible, which is how "all tuners in use", no signal and a failed tune are told apart (T7).
-5. ffmpeg writes HLS into that channel's folder. The channel is ready once enough segments exist, and the page is answered.
+4. To start, the supervisor (`server/transcode/`) opens the device's stream through the device client, reads the channel's audio tracks from its first bytes, and pipes it into ffmpeg. Opening the stream itself, instead of handing ffmpeg the address, keeps the device's status and headers visible, which is how "all tuners in use", no signal and a failed tune are told apart (T7).
+5. ffmpeg writes HLS into that channel's folder, and the supervisor writes the master playlist beside it. The channel is ready once enough segments exist for the picture and for every audio track, and the page is answered.
 6. Everyone on the channel plays the same files.
 7. When the last viewer leaves or expires, ffmpeg is stopped, the folder is deleted and the tuner is free.
 
@@ -92,9 +92,14 @@ After 2 hours without interaction the session enters the prompt state and the pa
 
 ## The stream
 
-Standard HLS: H.264 and AAC, 2 second segments, one quality (S1, S2). Input is whatever the channel broadcasts, MPEG-2 or H.264, usually interlaced, with AC-3 audio. `core/ffmpeg-args.ts` is one pure function from a channel and the configuration to an argument list, with a VideoToolbox variant for the Mac and an x264 variant for CI (D21).
+Standard HLS: H.264 and AAC, 2 second segments, one quality (S1, S2). Input is whatever the channel broadcasts, MPEG-2 or H.264, usually interlaced, with AC-3 audio. `core/ffmpeg-args.ts` is one pure function from a channel, the number of audio tracks in its stream and the configuration to an argument list, with a VideoToolbox variant for the Mac and an x264 variant for CI (D21).
 
-Until the checks: how captions are carried (ticket 2) and how alternate audio is packaged (ticket 3). If VideoToolbox drops captions, the Mac variant moves to x264.
+**Captions** travel inside the picture, and only x264 carries them. ffmpeg's VideoToolbox encoder damages the stream when asked to, so its variant asks for none (`docs/findings/captions.md`). The Mac runs VideoToolbox all the same and has no captions until ffmpeg is fixed (D21, issue 55).
+
+**Audio tracks** each get a playlist of their own beside the picture's, so a page can change track without the picture stopping (`docs/findings/audio.md`). Two things follow, and both are the supervisor's:
+
+- ffmpeg has to be told the exact tracks before it starts, and stops if told of one that is not there. Only the stream says which tracks a channel has. The supervisor reads them from the stream's first bytes, by reading the program map table or by running ffprobe on the first megabyte, and tells `core/ffmpeg-args.ts` how many there are. The table is also the only place most descriptive tracks are marked.
+- ffmpeg's own master playlist cannot name a track or mark one as descriptive. The supervisor writes the master playlist that pages load, with each track's name, language and whether it is descriptive, and takes the line that describes the picture from ffmpeg's own.
 
 ## Sync
 
