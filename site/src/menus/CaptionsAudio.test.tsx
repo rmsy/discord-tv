@@ -1,4 +1,9 @@
-import { streamTracks } from "@discord-tv/shared/fixtures";
+import {
+  fullChannels,
+  scenes,
+  streamTracks,
+  type GrantedScene,
+} from "@discord-tv/shared/fixtures";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -9,6 +14,7 @@ import {
   TrackChoices,
   type CaptionsAudioProps,
 } from "./CaptionsAudio";
+import { SceneView } from "../dev/SceneView";
 
 const actions = () => ({
   setCaptionTrack: vi.fn<CaptionsAudioProps["actions"]["setCaptionTrack"]>(),
@@ -288,5 +294,32 @@ describe("the two columns on their own", () => {
       column("Captions").getByRole("button", { name: "English" }),
     );
     expect(setCaptionTrack).toHaveBeenCalledExactlyOnceWith("cc1");
+  });
+});
+
+describe("where it sits", () => {
+  /** The menu open on 55.12, the one channel with no guide data. */
+  const noProgramme: GrantedScene = {
+    ...scenes.captionsAudio,
+    channels: fullChannels.channels,
+    picture: { ...scenes.captionsAudio.picture!, channel: "55.12" },
+  };
+
+  const menuOver = (scene: GrantedScene) => {
+    render(<SceneView scene={scene} layout="desktop" touch={false} />);
+    return screen.getByRole("dialog", { name: "Captions and audio" });
+  };
+
+  // Nothing is laid out here: e2e/captionsAudioMenu.spec.ts measures it. The
+  // stylesheet moves the menu down when it comes after a chrome marked as
+  // having no programme, so this holds the screen to drawing it there.
+  it("comes after the chrome's mark on a channel with no programme", () => {
+    expect(menuOver(noProgramme).matches("[data-no-programme] ~ *")).toBe(true);
+  });
+
+  it("comes after no mark over a programme", () => {
+    expect(
+      menuOver(scenes.captionsAudio).matches("[data-no-programme] ~ *"),
+    ).toBe(false);
   });
 });
