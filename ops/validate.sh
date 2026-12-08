@@ -281,8 +281,10 @@ wait_for 20 stopped "$caddy_pid" || fail "Caddy did not stop on SIGTERM"
 if grep -rn "$passcode" "$caddy_logs" "$tmp/caddy.out"; then
 	fail "Caddy wrote the passcode to a log"
 fi
-grep -rq "/events" "$caddy_logs" "$tmp/caddy.out" ||
+grep -rq "/events" "$caddy_logs" "$tmp/caddy.out" || {
+	cat "$tmp/caddy.out" "$caddy_logs"/* >&2
 	fail "Caddy wrote nothing about the failed request, so the filter was not put to the test"
+}
 if grep -rn "discover.json" "$caddy_logs" "$tmp/caddy.out"; then
 	fail "Caddy keeps an access log"
 fi
