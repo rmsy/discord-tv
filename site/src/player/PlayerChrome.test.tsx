@@ -11,6 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { SceneView } from "../dev/SceneView";
 import { PlayerChrome, type PlayerChromeProps } from "./PlayerChrome";
 import styles from "./PlayerChrome.module.css";
 import type { Panel } from "./PlayerScreen";
@@ -391,6 +392,12 @@ describe("under the guide", () => {
     expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
+
+  it("draws no shade over the sheet", () => {
+    const shade = `.${styles.shadeBottom ?? "missing"}`;
+    expect(draw(scenes.playing).chrome?.querySelector(shade)).not.toBeNull();
+    expect(draw(scenes.guideToday).chrome?.querySelector(shade)).toBeNull();
+  });
 });
 
 describe("while the captions and audio menu is open", () => {
@@ -416,5 +423,27 @@ describe("while who is watching is open", () => {
     expect(screen.getAllByRole("button", { expanded: true })).toEqual([
       button("5 watching"),
     ]);
+  });
+});
+
+// The whole screen, as the gallery draws it, so that the id is looked up
+// among the panels that are really there.
+describe("each control names the panel it opens", () => {
+  it.each([
+    ["drawerAll", ["Channels"], "Channels"],
+    ["guideToday", ["Guide"], "Guide"],
+    ["captionsAudio", ["Captions", "Audio track"], "Captions and audio"],
+    ["watching", ["5 watching"], "Who is watching"],
+  ] as const)("in the scene %s", (scene, openers, panel) => {
+    render(<SceneView scene={scenes[scene]} layout="desktop" touch={false} />);
+    const open = screen.getByRole("dialog", { name: panel });
+    for (const name of openers) {
+      const id = button(name).getAttribute("aria-controls") ?? "missing";
+      expect(document.getElementById(id)).toBe(open);
+    }
+    // A closed panel is not in the page, so its control names nothing.
+    for (const closed of screen.getAllByRole("button", { expanded: false })) {
+      expect(closed).not.toHaveAttribute("aria-controls");
+    }
   });
 });
