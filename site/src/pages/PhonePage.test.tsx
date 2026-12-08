@@ -586,12 +586,20 @@ describe.each(held)("held %s", (way, size, drawn) => {
       },
     );
 
-    it("offers another try when nothing is on to stay on", async () => {
+    it("offers the channels or another try when nothing is on to stay on", async () => {
       await open(size);
       await server.refuses({ error: "no_signal" });
 
-      expect(button("Try 5.1 again")).toBeVisible();
-      expect(screen.queryByRole("button", { name: /^Stay on/ })).toBeNull();
+      const prompt = within(unavailable("5.1"));
+      expect(prompt.getByRole("button", { name: "Try again" })).toBeVisible();
+      expect(prompt.queryByRole("button", { name: /^Stay on/ })).toBeNull();
+
+      fireEvent.click(prompt.getByRole("button", { name: "Channels" }));
+      await settle();
+      expect(
+        screen.queryByRole("dialog", { name: /isn't available/ }),
+      ).toBeNull();
+      expect(button(row("9.1"))).toBeVisible();
     });
   });
 
