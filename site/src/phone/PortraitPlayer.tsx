@@ -26,6 +26,7 @@ import {
 import { opener } from "./opener";
 import { PictureControls } from "./PictureControls";
 import styles from "./PortraitPlayer.module.css";
+import { at } from "./useKeepPlace";
 
 export interface PortraitPlayerProps {
   chrome: PlayerChromeProps;
@@ -47,7 +48,8 @@ export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
   const guidePill = useFocusBack(covered);
 
   return (
-    <div className={styles.player} inert={covered}>
+    // Marked as the list of channels, for focus to find as the phone turns.
+    <div className={styles.player} inert={covered} data-channel-list>
       {channel && (
         <>
           <div className={styles.playing}>
@@ -64,6 +66,7 @@ export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
           <div className={styles.controls} role="group" aria-label="Controls">
             <IconButton
               size="lg"
+              {...at("sound")}
               icon={muted ? "muted" : "volume"}
               label={muted ? "Unmute" : "Mute"}
               onClick={() => actions.setMuted(!muted)}
@@ -80,7 +83,11 @@ export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
       )}
       <ChannelList
         {...list}
-        guide={{ ref: guidePill, ...opener("guide", GUIDE_SHEET_ID, chrome) }}
+        guide={{
+          ref: guidePill,
+          ...at("guide"),
+          ...opener("guide", GUIDE_SHEET_ID, chrome),
+        }}
       />
     </div>
   );

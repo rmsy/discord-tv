@@ -74,9 +74,10 @@ function draw(scene: GrantedScene, size: Size) {
       video={<div data-testid="picture" />}
     />
   );
-  const { rerender } = render(view(scene, size));
+  const { rerender, unmount } = render(view(scene, size));
   return {
     actions,
+    unmount,
     change: (changes: Partial<GrantedScene>, to: Size = size) =>
       rerender(view({ ...scene, ...changes }, to)),
   };
@@ -876,5 +877,190 @@ describe("turning the phone", () => {
     const before = dialog("Captions and audio");
     change({}, UPRIGHT);
     expect(dialog("Captions and audio")).toBe(before);
+  });
+
+  describe("keeping the viewer's place", () => {
+    const drawerRow = (index: number) => {
+      const row = within(dialog("Channels")).getAllByRole("listitem")[index];
+      const [main, star] = within(row!).getAllByRole("button");
+      return { main: main!, star: star! };
+    };
+    const channelsPill = () =>
+      within(screen.getByRole("banner")).getByRole("button", {
+        name: "Channels",
+      });
+    /** Stopped, with the drawer open: the page leaves it open as it turns. */
+    const nothingOn: GrantedScene = {
+      ...scenes.firstVisit,
+      tuning: null,
+      open: { panel: "drawer" },
+    };
+    /** Where focus is: on the body, it is lost. */
+    const focused = () => document.activeElement;
+
+    describe("from the drawer, turned upright", () => {
+      it("goes to the row of the channel on screen", () => {
+        const { change } = draw(scenes.drawerAll, SIDEWAYS);
+        // The drawer opens on the channel on screen.
+        expect(drawerRow(1).main).toHaveFocus();
+        // The page closes the drawer as the phone turns upright.
+        change({ open: null }, UPRIGHT);
+        expect(rowOf("7.1").main).toHaveFocus();
+      });
+
+      it("goes to the same row, or the same star, when it was on another", () => {
+        const { change } = draw(scenes.drawerAll, SIDEWAYS);
+        drawerRow(4).main.focus();
+        change({}, UPRIGHT);
+        expect(rowOf("20.1").main).toHaveFocus();
+
+        change({}, SIDEWAYS);
+        drawerRow(5).star.focus();
+        change({}, UPRIGHT);
+        expect(rowOf("26.3").star).toHaveFocus();
+      });
+
+      it("goes to the tab it was on", () => {
+        const { change } = draw(scenes.drawerFavorites, SIDEWAYS);
+        within(dialog("Channels"))
+          .getByRole("tab", { name: "Favorites" })
+          .focus();
+        change({}, UPRIGHT);
+        expect(tab("Favorites")).toHaveFocus();
+      });
+
+      it("goes to the row of the channel on screen from the drawer's close control", () => {
+        const { change } = draw(scenes.drawerAll, SIDEWAYS);
+        button("Close channels").focus();
+        change({ open: null }, UPRIGHT);
+        expect(rowOf("7.1").main).toHaveFocus();
+      });
+
+      it("goes to the first row while nothing is on", () => {
+        const { change } = draw(nothingOn, SIDEWAYS);
+        button("Close channels").focus();
+        change({}, UPRIGHT);
+        expect(channelRows()[0]?.querySelector("button")).toHaveFocus();
+      });
+
+      it("goes to the tab when the favorites are empty", () => {
+        const { change } = draw(scenes.drawerEmptyFavorites, SIDEWAYS);
+        button("Close channels").focus();
+        change({ open: null }, UPRIGHT);
+        expect(tab("Favorites")).toHaveFocus();
+      });
+
+      it("goes to the row of the channel on screen from the Channels pill", () => {
+        const { change } = draw(scenes.drawerAll, SIDEWAYS);
+        channelsPill().focus();
+        change({ open: null }, UPRIGHT);
+        expect(rowOf("7.1").main).toHaveFocus();
+      });
+    });
+
+    describe("on a control both layouts draw", () => {
+      const both = [
+        "Captions",
+        "Audio track",
+        "Picture in picture",
+        "Full screen",
+        "Guide",
+        "Mute",
+      ];
+
+      it.each(both)("keeps it on %s, turned either way", (name) => {
+        const { change } = draw(scenes.playing, SIDEWAYS);
+        button(name).focus();
+        change({}, UPRIGHT);
+        expect(button(name)).toHaveFocus();
+        change({}, SIDEWAYS);
+        expect(button(name)).toHaveFocus();
+      });
+
+      it("keeps it on the sound control while muted, whichever looks so", () => {
+        const { change } = draw(scenes.muted, SIDEWAYS);
+        button("Tap to unmute").focus();
+        change({}, UPRIGHT);
+        // Upright the invitation over the picture is a second way to unmute.
+        expect(button("Unmute")).toHaveFocus();
+        change({}, SIDEWAYS);
+        expect(button("Tap to unmute")).toHaveFocus();
+
+        change({}, UPRIGHT);
+        button("Tap to unmute").focus();
+        change({}, SIDEWAYS);
+        expect(button("Tap to unmute")).toHaveFocus();
+      });
+    });
+
+    describe("from the page, turned sideways", () => {
+      it("goes to the Channels pill from the list while the drawer is shut", () => {
+        const { change } = draw(scenes.playing, UPRIGHT);
+        rowOf("9.1").star.focus();
+        change({}, SIDEWAYS);
+        expect(channelsPill()).toHaveFocus();
+
+        change({}, UPRIGHT);
+        tab("All channels").focus();
+        change({}, SIDEWAYS);
+        expect(channelsPill()).toHaveFocus();
+      });
+
+      it("goes to the same row in a drawer that is open, which hands it to the pill on closing", () => {
+        // With nothing on, an open drawer is left open as the phone turns.
+        const { change } = draw(nothingOn, UPRIGHT);
+        rowOf("11.1").main.focus();
+        change({}, SIDEWAYS);
+        expect(drawerRow(3).main).toHaveFocus();
+
+        change({ open: null }, SIDEWAYS);
+        expect(channelsPill()).toHaveFocus();
+      });
+    });
+
+    it("goes to the guide when it lies over the page upright", () => {
+      const { change } = draw(scenes.guideToday, SIDEWAYS);
+      within(screen.getByRole("banner"))
+        .getByRole("button", { name: "Guide" })
+        .focus();
+      change({}, UPRIGHT);
+      expect(dialog("Guide")).toHaveFocus();
+    });
+
+    it("leaves focus that is in a part both layouts keep", () => {
+      const { change } = draw(scenes.guideToday, SIDEWAYS);
+      button("Close guide").focus();
+      change({}, UPRIGHT);
+      expect(button("Close guide")).toHaveFocus();
+    });
+
+    it("takes no focus when the phone had none", () => {
+      const { change } = draw(scenes.playing, SIDEWAYS);
+      change({}, UPRIGHT);
+      expect(focused()).toBe(document.body);
+    });
+
+    it("never leaves it on the body, from any control turned either way", () => {
+      for (const [scene, from, to] of [
+        [scenes.drawerAll, SIDEWAYS, UPRIGHT],
+        [scenes.muted, SIDEWAYS, UPRIGHT],
+        [scenes.playing, SIDEWAYS, UPRIGHT],
+        [scenes.muted, UPRIGHT, SIDEWAYS],
+        [scenes.playing, UPRIGHT, SIDEWAYS],
+        [nothingOn, UPRIGHT, SIDEWAYS],
+        [nothingOn, SIDEWAYS, UPRIGHT],
+      ] as const) {
+        const { change, unmount } = draw(scene, from);
+        const count = document.querySelectorAll("button").length;
+        for (let index = 0; index < count; index++) {
+          change({}, from);
+          const control = document.querySelectorAll("button")[index]!;
+          control.focus();
+          change({}, to);
+          expect(focused(), said(control)).not.toBe(document.body);
+        }
+        unmount();
+      }
+    });
   });
 });

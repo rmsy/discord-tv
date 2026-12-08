@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   ChannelDrawer,
   type ChannelDrawerProps,
@@ -16,6 +16,7 @@ import { LandscapeChrome, LandscapeShades } from "./LandscapeChrome";
 import { PhoneGuide } from "./PhoneGuide";
 import styles from "./PhoneScreen.module.css";
 import { PortraitPlayer } from "./PortraitPlayer";
+import { at, useKeepPlace } from "./useKeepPlace";
 
 export interface PhoneScreenProps {
   layout: PhoneLayout;
@@ -40,6 +41,8 @@ export interface PhoneScreenProps {
  * under it. Sideways, the picture fills the screen and the rest lies over
  * it, as on a desktop. The picture, the guide and the menu of tracks keep
  * their places in the tree, so turning the phone does not start them again.
+ * Focus on a part that only one layout draws moves to the same control in
+ * the other, or near it.
  */
 export function PhoneScreen({
   layout,
@@ -51,22 +54,31 @@ export function PhoneScreen({
 }: PhoneScreenProps) {
   const sideways = layout === "phoneLandscape";
   const { channel, muted, actions } = chrome;
+  const under = useRef<HTMLDivElement>(null);
+  const keepPlace = useKeepPlace(under, sideways);
 
   return (
-    <div className={cx(styles.phone, sideways && styles.sideways)}>
+    <div
+      className={cx(styles.phone, sideways && styles.sideways)}
+      {...keepPlace}
+    >
       <div className={styles.picture}>
         {picture}
         {/* Sideways the invitation is among the controls. */}
         {!sideways && channel && muted && (
           <div className={styles.invitation}>
-            <UnmutePill touch onClick={() => actions.setMuted(false)} />
+            <UnmutePill
+              touch
+              {...at("sound")}
+              onClick={() => actions.setMuted(false)}
+            />
           </div>
         )}
       </div>
 
       {/* Sideways, from the back: the shades, the drawer, the guide, and the
           chrome, whose top bar stays in reach over both. */}
-      <div className={styles.under}>
+      <div ref={under} className={styles.under}>
         {sideways ? (
           <LandscapeShades {...chrome} />
         ) : (

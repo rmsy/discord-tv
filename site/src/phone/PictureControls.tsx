@@ -2,6 +2,7 @@ import { captionsAudioId } from "../menus/CaptionsAudio";
 import type { PlayerChromeProps } from "../player/PlayerChrome";
 import { IconButton, type IconButtonProps } from "../ui";
 import { opener, type Opening } from "./opener";
+import { at } from "./useKeepPlace";
 
 export interface PictureControlsProps extends Opening {
   size?: IconButtonProps["size"];
@@ -33,6 +34,7 @@ export function PictureControls({
       <IconButton
         size={size}
         icon="captions"
+        {...at("captions")}
         label="Captions"
         className={captionsClassName}
         {...tracks}
@@ -40,6 +42,7 @@ export function PictureControls({
       <IconButton
         size={size}
         icon="audio"
+        {...at("audio")}
         label="Audio track"
         className={audioClassName}
         {...tracks}
@@ -47,12 +50,14 @@ export function PictureControls({
       <IconButton
         size={size}
         icon="pictureInPicture"
+        {...at("pictureInPicture")}
         label="Picture in picture"
         onClick={() => actions.togglePictureInPicture()}
       />
       <IconButton
         size={size}
         icon="fullScreen"
+        {...at("fullScreen")}
         label="Full screen"
         onClick={() => actions.toggleFullScreen()}
       />
