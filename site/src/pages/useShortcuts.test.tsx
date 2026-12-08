@@ -27,8 +27,14 @@ import {
   type PlayerActions,
   type ScreenState,
 } from "../player/PlayerScreen";
+import { shortcutList } from "../prompts/shortcutList";
 import type { Player } from "./usePlayer";
-import { NUMBER_ENTRY_MS, channelFor, useShortcuts } from "./useShortcuts";
+import {
+  NUMBER_ENTRY_MS,
+  SHORTCUTS,
+  channelFor,
+  useShortcuts,
+} from "./useShortcuts";
 
 type Granted = Extract<ScreenState, { access: "granted" }>;
 
@@ -676,6 +682,29 @@ describe("on the real screen", () => {
     render(<Page state={granted()} actions={actions} />);
     type("2", "3");
     expect(screen.getByText("23")).toBeInTheDocument();
+  });
+});
+
+describe("the shortcut sheet", () => {
+  const DIGITS = [..."0123456789"];
+  const NAMED: Record<string, string> = {
+    Up: "ArrowUp",
+    Down: "ArrowDown",
+    Left: "ArrowLeft",
+    Right: "ArrowRight",
+    Esc: "Escape",
+  };
+  /** The keys a line names, as `KeyboardEvent.key` gives them. */
+  const keysOn = (line: string) =>
+    line === "0 to 9"
+      ? DIGITS
+      : line.split(" / ").map((name) => NAMED[name] ?? name.toLowerCase());
+
+  it("lists every shortcut, and every key it lists is one", () => {
+    const listed = shortcutList.flatMap(({ keys }) => keysOn(keys));
+    // The digits and Esc are taken before the shortcuts are looked at.
+    const taken = [...SHORTCUTS.keys(), ...DIGITS, "Escape"];
+    expect(listed.toSorted()).toEqual(taken.toSorted());
   });
 });
 

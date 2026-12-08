@@ -21,7 +21,12 @@ import type { OfflineProps } from "../states/Offline";
 import type { TuneFailedProps } from "../states/TuneFailed";
 import type { TuningProps } from "../states/Tuning";
 import type { PlayerChromeProps, PlayerShadesProps } from "./PlayerChrome";
-import { PlayerScreen, type Layout, type PlayerActions } from "./PlayerScreen";
+import {
+  PlayerScreen,
+  mustAnswer,
+  type Layout,
+  type PlayerActions,
+} from "./PlayerScreen";
 
 /** What PlayerScreen gave each screen component the last time it drew. */
 interface Given {
@@ -540,4 +545,29 @@ it("says which layout it is drawing", () => {
     "data-layout",
     "phoneLandscape",
   );
+});
+
+describe("mustAnswer", () => {
+  const { stillWatching, now } = scenes.stillWatching;
+
+  it.each([
+    ["no signal", scenes.noSignal],
+    ["a failed tune", scenes.tuneFailed],
+    ["a channel that cannot be had", scenes.channelUnavailable],
+    ["Still watching? once it is time", scenes.stillWatching],
+  ])("is true while %s shows", (_, scene) => {
+    expect(mustAnswer(scene)).toBe(true);
+  });
+
+  it.each([
+    ["nothing is asked", scenes.playing],
+    ["a panel is open", scenes.shortcuts],
+    ["a channel is being tuned", scenes.tuning],
+    [
+      "Still watching? is not yet time",
+      { ...scenes.stillWatching, now: (stillWatching?.asksAt ?? now) - 1 },
+    ],
+  ])("is false while %s", (_, scene) => {
+    expect(mustAnswer(scene)).toBe(false);
+  });
 });

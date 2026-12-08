@@ -1,14 +1,18 @@
 import type { ChannelNowNext, ChannelNumber } from "@discord-tv/shared";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import type { Panel, PlayerActions, ScreenState } from "../player/PlayerScreen";
+import {
+  mustAnswer,
+  type Panel,
+  type PlayerActions,
+  type ScreenState,
+} from "../player/PlayerScreen";
+import { VOLUME_STEP, percentOf } from "../player/VolumeSlider";
 import type { Player } from "./usePlayer";
 
 type Granted = Extract<ScreenState, { access: "granted" }>;
 
 /** How long a channel number waits for another key before it is tuned (D14). */
 export const NUMBER_ENTRY_MS = 1_500;
-/** Up and Down move the volume in the volume slider's steps: 5%. */
-const VOLUME_STEPS = 20;
 /** The longest number the overlay takes, such as "55.12" and one more. */
 const LONGEST_ENTRY = 6;
 
@@ -148,8 +152,7 @@ const volume = (steps: 1 | -1): Shortcut => ({
   // On the slider's steps, so the two always agree.
   run: ({ state, actions }) =>
     actions.setVolume(
-      (Math.round(state.remembered.volume * VOLUME_STEPS) + steps) /
-        VOLUME_STEPS,
+      (percentOf(state.remembered.volume) + steps * VOLUME_STEP) / 100,
     ),
   repeats: true,
   whileTuning: true,
@@ -166,7 +169,7 @@ const step = (by: 1 | -1): Shortcut => ({
 });
 
 /** Every key on the shortcut sheet (D6) but the digits and Esc. */
-const SHORTCUTS = new Map<string, Shortcut>([
+export const SHORTCUTS = new Map<string, Shortcut>([
   [
     "m",
     {
@@ -247,13 +250,6 @@ function stepFrom(
     }
   }
   return null;
-}
-
-/** A prompt the viewer has to answer is up. It takes its own keys. */
-function mustAnswer(state: Granted): boolean {
-  const asking =
-    state.stillWatching !== null && state.now >= state.stillWatching.asksAt;
-  return state.failure !== null || asking;
 }
 
 /** Letters whatever the case, a period from the number pad, the rest as is. */
