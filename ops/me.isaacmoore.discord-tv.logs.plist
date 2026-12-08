@@ -32,5 +32,9 @@
 
 	<key>ProcessType</key>
 	<string>Background</string>
+
+	<!-- Where it says so when a log could not be rotated. -->
+	<key>StandardErrorPath</key>
+	<string>/Users/YOUR_USER/Library/Logs/discord-tv/rotate.log</string>
 </dict>
 </plist>
