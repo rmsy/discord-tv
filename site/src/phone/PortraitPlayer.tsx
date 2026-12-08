@@ -144,7 +144,7 @@ function ChannelList({
   const head = useRef<HTMLDivElement>(null);
   const rows = useRef<HTMLDivElement>(null);
   /** Where focus is in the list: how far down, and on a row or on its star. */
-  const holding = useRef<{ index: number; star: boolean } | null>(null);
+  const holding = useRef<{ index: number; control: string } | null>(null);
 
   // A row that leaves the list takes focus with it, as a favorite does when
   // its star is pressed on the Favorites tab. Focus goes to the control that
@@ -157,7 +157,7 @@ function ChannelList({
     const items = rows.current?.children ?? [];
     const item = items[Math.min(held.index, items.length - 1)];
     const next =
-      item?.querySelectorAll("button")[held.star ? 1 : 0] ??
+      item?.querySelector<HTMLElement>(`[data-control="${held.control}"]`) ??
       head.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     next?.focus();
   });
@@ -195,10 +195,14 @@ function ChannelList({
             onFocus={(event) => {
               const target: Element = event.target;
               const item = target.closest('[role="listitem"]');
-              holding.current = item && {
-                index: [...event.currentTarget.children].indexOf(item),
-                star: target !== item.querySelector("button"),
-              };
+              const control = target.getAttribute("data-control");
+              holding.current =
+                item && control
+                  ? {
+                      index: [...event.currentTarget.children].indexOf(item),
+                      control,
+                    }
+                  : null;
             }}
             onBlur={() => {
               holding.current = null;
@@ -220,6 +224,8 @@ function ChannelList({
                     }
                     current={number === current}
                     dimmed={!canWatch(number)}
+                    // Its two controls, as the drawer marks its own.
+                    data-control="row"
                     onClick={() => actions.tune(number)}
                     trailing={
                       <IconButton
@@ -227,6 +233,7 @@ function ChannelList({
                         filled={favorite}
                         aria-pressed={favorite}
                         label={`Favorite ${number}`}
+                        data-control="star"
                         onClick={() => actions.toggleFavorite(number)}
                         // Enter held down presses once. Without this it
                         // would go on to press the star that takes the

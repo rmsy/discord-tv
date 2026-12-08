@@ -12,6 +12,7 @@ import {
   Tabs,
 } from "../ui";
 import styles from "./PhoneGuide.module.css";
+import { centre } from "./scroll";
 
 export interface PhoneGuideProps extends GuideSheetProps {
   /** True when the phone is turned sideways. */
@@ -108,15 +109,11 @@ function OnNow({
     window.channels.map((row) => [row.number, row.programmes]),
   );
 
-  // The list scrolls itself. `scrollIntoView` would also move whatever else
-  // can scroll, the screen behind the guide included.
+  // The list scrolls itself, not the screen behind the guide.
   useLayoutEffect(() => {
     const scroller = list.current;
     const row = scroller?.querySelector('[aria-current="true"]');
-    if (!scroller || !row) return;
-    const { top, bottom } = row.getBoundingClientRect();
-    const box = scroller.getBoundingClientRect();
-    scroller.scrollTop += (top + bottom) / 2 - (box.top + box.bottom) / 2;
+    if (scroller && row) centre(scroller, row);
   }, []);
 
   return (
