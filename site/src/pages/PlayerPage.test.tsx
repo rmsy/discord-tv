@@ -203,9 +203,13 @@ describe("sound", () => {
     expect(video.engine.setVolume).toHaveBeenLastCalledWith(0.65);
     expect(browserMemory().remembered().volume).toBe(0.65);
     expect(screen.getByRole("slider")).toHaveValue("65");
+    // The keyboard's Up and Down are left on.
+    expect(vi.mocked(useShortcuts).mock.lastCall?.[1]).toEqual({
+      canSetVolume: true,
+    });
   });
 
-  it("draws Mute without the slider where the browser keeps the volume to itself", async () => {
+  it("draws Mute without the slider, and keeps Up and Down off, where the browser keeps the volume to itself", async () => {
     // As Safari on an iPad before iPadOS 26 answers: every video is
     // volume-locked. The picture here is not a video.
     const locked = vi
@@ -216,6 +220,10 @@ describe("sound", () => {
       await press("Click to unmute");
       expect(button("Mute")).toBeVisible();
       expect(screen.queryByRole("slider")).toBeNull();
+      // Nor do Up and Down change it.
+      expect(vi.mocked(useShortcuts).mock.lastCall?.[1]).toEqual({
+        canSetVolume: false,
+      });
     } finally {
       locked.mockRestore();
     }

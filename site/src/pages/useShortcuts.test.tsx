@@ -89,7 +89,10 @@ function fakeActions(): PlayerActions {
 }
 
 /** The hook, given `state`. `show` gives it another state later. */
-function draw(state: ScreenState | null = granted()) {
+function draw(
+  state: ScreenState | null = granted(),
+  options?: Parameters<typeof useShortcuts>[1],
+) {
   const actions = fakeActions();
   const player = (state: ScreenState | null): Player => ({
     state,
@@ -97,7 +100,7 @@ function draw(state: ScreenState | null = granted()) {
     engine: null,
     video: null,
   });
-  const hook = renderHook((given: Player) => useShortcuts(given), {
+  const hook = renderHook((given: Player) => useShortcuts(given, options), {
     initialProps: player(state),
   });
   return {
@@ -178,6 +181,22 @@ describe("each key on the shortcut sheet", () => {
     press("ArrowUp", { repeat: true });
     expect(actions.setVolume).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    ["playing", null],
+    ["tuning", "9.1"],
+  ] as const)(
+    "Up and Down are left alone where the page cannot set the volume, %s",
+    (_, tuning) => {
+      const { actions } = draw(granted({ tuning }), { canSetVolume: false });
+      expect(press("ArrowUp")).toBe(false);
+      expect(press("ArrowDown", { repeat: true })).toBe(false);
+      expect(actions.setVolume).not.toHaveBeenCalled();
+      // Mute still works there.
+      expect(press("m")).toBe(true);
+      expect(actions.setMuted).toHaveBeenCalledOnce();
+    },
+  );
 
   it("Right and Left step to the next and previous channel", () => {
     const { actions } = draw();

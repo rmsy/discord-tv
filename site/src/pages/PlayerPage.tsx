@@ -16,10 +16,11 @@ export interface PlayerPageProps {
  * the keyboard each add their part to what `usePlayer` gives on the way.
  */
 export function PlayerPage({ touch }: PlayerPageProps) {
+  const [volumeSettable] = useState(canSetVolume);
   const { state, actions, engine, video } = useShortcuts(
     useTracks(usePlayer()),
+    { canSetVolume: volumeSettable },
   );
-  const [volumeSettable] = useState(canSetVolume);
   // Nothing to draw until the home server has answered, or failed to.
   if (!state) return null;
   return (
