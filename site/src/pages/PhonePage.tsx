@@ -1,16 +1,49 @@
-// Stub left by ticket 9. Ticket 36 replaces the body of this file and keeps
-// the props, which are what App passes.
-import type { ReactNode } from "react";
-import type { PhoneLayout } from "../player/PlayerScreen";
+import { useLayoutEffect, useRef } from "react";
+import { PlayerScreen, type PhoneLayout } from "../player/PlayerScreen";
+import { Picture } from "../video";
+import { usePlayer } from "./usePlayer";
+import { useShortcuts } from "./useShortcuts";
+import { useTracks } from "./useTracks";
 
 export interface PhonePageProps {
   /** It changes when the phone is turned. The page stays mounted, so the picture keeps playing. */
   layout: PhoneLayout;
 }
 
-/** The live page for the phone: `usePlayer` into `PlayerScreen`, with `touch` on. */
-export function PhonePage(props: PhonePageProps): ReactNode {
-  throw new Error(
-    `not implemented: ticket 36 replaces PhonePage (${props.layout})`,
+/**
+ * The live page for the phone: `usePlayer` into `PlayerScreen`, with `touch`
+ * on. It holds the same live state as the desktop page, laid out the phone's
+ * way, and turning the phone changes only the layout.
+ */
+export function PhonePage({ layout }: PhonePageProps) {
+  const { state, actions, engine } = useShortcuts(useTracks(usePlayer()));
+
+  // Upright, the channels are on the page and no drawer is drawn. A drawer
+  // left open sideways is put away as the phone turns upright, before the
+  // upright page is painted, so it does not spring back over the picture
+  // when the phone is turned again. With nothing on it stays: the channels
+  // are what there is to do then.
+  const drawerOverPicture =
+    state?.access === "granted" &&
+    state.open?.panel === "drawer" &&
+    (state.picture !== null || state.tuning !== null);
+  const { close } = actions;
+  const turnedFrom = useRef(layout);
+  useLayoutEffect(() => {
+    if (turnedFrom.current === layout) return;
+    turnedFrom.current = layout;
+    if (layout === "phonePortrait" && drawerOverPicture) close();
+  }, [layout, drawerOverPicture, close]);
+
+  // Nothing to draw until the home server has answered, or failed to.
+  if (!state) return null;
+  return (
+    <PlayerScreen
+      layout={layout}
+      touch
+      state={state}
+      actions={actions}
+      video={engine && <Picture engine={engine} />}
+    />
   );
 }
