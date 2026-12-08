@@ -1,0 +1,19 @@
+/* Under the top bar, at its right end, where the count that opens it is. */
+.menu {
+  top: calc(var(--inset-top) + var(--target) + var(--space-8));
+  right: var(--inset-x);
+  width: 360px;
+  max-width: calc(100% - 2 * var(--inset-x));
+  padding-bottom: var(--space-8);
+}
+
+.heading {
+  padding-bottom: var(--space-12);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+}
+
+/* The viewer's own count stays white. */
+.join {
+  color: var(--color-text-muted);
+}
