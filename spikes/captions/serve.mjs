@@ -19,12 +19,16 @@ const types = {
   '.ts': 'video/mp2t',
 };
 
+// Newest playlist first, so the page opens on the channel that is running
+// and not on what an earlier run left behind.
 function streams() {
+  const out = join(root, 'out');
+  const written = (name) => statSync(join(out, name, 'index.m3u8'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
   try {
-    return readdirSync(join(root, 'out'), { withFileTypes: true })
+    return readdirSync(out, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
-      .sort();
+      .sort((a, b) => written(b) - written(a));
   } catch {
     return [];
   }

@@ -4,7 +4,7 @@ Ticket 2. Measured on December 7 and 8, 2026, on the real HDHomeRun, with the th
 
 **Where it ran.** On Isaac's dev Mac (M2 Max, 8 performance and 4 efficiency cores, macOS 27.2.1), which is where checks run (D19, D28). It is not the machine the server will run on. Whether captions survive does not depend on the machine. Every CPU and timing number below does, and is from the M2 Max. `spikes/captions/measure.sh` repeats the CPU numbers on any Mac in about five minutes.
 
-**With what.** Homebrew ffmpeg 8.0.1, hls.js 1.7.4, Chrome 158, Safari 27.2. Channels: 5.1 (MPEG-2, 1080i), 4.1 and 11.1 (MPEG-2), 23.4, 23.5 and 23.6 (H.264, 480i).
+**With what.** Homebrew ffmpeg 8.0.1, hls.js 1.7.4, Chrome 158, Safari 27.2 on the Mac and on Isaac's iPhone. Channels: 5.1 (MPEG-2, 1080i), 4.1 and 11.1 (MPEG-2), 23.4, 23.5 and 23.6 (H.264, 480i).
 
 ## Answers in short
 
@@ -15,8 +15,8 @@ Ticket 2. Measured on December 7 and 8, 2026, on the real HDHomeRun, with the th
 | What does x264 cost? | 0.75 to 0.85 of a core for one 1080i channel. Four at once measured 3.1 cores and kept up with live. |
 | Captions extracted to WebVTT? | Not tested. The ticket asks for it only if x264 also fails. |
 | hls.js in desktop Chrome? | **Yes.** They show, turn off and turn on. The page can also draw them itself in the design's look. |
-| hls.js in desktop Safari? | **Partly checked.** It plays and the caption track fills and is set to show. Off and on, and a look at the screen, are still to do: the Mac's screen was locked. See "Still open". |
-| iPhone Safari, iOS 17.1 or later? | **Not checked yet.** Isaac's step. See "Still open". |
+| hls.js in desktop Safari? | **Yes.** They show, turn off and turn on, and stay in full screen. |
+| iPhone Safari, iOS 17.1 or later? | **Yes**, with the same hls.js player. They show, turn off and turn on, and stay in full screen, as long as the browser draws them. Captions drawn by the page do not show in the iPhone's full screen. |
 | How far behind live with 2 second segments? | 7.4 to 8.8 seconds behind the device, steady. Inside S1's 6 to 10. |
 | Tune request to first picture? | 3 to 4 seconds on MPEG-2 channels when ffmpeg studies the input for 1 second (`-analyzeduration`, not in the command below) and the player starts on the first segment. About 6 with ffmpeg's default study, which the H.264 channels need. About 7.5 seconds if the server waits for three segments. |
 | Cost of deinterlacing one 1080i channel? | 0.04 of a core with `bwdif`. `yadif` costs 0.45: do not use it. |
@@ -114,9 +114,11 @@ The test page is `spikes/captions/index.html`, played from a live x264 transcode
 
 **Chrome 158, hls.js.** Captions show over the picture. Setting the text track to hidden turns them off while they keep loading; showing turns them back on. With `renderTextTracksNatively: false` hls.js hands each caption to the page instead, and the page drew them centred on a 75% black box, as in Player-idle. Captions from an H.264 channel (23.5) show the same way.
 
-**Safari 27.2 on the Mac, hls.js.** Before macOS suspended the tab (the screen was locked): playing at 1920 by 1080, one caption track present and set to show, captions arriving, 6.3 to 8 seconds behind the playlist clock. Not yet seen: the captions on screen, and off and on.
+**Safari 27.2 on the Mac, hls.js.** Isaac looked on December 8: captions show over the picture, turn off and on, and stay in full screen. Captions drawn by the page show, and turn off and on, but not in full screen or picture in picture: the page's box stays behind in the page where the video was. An earlier run on live 5.1 played at 1920 by 1080, 6.3 to 8 seconds behind the playlist clock.
 
-**iPhone.** Not yet opened.
+**Safari 27.2 on the iPhone, hls.js.** Isaac looked on December 8, on the home Wi-Fi. The picture started by itself with captions over it. They turn off and on, and they stay in full screen. With captions drawn by the page everything is the same except full screen, where they do not show. hls.js ran through ManagedMediaSource (`Hls.isSupported()` is true, `ManagedMediaSource` is present), which is the iOS 17.1 path. No stalls were reported.
+
+What Isaac's two checks played was a 20 second piece of 23.5 that an earlier run had left in the spike's folder, not a channel tuned at that moment: the test page opened the first name in its list. The piece came through the same x264 command and has two caption tracks, so the caption answers stand. The page showed "English" and kept the second track hidden on both devices. The check says nothing about minutes of live playing on the phone, or the phone's delay behind live. That is #42's ten minute watch.
 
 ### What #27 and #22 need to know about hls.js
 
@@ -125,7 +127,8 @@ The test page is `spikes/captions/index.html`, played from a live x264 transcode
 - **A channel can have more than one caption track.** 23.5 carries two, with different text. hls.js names them from its own settings, not from the broadcast: the first is "English" (`en`), the second here was "Unknown CC" (`captionsTextTrack1Label` to `captionsTextTrack4Label`). The broadcast does not say what language each is.
 - **Chrome turns a second caption track on by itself** a moment after hls.js adds it, so both drew at once on 23.5. How this was pinned down: every write to the track's mode from a script was traced, and the only writes were the page's own, to "hidden"; the mode still became "showing". hls.js 1.7 adds its caption tracks as `<track>` elements (the video held two of them), and the browser runs its own track selection on those. The engine has to set every track's mode again whenever the track list reports a change, as the test page does, or draw the captions itself, where the browser's choice no longer matters.
 - **Live captions are roll-up captions**: up to three rows on screen at once, each row its own cue, uppercase, moving up as new text arrives. Commercials use pop-on captions in mixed case. "One centred line" (#27) has to decide what to do with three rows: the spike drew every row that was current. In the browser's own drawing the rows keep the broadcast's position, low and to the left.
-- Drawing the captions in the page (`renderTextTracksNatively: false`, the `CUES_PARSED` event) is the only way to get the design's look exactly. A page-drawn caption cannot appear in the iPhone's own full screen player, which shows only the video. That is expected, not yet checked: see "Still open".
+- Drawing the captions in the page (`renderTextTracksNatively: false`, the `CUES_PARSED` event) is the only way to get the design's look exactly. **Page-drawn captions do not show in the iPhone's full screen**, nor in picture in picture or the video's own full screen in Safari on the Mac. Full screen on an iPhone is the video alone in the system's player: Safari on iPhone can make only a video element full screen, never the box around it ([WebKit bug 206854](https://bugs.webkit.org/show_bug.cgi?id=206854), still open on iOS 27). Captions the browser draws from hls.js's text tracks do show there. On a desktop the player can put its own box in full screen, captions included; the test page did not, because it used the video's own full screen button.
+- So the engine needs the browser-drawn tracks at least in the iPhone's full screen. Whether they also show in picture in picture was not checked. The simplest player uses them everywhere and styles them with `::cue` as near to the design as the browser allows. The other way is page-drawn captions in the page and browser-drawn ones in full screen. Which one is #27's to choose, and a choice Isaac may want to see.
 - hls.js sat 6.2 to 7.6 seconds behind the playlist clock with its default of three segments back from the newest, and did not drift over 7.5 minutes.
 
 ## How far behind live
@@ -163,16 +166,10 @@ Seconds after the request to the device. "Study" is `-analyzeduration`, the long
 - **#14 ffmpeg arguments.** The Mac variant is x264, the same as CI. There is no working VideoToolbox variant with captions; if one is kept behind configuration (D21) it must pass `-a53cc 0` and it has no captions. Use the command above. Use `bwdif`, not `yadif`. Give `-analyzeduration` by input codec, which the lineup's `VideoCodec` gives: about 1 second for MPEG-2, ffmpeg's default for H.264. Its pull request should say the Mac moved to x264, as the ticket asks.
 - **#17 Transcode supervisor.** "Ready" after one segment gives a picture in 3 to 4 seconds; after three, about 7.5. A start can fail without ffmpeg exiting (a 1 second study on an H.264 channel), and neither the exit code nor `Could not find codec parameters` on the log tells a bad start from a good one. The cure is #14's study time by codec. The supervisor's own guard is the one it already needs: no segment within a fixed time means the start failed. One 1080 ffmpeg holds about 625 MB.
 - **#22 Captions and audio menu.** Caption entries can only come from tracks that have appeared, so the list can grow a second or two after a channel starts, and can hold a track with no known language. The fixtures' labels ("English") are hls.js settings, not broadcast data.
-- **#27 Video engine.** Everything under "What #27 and #22 need to know about hls.js". The iPhone path is not proved yet.
+- **#27 Video engine.** Everything under "What #27 and #22 need to know about hls.js". hls.js plays on the iPhone with captions. Captions in the design's exact look cannot show in the iPhone's full screen.
 - **#35 Sync.** The playlist clock runs 1.2 to 5 seconds behind the device depending on ffmpeg's study time.
 - **#42 Rehearsal.** x264 is the encoder, so its four-channel CPU measurement matters, and so does the note for Isaac on taking the same numbers on the server. The number to compare with is 3.1 cores of 12 on the M2 Max for four 1080i channels.
 - **`docs/architecture.md`**, "The stream": the "until the checks" line can now say the Mac variant is x264 because ffmpeg's VideoToolbox encoder cannot carry captions. `docs/requirements.md` D21 says "VideoToolbox on the Mac". Both are outside this ticket's files.
-
-## Still open
-
-1. **Isaac's step, iPhone.** With a channel running (`spikes/captions/README.md`), open the test page on the iPhone on the home Wi-Fi. Does the picture play with "hls.js, captions drawn by the browser"? Do captions show, and turn off and on? Do they still show in full screen? Then the same with "captions drawn by the page". The page records what the phone reports in `spikes/captions/out/reports.log`.
-2. **Safari on the Mac**, with the screen unlocked: captions visible, and off and on.
-3. This file is updated with both answers before ticket 2 closes.
 
 ## Repeating it
 
