@@ -1,0 +1,52 @@
+/*
+ * The grid is on solid black, where the canvas leaves the picture showing
+ * faintly through, so that rows and times can slide out of sight under the
+ * channel names and the time axis. The sheet darkens to it across its
+ * heading, so there is no edge where the black starts.
+ */
+.sheet {
+  --heading-height: calc(var(--space-4) + var(--target) + var(--space-28));
+
+  background: linear-gradient(
+    transparent,
+    var(--color-black) var(--heading-height)
+  );
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding-top: var(--space-4);
+  margin-bottom: var(--space-28);
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-36);
+}
+
+.heading {
+  font-size: var(--text-title-md);
+  font-weight: var(--weight-light);
+}
+
+.tail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.clock {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
