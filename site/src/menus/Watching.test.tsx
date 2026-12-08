@@ -49,7 +49,7 @@ it("shows just the viewer's own row when nobody else is watching", () => {
   expect(
     screen.getByRole("heading", { name: "1 watching right now" }),
   ).toBeVisible();
-  expect(rows()).toEqual(["7.1 Friday Night Football 1, with you"]);
+  expect(rows()).toEqual(["7.1 Friday Night Football 1, just you"]);
 });
 
 it("follows the counts as they change", () => {
@@ -111,7 +111,7 @@ it("names the station when the guide has nothing for a channel", () => {
   menu(scenes.fullLineupDrawer, { viewers: { "55.12": 2, "5.1": 1 } });
 
   expect(rows()).toEqual([
-    expect.stringMatching(/^5\.1 .+ 1, with you$/),
+    expect.stringMatching(/^5\.1 .+ 1, just you$/),
     "55.12 EMLW 2, join",
   ]);
 });
