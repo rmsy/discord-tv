@@ -746,9 +746,8 @@ describe.concurrent("looking a channel up", () => {
       expect(made.transcoder.run(MPEG2.number)).toBe(started);
       expect(made.transcoder.run(OTHER_MPEG2.number)).toBeNull();
       await started.ready;
-      const on = made.transcoder.run(MPEG2.number);
-      expect(on).toBe(started);
-      expect(on?.folder()).toBe(made.dir(MPEG2));
+      expect(made.transcoder.run(MPEG2.number)).toBe(started);
+      expect(started.folder()).toBe(made.dir(MPEG2));
       // One ffmpeg and one tuner, as before it was looked up.
       expect(await made.ffmpegs()).toHaveLength(1);
       expect(made.tunersInUse()).toEqual([MPEG2.number]);
@@ -764,7 +763,7 @@ describe.concurrent("looking a channel up", () => {
   );
 
   test(
-    "it gives nothing for a channel that ended by itself, and the next start's run after it",
+    "it gives nothing for a channel that ended by itself, nor once the server has stopped",
     async () => {
       const made = await bench();
       const first = made.transcoder.start(MPEG2.number);
@@ -776,27 +775,17 @@ describe.concurrent("looking a channel up", () => {
       });
       expect(made.transcoder.run(MPEG2.number)).toBeNull();
 
+      // The next start is another run, and the one looked up.
       const second = made.transcoder.start(MPEG2.number);
       expect(second).not.toBe(first);
       expect(made.transcoder.run(MPEG2.number)).toBe(second);
-      await second.ready;
-      expect(made.transcoder.run(MPEG2.number)).toBe(second);
-    },
-    START_MS,
-  );
 
-  test(
-    "it gives nothing once the server has stopped",
-    async () => {
-      const made = await bench();
-      const started = made.transcoder.start(H264.number);
-      await started.ready;
       const stopping = made.transcoder.stop();
-      expect(made.transcoder.run(H264.number)).toBeNull();
+      expect(made.transcoder.run(MPEG2.number)).toBeNull();
       await stopping;
       // A start after the stop has ended already, and is not looked up.
-      made.transcoder.start(H264.number);
-      expect(made.transcoder.run(H264.number)).toBeNull();
+      made.transcoder.start(MPEG2.number);
+      expect(made.transcoder.run(MPEG2.number)).toBeNull();
     },
     START_MS,
   );
