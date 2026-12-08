@@ -7,7 +7,7 @@
  * continuity counters carry on from where the last round left them.
  */
 
-const PACKET_BYTES = 188;
+export const PACKET_BYTES = 188;
 const SYNC_BYTE = 0x47;
 /** MPEG timestamps are 33 bits of 90 kHz ticks. */
 const TICKS_PER_MS = 90;

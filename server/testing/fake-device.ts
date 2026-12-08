@@ -4,7 +4,6 @@
  * `fixtures/device/`) and plays the synthetic samples. See `README.md`.
  */
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import {
   createServer,
@@ -13,16 +12,12 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { json } from "node:stream/consumers";
 import { gzipSync } from "node:zlib";
+import { z } from "zod";
 import { EndlessStream } from "./endless-stream";
-import { ensureSamples, SAMPLE_TICKS, type Samples } from "./samples";
-
-function fixture(name: string): string {
-  return readFileSync(
-    new URL(`./fixtures/device/${name}`, import.meta.url),
-    "utf8",
-  );
-}
+import { fixture } from "./fixtures";
+import { ensureSamples, SAMPLE_TICKS } from "./samples";
 
 /** A lineup entry, as far as the fake reads it. */
 interface Channel {
@@ -56,6 +51,14 @@ const HOME_TARGET_IP = "192.0.2.20";
 /** How often a stream sends what has fallen due. */
 const SEND_EVERY_MS = 20;
 
+const RECEPTION = z.enum([
+  "ok",
+  "no-signal",
+  "tune-failed",
+  "dropped",
+  "silent",
+]);
+
 /**
  * What a channel does when it is asked for.
  *
@@ -65,38 +68,40 @@ const SEND_EVERY_MS = 20;
  * - `dropped`: the connection closes with no reply, after `tuneMs`.
  * - `silent`: no reply at all, and the tuner is held until the client leaves.
  */
-export type Reception =
-  "ok" | "no-signal" | "tune-failed" | "dropped" | "silent";
+export type Reception = z.infer<typeof RECEPTION>;
 
-const RECEPTIONS: readonly string[] = [
-  "ok",
-  "no-signal",
-  "tune-failed",
-  "dropped",
-  "silent",
-] satisfies Reception[];
+const TIMING = z.object({
+  tuneMs: z.number().nonnegative(),
+  noSignalMs: z.number().nonnegative(),
+  protectedMs: z.number().nonnegative(),
+});
 
+/**
+ * How long the fake's replies take. It keeps the real device's order of
+ * events without the waiting; the real times are in `docs/findings/device.md`.
+ */
 export interface FakeTiming {
-  /** From a stream request to its reply. */
+  /** From a stream request to its reply. 20 here, 350 on the real device. */
   tuneMs: number;
-  /** How long a channel with no signal takes to say so. */
+  /** A channel with no signal saying so. 200 here, 10 000 on the device. */
   noSignalMs: number;
-  /** How long a protected channel takes to refuse. */
+  /** A protected channel refusing. 80 here, 3 900 on the device. */
   protectedMs: number;
 }
 
-/** What ticket 1 measured on the real device. */
-export const REAL_TIMING: Readonly<FakeTiming> = {
-  tuneMs: 350,
-  noSignalMs: 10_000,
-  protectedMs: 3_900,
-};
-
-/** The fake's own timing: the same order of events, without the waiting. */
-export const QUICK_TIMING: Readonly<FakeTiming> = {
+const QUICK_TIMING: FakeTiming = {
   tuneMs: 20,
   noSignalMs: 200,
   protectedMs: 80,
+};
+
+/** The ways a stream request ends without playing: the wait, then the error. */
+const REFUSALS: Partial<
+  Record<Reception | "protected", { after: keyof FakeTiming; error: string }>
+> = {
+  "no-signal": { after: "noSignalMs", error: "807 No Video Data" },
+  "tune-failed": { after: "tuneMs", error: "806 Tune Failed" },
+  protected: { after: "protectedMs", error: "811 Content Protection Required" },
 };
 
 /** One entry of `status.json`. An idle tuner has only `Resource`. */
@@ -140,17 +145,20 @@ export interface FakeDeviceControls {
   setTiming(timing: Partial<FakeTiming>): void;
   /** Takes a channel out of the lineup. */
   removeChannel(channel: string): void;
-  /** While set, the device accepts connections and answers none of them. */
+  /**
+   * While set, the device accepts connections and answers none of them. The
+   * guide and the controls still answer.
+   */
   setUnresponsive(unresponsive: boolean): void;
   /** Changes `DeviceAuth`, as the real device does now and then. */
   rotateDeviceAuth(): string;
   /** While set, the guide answers every download with a 500. */
   setGuideFailing(failing: boolean): void;
   /**
-   * Moves the guide's four hours so they read as if downloaded at `time` (an
-   * ISO 8601 string). `null` puts back the fixture's own times.
+   * Moves the guide's four hours so they read as if downloaded at `time`, an
+   * ISO 8601 string.
    */
-  setGuideTime(time: string | null): void;
+  setGuideTime(time: string): void;
   /** Every guide download so far, oldest first. */
   guideRequests(): GuideRequest[];
   /** What `status.json` says now. */
@@ -159,30 +167,40 @@ export interface FakeDeviceControls {
   reset(): void;
 }
 
-const CONTROLS = [
-  "useAtHome",
-  "releaseAtHome",
-  "setReception",
-  "setTiming",
-  "removeChannel",
-  "setUnresponsive",
-  "rotateDeviceAuth",
-  "setGuideFailing",
-  "setGuideTime",
-  "guideRequests",
-  "tuners",
-  "reset",
-] as const satisfies (keyof FakeDeviceControls)[];
+/** What each control takes, checked when a call arrives from another process. */
+const CONTROL_ARGS = {
+  useAtHome: z.tuple([
+    z.string(),
+    z
+      .object({
+        tuner: z.number().int().optional(),
+        targetIp: z.string().optional(),
+      })
+      .optional(),
+  ]),
+  releaseAtHome: z.tuple([z.string()]),
+  setReception: z.tuple([z.string(), RECEPTION]),
+  setTiming: z.tuple([TIMING.partial()]),
+  removeChannel: z.tuple([z.string()]),
+  setUnresponsive: z.tuple([z.boolean()]),
+  rotateDeviceAuth: z.tuple([]),
+  setGuideFailing: z.tuple([z.boolean()]),
+  setGuideTime: z.tuple([z.string()]),
+  guideRequests: z.tuple([]),
+  tuners: z.tuple([]),
+  reset: z.tuple([]),
+} satisfies Record<keyof FakeDeviceControls, z.ZodType<unknown[]>>;
+
+const CONTROL_CALL = z.object({
+  call: z.enum(Object.keys(CONTROL_ARGS) as (keyof typeof CONTROL_ARGS)[]),
+  args: z.array(z.unknown()).default([]),
+});
 
 export interface FakeDeviceOptions {
-  /** Defaults to `QUICK_TIMING`. */
-  timing?: Partial<FakeTiming>;
   /** The port for the JSON endpoints. Defaults to a free one. */
   port?: number;
   /** The port for streams. Defaults to a free one. */
   streamPort?: number;
-  /** Defaults to `ensureSamples()`. */
-  samples?: Samples;
 }
 
 interface TunerUse {
@@ -205,6 +223,23 @@ const JSON_HEADERS = {
   "Access-Control-Allow-Origin": "*",
 };
 
+/** The device sends its longer replies with no length and closes after them. */
+function untilClose(res: ServerResponse): void {
+  res.useChunkedEncodingByDefault = false;
+}
+
+/** `discover.json` and `status.json` carry a length. The others do not. */
+function sendJson(
+  res: ServerResponse,
+  body: string,
+  withLength: boolean,
+): void {
+  if (withLength) res.setHeader("Content-Length", Buffer.byteLength(body));
+  else untilClose(res);
+  res.writeHead(200, JSON_HEADERS);
+  res.end(body);
+}
+
 /** A reply with no body, which is every reply to a stream that will not play. */
 function refuse(res: ServerResponse, status: number, error?: string): void {
   res.writeHead(status, {
@@ -215,21 +250,26 @@ function refuse(res: ServerResponse, status: number, error?: string): void {
   res.end();
 }
 
-/** The device sends its longer replies with no length and closes after them. */
-function untilClose(res: ServerResponse): void {
-  res.useChunkedEncodingByDefault = false;
+/** Sends the stream at the speed it plays, until the client leaves. */
+function play(stream: EndlessStream, res: ServerResponse): void {
+  const started = performance.now();
+  let sent = 0;
+  const send = () => {
+    // A client that falls behind gets what it missed once it catches up.
+    if (res.writableNeedDrain) return;
+    const due = stream.bytesBy(performance.now() - started);
+    if (due > sent) res.write(stream.read(sent, due));
+    sent = due;
+  };
+  send();
+  const sending = setInterval(send, SEND_EVERY_MS);
+  res.on("close", () => clearInterval(sending));
 }
 
 /** The address a client connected from, as `status.json` writes it. */
 function targetIpOf(req: IncomingMessage): string {
   const address = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
   return address.includes(":") ? `[${address}]` : address;
-}
-
-async function readJson(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 function xmltvTime(ms: number): string {
@@ -239,6 +279,25 @@ function xmltvTime(ms: number): string {
 function xmltvMs(time: string): number {
   const [, y, mo, d, h, mi, s] = /(....)(..)(..)(..)(..)(..)/.exec(time) ?? [];
   return Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`);
+}
+
+/** The sample each `VideoCodec` in the lineup plays. Shared by every fake. */
+type Streams = Partial<Record<string, EndlessStream>>;
+let streams: Promise<Streams> | undefined;
+
+function loadStreams(): Promise<Streams> {
+  streams ??= (async () => {
+    const samples = await ensureSamples();
+    const [mpeg2, h264] = await Promise.all([
+      readFile(samples.mpeg2),
+      readFile(samples.h264),
+    ]);
+    return {
+      MPEG2: new EndlessStream(mpeg2, SAMPLE_TICKS),
+      H264: new EndlessStream(h264, SAMPLE_TICKS),
+    };
+  })();
+  return streams;
 }
 
 export class FakeDevice implements FakeDeviceControls {
@@ -252,16 +311,15 @@ export class FakeDevice implements FakeDeviceControls {
   readonly controlUrl: string;
 
   readonly #servers: Server[];
-  readonly #mpeg2: EndlessStream;
-  readonly #h264: EndlessStream;
-  readonly #startTiming: FakeTiming;
+  readonly #streams: Streams;
+  readonly #streamPort: number;
 
   readonly #tuners: (TunerUse | undefined)[] = Array.from({
     length: Number(DISCOVER.TunerCount),
   });
   /** The device does not hand tuners out lowest first. */
   #nextTuner = 2;
-  #timing: FakeTiming;
+  #timing = QUICK_TIMING;
   #receptions = new Map<string, Reception>();
   #removed = new Set<string>();
   #unresponsive = false;
@@ -272,27 +330,19 @@ export class FakeDevice implements FakeDeviceControls {
   #guideRequests: GuideRequest[] = [];
 
   /** Use `startFakeDevice`. */
-  constructor(
-    servers: { device: Server; streams: Server },
-    samples: { mpeg2: Buffer; h264: Buffer },
-    timing: FakeTiming,
-  ) {
-    this.#servers = [servers.device, servers.streams];
-    this.#mpeg2 = new EndlessStream(samples.mpeg2, SAMPLE_TICKS);
-    this.#h264 = new EndlessStream(samples.h264, SAMPLE_TICKS);
-    this.#startTiming = timing;
-    this.#timing = timing;
+  constructor(device: Server, streamServer: Server, streams: Streams) {
+    this.#servers = [device, streamServer];
+    this.#streams = streams;
 
     const port = (server: Server) => (server.address() as AddressInfo).port;
-    this.url = `http://127.0.0.1:${port(servers.device)}`;
-    this.streamUrl = `http://127.0.0.1:${port(servers.streams)}`;
+    this.#streamPort = port(streamServer);
+    this.url = `http://127.0.0.1:${port(device)}`;
+    this.streamUrl = `http://127.0.0.1:${this.#streamPort}`;
     this.guideUrl = `${this.url}/api/xmltv`;
     this.controlUrl = `${this.url}/fake/control`;
 
-    servers.device.on("request", (req, res) => {
-      if (!this.#unresponsive) void this.#answer(req, res);
-    });
-    servers.streams.on("request", (req, res) => {
+    device.on("request", (req, res) => void this.#answer(req, res));
+    streamServer.on("request", (req, res) => {
       if (!this.#unresponsive) this.#tune(req, res);
     });
   }
@@ -348,9 +398,6 @@ export class FakeDevice implements FakeDeviceControls {
   }
 
   setReception(number: string, reception: Reception): void {
-    if (!RECEPTIONS.includes(reception)) {
-      throw new Error(`Not a reception: ${String(reception)}`);
-    }
     this.#receptions.set(number, reception);
   }
 
@@ -377,8 +424,8 @@ export class FakeDevice implements FakeDeviceControls {
     this.#guideFailing = failing;
   }
 
-  setGuideTime(time: string | null): void {
-    const ms = time === null ? GUIDE_DOWNLOADED : Date.parse(time);
+  setGuideTime(time: string): void {
+    const ms = Date.parse(time);
     if (Number.isNaN(ms)) throw new Error(`Not a time: ${time}`);
     // Whole half hours, so programmes still start on the hour and half hour.
     this.#guideShiftMs =
@@ -413,7 +460,7 @@ export class FakeDevice implements FakeDeviceControls {
     this.#tuners.forEach((use, index) => {
       if (use?.home) this.#tuners[index] = undefined;
     });
-    this.#timing = this.#startTiming;
+    this.#timing = QUICK_TIMING;
     this.#receptions = new Map();
     this.#removed = new Set();
     this.#unresponsive = false;
@@ -443,31 +490,33 @@ export class FakeDevice implements FakeDeviceControls {
     this.#nextTuner = tuner + 1;
   }
 
-  /** The JSON endpoints, the guide and the controls. */
+  /** The guide, the controls, and the device's JSON endpoints. */
   async #answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    // The real device writes its addresses from the name it was asked by.
     const asked = new URL(
       req.url ?? "/",
       `http://${req.headers.host ?? "127.0.0.1"}`,
     );
-    const origins = {
-      device: `http://${asked.host}`,
-      streams: `http://${asked.hostname}:${new URL(this.streamUrl).port}`,
-    };
+    if (asked.pathname === "/api/xmltv") {
+      this.#guide(asked.searchParams.get("DeviceAuth"), res);
+      return;
+    }
+    if (asked.pathname === "/fake/control") {
+      await this.#control(req, res);
+      return;
+    }
+    if (this.#unresponsive) return;
 
+    // The real device writes its addresses from the name it was asked by.
+    const self = `http://${asked.host}`;
     switch (asked.pathname) {
       case "/discover.json": {
-        const body = JSON.stringify({
+        const discover = {
           ...DISCOVER,
           DeviceAuth: this.#deviceAuth,
-          BaseURL: origins.device,
-          LineupURL: `${origins.device}/lineup.json`,
-        });
-        res.writeHead(200, {
-          ...JSON_HEADERS,
-          "Content-Length": Buffer.byteLength(body),
-        });
-        res.end(body);
+          BaseURL: self,
+          LineupURL: `${self}/lineup.json`,
+        };
+        sendJson(res, JSON.stringify(discover), true);
         return;
       }
       case "/lineup.json": {
@@ -475,36 +524,21 @@ export class FakeDevice implements FakeDeviceControls {
         const lineup = asked.searchParams.has("tuning")
           ? LINEUP_WITH_TUNING
           : LINEUP;
+        const streams = `http://${asked.hostname}:${this.#streamPort}`;
         const channels = lineup
           .filter((channel) => !this.#removed.has(channel.GuideNumber))
           .map((channel) => ({
             ...channel,
-            URL: `${origins.streams}/auto/v${channel.GuideNumber}`,
+            URL: `${streams}/auto/v${channel.GuideNumber}`,
           }));
-        untilClose(res);
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify(channels));
+        sendJson(res, JSON.stringify(channels), false);
         return;
       }
-      case "/status.json": {
-        const body = JSON.stringify(this.tuners());
-        res.writeHead(200, {
-          ...JSON_HEADERS,
-          "Content-Length": Buffer.byteLength(body),
-        });
-        res.end(body);
+      case "/status.json":
+        sendJson(res, JSON.stringify(this.tuners()), true);
         return;
-      }
       case "/lineup_status.json":
-        untilClose(res);
-        res.writeHead(200, JSON_HEADERS);
-        res.end(LINEUP_STATUS);
-        return;
-      case "/api/xmltv":
-        this.#guide(asked.searchParams.get("DeviceAuth"), res);
-        return;
-      case "/fake/control":
-        await this.#control(req, res);
+        sendJson(res, LINEUP_STATUS, false);
         return;
       default:
         refuse(res, 404);
@@ -545,20 +579,22 @@ export class FakeDevice implements FakeDeviceControls {
     let status = 200;
     let body: { result?: unknown; error?: string };
     try {
-      const { call, args = [] } = (await readJson(req)) as {
-        call?: unknown;
-        args?: unknown[];
-      };
-      const name = CONTROLS.find((control) => control === call);
-      if (!name) throw new Error(`Not a control: ${String(call)}`);
+      const { call, args } = CONTROL_CALL.parse(await json(req));
       const controls = this as unknown as Record<
-        typeof name,
+        typeof call,
         (...args: unknown[]) => unknown
       >;
-      body = { result: controls[name](...args) };
+      body = { result: controls[call](...CONTROL_ARGS[call].parse(args)) };
     } catch (error) {
       status = 400;
-      body = { error: error instanceof Error ? error.message : String(error) };
+      body = {
+        error:
+          error instanceof z.ZodError
+            ? z.prettifyError(error)
+            : error instanceof Error
+              ? error.message
+              : String(error),
+      };
     }
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(body));
@@ -592,14 +628,10 @@ export class FakeDevice implements FakeDeviceControls {
     const outcome = channel.DRM
       ? "protected"
       : (this.#receptions.get(number) ?? "ok");
-    const samples: Record<string, EndlessStream | undefined> = {
-      MPEG2: this.#mpeg2,
-      H264: this.#h264,
-    };
-    const sample = samples[channel.VideoCodec];
-    if (outcome === "ok" && !sample) {
-      // The real device plays its one unprotected ATSC 3.0 channel as HEVC.
-      // The server never asks for it, and there is no HEVC sample.
+    const stream = this.#streams[channel.VideoCodec];
+    if (outcome === "ok" && !stream) {
+      // The real device plays its unprotected ATSC 3.0 channels as HEVC. The
+      // server never asks for them, and there is no HEVC sample.
       res.writeHead(501, { "X-Fake-HDHomeRun": "No HEVC sample" });
       res.end();
       return;
@@ -613,16 +645,14 @@ export class FakeDevice implements FakeDeviceControls {
       home: false,
     };
     this.#claim(tuner, use);
-    const { tuneMs, noSignalMs, protectedMs } = this.#timing;
-    const delay =
-      outcome === "no-signal"
-        ? noSignalMs
-        : outcome === "protected"
-          ? protectedMs
-          : tuneMs;
-    const reply = setTimeout(() => {
-      switch (outcome) {
-        case "ok":
+    const refusal = REFUSALS[outcome];
+    const reply = setTimeout(
+      () => {
+        if (refusal) {
+          refuse(res, 503, refusal.error);
+        } else if (outcome === "dropped") {
+          res.destroy();
+        } else if (stream && outcome === "ok") {
           use.locked = true;
           untilClose(res);
           res.writeHead(200, {
@@ -632,44 +662,17 @@ export class FakeDevice implements FakeDeviceControls {
             "transferMode.dlna.org": "Streaming",
             "X-HDHomeRun-Resource": `tuner${tuner}`,
           });
-          if (sample) play(sample, res);
-          return;
-        case "no-signal":
-          refuse(res, 503, "807 No Video Data");
-          return;
-        case "tune-failed":
-          refuse(res, 503, "806 Tune Failed");
-          return;
-        case "protected":
-          refuse(res, 503, "811 Content Protection Required");
-          return;
-        case "dropped":
-          res.destroy();
-          return;
-        case "silent":
-      }
-    }, delay);
+          play(stream, res);
+        }
+        // A silent channel never replies.
+      },
+      this.#timing[refusal?.after ?? "tuneMs"],
+    );
     res.on("close", () => {
       clearTimeout(reply);
       if (this.#tuners[tuner] === use) this.#tuners[tuner] = undefined;
     });
   }
-}
-
-/** Sends the stream at the speed it plays, until the client leaves. */
-function play(sample: EndlessStream, res: ServerResponse): void {
-  const started = performance.now();
-  let sent = 0;
-  const send = () => {
-    // A client that falls behind gets what it missed once it catches up.
-    if (res.writableNeedDrain) return;
-    const due = sample.bytesBy(performance.now() - started);
-    if (due > sent) res.write(sample.read(sent, due));
-    sent = due;
-  };
-  send();
-  const sending = setInterval(send, SEND_EVERY_MS);
-  res.on("close", () => clearInterval(sending));
 }
 
 async function listen(port: number): Promise<Server> {
@@ -686,21 +689,13 @@ async function listen(port: number): Promise<Server> {
 export async function startFakeDevice(
   options: FakeDeviceOptions = {},
 ): Promise<FakeDevice> {
-  const samples = options.samples ?? (await ensureSamples());
-  const [mpeg2, h264] = await Promise.all([
-    readFile(samples.mpeg2.path),
-    readFile(samples.h264.path),
-  ]);
+  const streams = await loadStreams();
   const device = await listen(options.port ?? 0);
-  const streams = await listen(options.streamPort ?? 0).catch(
+  const streamServer = await listen(options.streamPort ?? 0).catch(
     (error: unknown) => {
       device.close();
       throw error;
     },
   );
-  return new FakeDevice(
-    { device, streams },
-    { mpeg2, h264 },
-    { ...QUICK_TIMING, ...options.timing },
-  );
+  return new FakeDevice(device, streamServer, streams);
 }

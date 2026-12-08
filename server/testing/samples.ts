@@ -4,11 +4,12 @@
  * broadcast recording is ever needed (D22).
  */
 import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { addCaptions } from "./captions";
 
@@ -30,23 +31,22 @@ export function captionLine(index: number): string {
   return `TEST CAPTION ${String(index).padStart(2, "0")}`;
 }
 
-export interface Sample {
-  /** An MPEG transport stream of `SAMPLE_TICKS` length. */
-  readonly path: string;
-}
-
+/** Where the two samples are. Each is `SAMPLE_TICKS` long. */
 export interface Samples {
   /**
    * What most channels broadcast: interlaced MPEG-2 at 704 by 480, captions,
    * and two AC-3 tracks, English (a 440 Hz tone) and Spanish (880 Hz).
    */
-  readonly mpeg2: Sample;
+  readonly mpeg2: string;
   /**
    * What four channels broadcast: H.264 with one AC-3 track (660 Hz). It has
    * no captions.
    */
-  readonly h264: Sample;
+  readonly h264: string;
 }
+
+/** A build this old was abandoned by a process that died. */
+const ABANDONED_MS = 60_000;
 
 const QUIET = ["-hide_banner", "-loglevel", "error", "-y"];
 const FRAME_RATE = "30000/1001";
@@ -99,11 +99,11 @@ const H264_ARGS = [
   ...["-f", "mpegts"],
 ];
 
-async function makeMpeg2(ffmpeg: string, dir: string): Promise<void> {
+async function makeMpeg2(dir: string): Promise<void> {
   const pictures = join(dir, "pictures.m2v");
-  await run(ffmpeg, [...MPEG2_PICTURE_ARGS, pictures]);
+  await run("ffmpeg", [...MPEG2_PICTURE_ARGS, pictures]);
   await writeFile(pictures, addCaptions(await readFile(pictures), captionLine));
-  await run(ffmpeg, [
+  await run("ffmpeg", [
     ...QUIET,
     ...["-f", "mpegvideo", "-r", FRAME_RATE, "-i", pictures],
     ...MPEG2_ARGS,
@@ -112,21 +112,38 @@ async function makeMpeg2(ffmpeg: string, dir: string): Promise<void> {
   await rm(pictures);
 }
 
-async function ffmpegVersion(ffmpeg: string): Promise<string> {
+async function ffmpegVersion(): Promise<string> {
   try {
-    return (await run(ffmpeg, ["-version"])).stdout;
+    return (await run("ffmpeg", ["-version"])).stdout;
   } catch (cause) {
     throw new Error(
-      `Could not run "${ffmpeg}". The sample streams are made with ffmpeg; install it and try again.`,
+      "Could not run ffmpeg. The sample streams are made with it; install it and try again.",
       { cause },
     );
   }
 }
 
-async function generate(ffmpeg: string): Promise<Samples> {
+/** Makes the folder to build in, unless another process is building there. */
+async function claim(building: string): Promise<boolean> {
+  try {
+    await mkdir(building);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  const { mtimeMs } = await stat(building).catch(() => ({
+    mtimeMs: Date.now(),
+  }));
+  if (Date.now() - mtimeMs > ABANDONED_MS) {
+    await rm(building, { recursive: true, force: true });
+  }
+  return false;
+}
+
+async function generate(): Promise<Samples> {
   // A change to the recipe or to ffmpeg gets a folder of its own. The recipe
   // is this file and the captions it adds.
-  const key = createHash("sha256").update(await ffmpegVersion(ffmpeg));
+  const key = createHash("sha256").update(await ffmpegVersion());
   for (const source of ["./samples.ts", "./captions.ts"]) {
     key.update(await readFile(new URL(source, import.meta.url)));
   }
@@ -135,41 +152,40 @@ async function generate(ffmpeg: string): Promise<Samples> {
     `discord-tv-samples-${key.digest("hex").slice(0, 16)}`,
   );
   const samples = {
-    mpeg2: { path: join(dir, "mpeg2.ts") },
-    h264: { path: join(dir, "h264.ts") },
+    mpeg2: join(dir, "mpeg2.ts"),
+    h264: join(dir, "h264.ts"),
   };
-  const made = () =>
-    existsSync(samples.mpeg2.path) && existsSync(samples.h264.path);
-  if (made()) return samples;
-  // What is left of a folder the system has cleaned files out of.
-  await rm(dir, { recursive: true, force: true });
+  const made = () => existsSync(samples.mpeg2) && existsSync(samples.h264);
 
-  // Built to one side and moved into place whole, so that another test process
-  // never reads a half-written sample.
-  const building = `${dir}.${randomUUID()}`;
-  await mkdir(building);
-  try {
-    await Promise.all([
-      makeMpeg2(ffmpeg, building),
-      run(ffmpeg, [...H264_ARGS, join(building, "h264.ts")]),
-    ]);
-    await rename(building, dir);
-  } catch (error) {
-    await rm(building, { recursive: true, force: true });
-    // Losing the race to another process is fine: its samples are the same.
-    if (!made()) throw error;
+  // Built to one side and moved into place whole, so that nobody reads a
+  // half-written sample. Making the folder is also the lock: test files run
+  // in several processes, and only the first of them does the work.
+  const building = `${dir}.building`;
+  while (!made()) {
+    if (!(await claim(building))) {
+      await sleep(100);
+      continue;
+    }
+    try {
+      await Promise.all([
+        makeMpeg2(building),
+        run("ffmpeg", [...H264_ARGS, join(building, "h264.ts")]),
+      ]);
+      // What is left of a folder the system has cleaned files out of.
+      await rm(dir, { recursive: true, force: true });
+      await rename(building, dir);
+    } catch (error) {
+      await rm(building, { recursive: true, force: true });
+      throw error;
+    }
   }
   return samples;
 }
 
-const generated = new Map<string, Promise<Samples>>();
+let samples: Promise<Samples> | undefined;
 
 /** The sample streams, made now if this machine has not made them before. */
-export function ensureSamples(ffmpeg = "ffmpeg"): Promise<Samples> {
-  let samples = generated.get(ffmpeg);
-  if (!samples) {
-    samples = generate(ffmpeg);
-    generated.set(ffmpeg, samples);
-  }
+export function ensureSamples(): Promise<Samples> {
+  samples ??= generate();
   return samples;
 }

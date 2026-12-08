@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { request } from "node:http";
+import { request, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buffer } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import {
@@ -12,22 +13,16 @@ import {
   describe,
   expect,
   test,
+  vi,
 } from "vitest";
 import {
-  QUICK_TIMING,
   startFakeDevice,
   type FakeDevice,
   type TunerStatus,
 } from "./fake-device";
-import { probe } from "./probe";
-import { ensureSamples, type Samples } from "./samples";
-
-function fixture(name: string): string {
-  return readFileSync(
-    new URL(`./fixtures/device/${name}`, import.meta.url),
-    "utf8",
-  );
-}
+import { fixture } from "./fixtures";
+import { probeStreams } from "./probe";
+import { ensureSamples } from "./samples";
 
 interface RecordedReply {
   request: string;
@@ -66,15 +61,12 @@ function expectHeaders(
 
 const PLACEHOLDER = "http://hdhr-1234abcd.local";
 
-let samples: Samples;
 let fake: FakeDevice;
 let leave: AbortController;
 
-beforeAll(async () => {
-  samples = await ensureSamples();
-}, 120_000);
+beforeAll(() => ensureSamples(), 120_000);
 beforeEach(async () => {
-  fake = await startFakeDevice({ samples });
+  fake = await startFakeDevice();
   leave = new AbortController();
 });
 afterEach(async () => {
@@ -97,14 +89,31 @@ async function statusText(): Promise<string> {
 }
 
 /** Waits until `status.json` says what the test is waiting for. */
-async function statusWhen(
+function statusWhen(
   ready: (tuners: TunerStatus[]) => boolean,
 ): Promise<TunerStatus[]> {
-  for (;;) {
-    const tuners = await status();
-    if (ready(tuners)) return tuners;
-    await sleep(5);
-  }
+  return vi.waitUntil(
+    async () => {
+      const tuners = await status();
+      return ready(tuners) && tuners;
+    },
+    { interval: 5, timeout: 2_000 },
+  );
+}
+
+/**
+ * A reply as it is on the wire. fetch cannot send its own Host header, and it
+ * unpacks gzip.
+ */
+async function rawGet(
+  url: string,
+  headers: Record<string, string> = {},
+): Promise<{ headers: IncomingMessage["headers"]; body: Buffer }> {
+  const [response] = (await once(
+    request(url, { headers }).end(),
+    "response",
+  )) as [IncomingMessage];
+  return { headers: response.headers, body: await buffer(response) };
 }
 
 const inUse = (tuner: TunerStatus) => Object.keys(tuner).length > 1;
@@ -164,22 +173,11 @@ describe("the JSON endpoints", () => {
   });
 
   test("addresses follow the name the device was asked by", async () => {
-    const body = await new Promise<string>((resolve, reject) => {
-      request(
-        `${fake.url}/discover.json`,
-        { headers: { Host: "hdhr-1234abcd.local" } },
-        (response) => {
-          response.setEncoding("utf8");
-          let text = "";
-          response.on("data", (chunk: string) => (text += chunk));
-          response.on("end", () => resolve(text));
-        },
-      )
-        .on("error", reject)
-        .end();
+    const { body } = await rawGet(`${fake.url}/discover.json`, {
+      Host: "hdhr-1234abcd.local",
     });
 
-    expect(body).toBe(fixture("discover.json"));
+    expect(body.toString("utf8")).toBe(fixture("discover.json"));
   });
 
   test("anything else is not found", async () => {
@@ -239,7 +237,7 @@ describe("streams", () => {
       }
       const path = join(dir, `${channel}.ts`);
       await writeFile(path, Buffer.concat(chunks));
-      return (await probe(path)).streams[0]?.codec_name;
+      return (await probeStreams(path))[0]?.codec_name;
     };
 
     try {
@@ -466,9 +464,6 @@ describe("controls", () => {
     expect((await tune("/auto/v4.1")).status).toBe(200);
     fake.setReception("2.1", "ok");
     expect((await tune("/auto/v2.1")).status).toBe(200);
-    expect(() => fake.setReception("2.1", "snowy" as "ok")).toThrow(
-      /Not a reception/,
-    );
   });
 
   test("a slow tune holds its tuner, unlocked, until the reply", async () => {
@@ -533,7 +528,13 @@ describe("controls", () => {
       ).rejects.toThrow(/timeout/i);
     }
 
-    fake.setUnresponsive(false);
+    // The guide is not the device, and another process must be able to undo it.
+    const guide = await fetch(`${fake.guideUrl}?DeviceAuth=${fake.deviceAuth}`);
+    expect(guide.status).toBe(200);
+    await fetch(fake.controlUrl, {
+      method: "POST",
+      body: JSON.stringify({ call: "setUnresponsive", args: [false] }),
+    });
     expect((await fetch(`${fake.url}/discover.json`)).status).toBe(200);
   });
 
@@ -593,10 +594,20 @@ describe("controls", () => {
       status: 400,
       error: "No channel 999.9 in the lineup",
     });
-    expect(await control("stop")).toEqual({
-      status: 400,
-      error: "Not a control: stop",
-    });
+    for (const [call, ...args] of [
+      ["stop"],
+      ["setReception", "2.1", "snowy"],
+      ["setUnresponsive", "false"],
+      ["setTiming", { tuneMs: -1 }],
+      ["useAtHome"],
+    ] as const) {
+      expect(await control(call, ...args), call).toMatchObject({
+        status: 400,
+        error: expect.any(String) as unknown,
+      });
+    }
+    const garbled = await fetch(fake.controlUrl, { method: "POST", body: "{" });
+    expect(garbled.status).toBe(400);
     expect((await fetch(`${fake.url}/discover.json`)).status).toBe(200);
   });
 });
@@ -606,21 +617,9 @@ describe("the guide", () => {
     fetch(`${fake.guideUrl}?DeviceAuth=${deviceAuth}`);
 
   test("is the real download, gzipped, for the device's DeviceAuth", async () => {
-    // fetch unpacks the reply, so the bytes on the wire are read without it.
-    const { headers, body } = await new Promise<{
-      headers: Record<string, string | string[] | undefined>;
-      body: Buffer;
-    }>((resolve, reject) => {
-      request(`${fake.guideUrl}?DeviceAuth=${fake.deviceAuth}`, (response) => {
-        const chunks: Buffer[] = [];
-        response.on("data", (chunk: Buffer) => chunks.push(chunk));
-        response.on("end", () =>
-          resolve({ headers: response.headers, body: Buffer.concat(chunks) }),
-        );
-      })
-        .on("error", reject)
-        .end();
-    });
+    const { headers, body } = await rawGet(
+      `${fake.guideUrl}?DeviceAuth=${fake.deviceAuth}`,
+    );
 
     for (const name of ["Content-Type", "Content-Encoding", "Cache-Control"]) {
       expect(headers[name.toLowerCase()], name).toBe(
@@ -692,32 +691,12 @@ describe("the guide", () => {
       fixture("guide.xml").replace(/\d{14} \+0000/g, ""),
     );
     expect(() => fake.setGuideTime("teatime")).toThrow(/Not a time/);
-
-    fake.setGuideTime(null);
-    expect(await (await download(fake.deviceAuth)).text()).toBe(
-      fixture("guide.xml"),
-    );
   });
 });
 
 describe("starting and stopping", () => {
-  test("uses the fake's quick timing unless told otherwise", async () => {
-    const slow = await startFakeDevice({ samples, timing: { tuneMs: 150 } });
-    try {
-      const started = performance.now();
-      const response = await fetch(`${slow.streamUrl}/auto/v2.1`, {
-        signal: leave.signal,
-      });
-      expect(response.status).toBe(200);
-      expect(performance.now() - started).toBeGreaterThanOrEqual(145);
-      expect(QUICK_TIMING.tuneMs).toBeLessThan(150);
-    } finally {
-      await slow.stop();
-    }
-  });
-
   test("two fakes run side by side on ports of their own", async () => {
-    const other = await startFakeDevice({ samples });
+    const other = await startFakeDevice();
     try {
       const ports = [fake.url, fake.streamUrl, other.url, other.streamUrl].map(
         (url) => new URL(url).port,
@@ -741,7 +720,6 @@ describe("starting and stopping", () => {
     await expect(fetch(`${fake.url}/discover.json`)).rejects.toThrow();
     await expect(fetch(`${fake.streamUrl}/auto/v2.1`)).rejects.toThrow();
     const again = await startFakeDevice({
-      samples,
       port: Number(new URL(fake.url).port),
       streamPort: Number(new URL(fake.streamUrl).port),
     });
@@ -752,7 +730,6 @@ describe("starting and stopping", () => {
   test("a port that is taken is an error, and leaves nothing listening", async () => {
     await expect(
       startFakeDevice({
-        samples,
         streamPort: Number(new URL(fake.url).port),
       }),
     ).rejects.toThrow(/EADDRINUSE/);

@@ -26,25 +26,26 @@ export interface ProbedPacket {
   flags: string;
 }
 
-interface Probed {
-  streams: ProbedStream[];
-  packets: ProbedPacket[];
-}
-
-/** What ffprobe finds in a transport stream file, after decoding all of it. */
-export async function probe(path: string): Promise<Probed> {
+async function ffprobe<T>(path: string, show: string[]): Promise<T> {
   const { stdout } = await run(
     "ffprobe",
-    [
-      ...["-v", "error", "-of", "json"],
-      // Captions only show once pictures have been decoded.
-      ...["-count_frames", "-count_packets"],
-      ...["-show_streams", "-show_packets"],
-      path,
-    ],
+    [...["-v", "error", "-of", "json"], ...show, path],
     { maxBuffer: 64 * 1024 * 1024 },
   );
-  return JSON.parse(stdout) as Probed;
+  return JSON.parse(stdout) as T;
+}
+
+/** The streams ffprobe finds in a transport stream file. */
+export async function probeStreams(path: string): Promise<ProbedStream[]> {
+  // Captions only show once the pictures have been decoded.
+  const show = ["-count_frames", "-count_packets", "-show_streams"];
+  return (await ffprobe<{ streams: ProbedStream[] }>(path, show)).streams;
+}
+
+/** Every packet in a transport stream file, in the order it is stored. */
+export async function probePackets(path: string): Promise<ProbedPacket[]> {
+  return (await ffprobe<{ packets: ProbedPacket[] }>(path, ["-show_packets"]))
+    .packets;
 }
 
 /** The caption text ffmpeg decodes from a file's pictures, as SubRip. */

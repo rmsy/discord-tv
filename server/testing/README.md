@@ -23,7 +23,7 @@ The first start on a machine makes the sample streams with ffmpeg, which takes a
 | `fake.guideUrl`   | The guide, in place of `https://api.hdhomerun.com/api/xmltv`. Add `?DeviceAuth=` as usual |
 | `fake.controlUrl` | The controls, for another process                                                         |
 
-Both ports are free ports on `127.0.0.1`, so the stream port is not 5004. Whatever talks to the device has to take the stream address as given, not build it from port 5004.
+Both ports are free ports on `127.0.0.1`, so the stream port is not 5004. The real device's streams are at its own address on port 5004; whatever talks to the fake needs to be told the stream address as well as the device's.
 
 ## From another process
 
@@ -53,7 +53,7 @@ await fetch(controlUrl, {
 | `setReception(channel, reception)`               | What the channel does when asked for: see below                                                      |
 | `setTiming({ tuneMs, noSignalMs, protectedMs })` | How long replies take. A long `tuneMs` is a slow tune                                                |
 | `removeChannel(channel)`                         | Takes a channel out of the lineup                                                                    |
-| `setUnresponsive(true)`                          | The device accepts connections and answers none of them                                              |
+| `setUnresponsive(true)`                          | The device accepts connections and answers none of them. The guide and the controls still answer     |
 | `rotateDeviceAuth()`                             | Changes `DeviceAuth` and returns the new one. The guide refuses the old one                          |
 | `setGuideFailing(true)`                          | The guide answers 500                                                                                |
 | `setGuideTime(time)`                             | Moves the guide's four hours so they read as if downloaded at `time`                                 |
@@ -73,7 +73,7 @@ All four tuners are in use when four streams are open, or four tuners are taken 
 
 The last three are the three ways a tune fails: a reply that is neither 200, 805 nor 807, a dropped connection, and a timeout.
 
-Replies come quickly by default (`QUICK_TIMING`: 20 ms to tune, 200 ms for no signal). `REAL_TIMING` has what ticket 1 measured: 350 ms, and 10 seconds for no signal.
+Replies come quickly: 20 ms to tune, 200 ms for no signal and 80 ms for a protected channel. The real device takes 350 ms, 10 seconds and 3.9 seconds. `setTiming` changes them.
 
 ## What it copies from the real device
 
@@ -94,7 +94,7 @@ Replies come quickly by default (`QUICK_TIMING`: 20 ms to tune, 200 ms for no si
 
 ## The sample streams
 
-`ensureSamples()` makes two transport streams with ffmpeg and keeps them in the temp folder. No recording is in the repository.
+`ensureSamples()` makes two transport streams with ffmpeg, keeps them in the temp folder and returns their paths. No recording is in the repository.
 
 | Sample  | Played for      | Contents                                                                                                           |
 | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
