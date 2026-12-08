@@ -4,9 +4,17 @@
  * broadcast recording is ever needed (D22).
  */
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -45,8 +53,10 @@ export interface Samples {
   readonly h264: string;
 }
 
-/** A build this old was abandoned by a process that died. */
-const ABANDONED_MS = 60_000;
+/** A process that is making the samples says so this often. */
+const LOCK_REFRESH_MS = 1_000;
+/** A lock this stale was left by a process that died. */
+const LOCK_ABANDONED_MS = 10_000;
 
 const QUIET = ["-hide_banner", "-loglevel", "error", "-y"];
 const FRAME_RATE = "30000/1001";
@@ -123,21 +133,21 @@ async function ffmpegVersion(): Promise<string> {
   }
 }
 
-/** Makes the folder to build in, unless another process is building there. */
-async function claim(building: string): Promise<boolean> {
+/**
+ * Takes the lock, or says that another process holds it. The lock only saves
+ * work: test files run in several processes, and one of them making the
+ * samples is enough. Nothing breaks if two do.
+ */
+async function lock(path: string): Promise<boolean> {
   try {
-    await mkdir(building);
+    await mkdir(path);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
-  const { mtimeMs } = await stat(building).catch(() => ({
-    mtimeMs: Date.now(),
-  }));
-  if (Date.now() - mtimeMs > ABANDONED_MS) {
-    await rm(building, { recursive: true, force: true });
-  }
-  return false;
+  // Gone already means its holder has just finished.
+  const held = await stat(path).catch(() => undefined);
+  return held !== undefined && Date.now() - held.mtimeMs > LOCK_ABANDONED_MS;
 }
 
 async function generate(): Promise<Samples> {
@@ -157,26 +167,34 @@ async function generate(): Promise<Samples> {
   };
   const made = () => existsSync(samples.mpeg2) && existsSync(samples.h264);
 
-  // Built to one side and moved into place whole, so that nobody reads a
-  // half-written sample. Making the folder is also the lock: test files run
-  // in several processes, and only the first of them does the work.
-  const building = `${dir}.building`;
+  const locked = `${dir}.lock`;
   while (!made()) {
-    if (!(await claim(building))) {
+    if (!(await lock(locked))) {
       await sleep(100);
       continue;
     }
+    const refreshing = setInterval(() => {
+      const now = new Date();
+      void utimes(locked, now, now).catch(() => undefined);
+    }, LOCK_REFRESH_MS);
+    // Built to one side and moved into place whole, so that nobody ever reads
+    // a half-written sample.
+    const building = `${dir}.${randomUUID()}`;
     try {
+      await mkdir(building);
       await Promise.all([
         makeMpeg2(building),
         run("ffmpeg", [...H264_ARGS, join(building, "h264.ts")]),
       ]);
-      // What is left of a folder the system has cleaned files out of.
-      await rm(dir, { recursive: true, force: true });
-      await rename(building, dir);
-    } catch (error) {
+      if (!made()) {
+        // What is left of a folder the system has cleaned files out of.
+        await rm(dir, { recursive: true, force: true });
+        await rename(building, dir);
+      }
+    } finally {
+      clearInterval(refreshing);
       await rm(building, { recursive: true, force: true });
-      throw error;
+      await rm(locked, { recursive: true, force: true });
     }
   }
   return samples;

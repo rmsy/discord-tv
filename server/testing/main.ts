@@ -1,10 +1,11 @@
 /**
  * Runs the fake device as a process of its own, for the end to end tests:
  *
- *     pnpm --filter @discord-tv/server exec tsx testing/main.ts [--port 0] [--stream-port 0]
+ *     cd server && node --import tsx testing/main.ts [--port 0] [--stream-port 0]
  *
  * Once it is ready it prints one line of JSON with its addresses. It stops on
- * SIGINT or SIGTERM.
+ * SIGINT or SIGTERM, which `pnpm exec` does not always pass on: start it with
+ * node.
  */
 import { parseArgs } from "node:util";
 import { startFakeDevice } from "./fake-device";

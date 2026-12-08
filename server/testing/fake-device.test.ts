@@ -1,9 +1,10 @@
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request, type IncomingMessage } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buffer } from "node:stream/consumers";
+import { buffer, text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import {
@@ -185,6 +186,20 @@ describe("the JSON endpoints", () => {
 
     expect(response.status).toBe(404);
   });
+
+  test("a request that cannot be read is not found, and the fake carries on", async () => {
+    for (const url of [fake.url, fake.streamUrl]) {
+      const { port } = new URL(url);
+      const socket = connect(Number(port), "127.0.0.1");
+      socket.end("GET // HTTP/1.1\r\nHost: a b\r\n\r\n");
+
+      expect((await text(socket)).split("\r\n")[0]).toBe(
+        "HTTP/1.1 404 Not Found",
+      );
+    }
+    expect((await fetch(`${fake.url}/discover.json`)).status).toBe(200);
+    expect((await tune("/auto/v2.1")).status).toBe(200);
+  });
 });
 
 describe("streams", () => {
@@ -262,6 +277,18 @@ describe("streams", () => {
     // The sample is about 210 000 bytes a second.
     expect(received).toBeGreaterThan(20_000);
     expect(received).toBeLessThan(500_000);
+  });
+
+  test("a fake that has been reset hands out tuners as a fresh one does", async () => {
+    await tune("/auto/v2.1");
+    leave.abort();
+    await statusWhen((tuners) => !tuners.some(inUse));
+    leave = new AbortController();
+
+    fake.reset();
+
+    const response = await tune("/auto/v2.1");
+    expect(response.headers.get("X-HDHomeRun-Resource")).toBe("tuner2");
   });
 
   test("tuners are not handed out lowest first", async () => {
@@ -554,7 +581,10 @@ describe("controls", () => {
     expect((await status()).filter(inUse)).toMatchObject([
       { Resource: "tuner2", VctNumber: "2.1" },
     ]);
-    expect((await tune("/auto/v4.1")).status).toBe(200);
+    // Tuners are handed out from the start again, past the one in use.
+    const next = await tune("/auto/v4.1");
+    expect(next.status).toBe(200);
+    expect(next.headers.get("X-HDHomeRun-Resource")).toBe("tuner3");
     expect((await tune("/auto/v11.1")).status).toBe(200);
     const guide = await fetch(`${fake.guideUrl}?DeviceAuth=${fake.deviceAuth}`);
     expect(await guide.text()).toBe(fixture("guide.xml"));

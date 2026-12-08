@@ -45,11 +45,16 @@ const GUIDE = fixture("guide.xml");
 const GUIDE_DOWNLOADED = Date.UTC(2026, 11, 8, 5, 44);
 const HALF_HOUR = 30 * 60 * 1000;
 
+/** The device does not hand tuners out lowest first. A fresh one gave this. */
+const FIRST_TUNER = 2;
+
 /** The iPhone that watched at home in `status-app-viewer.json`. */
 const HOME_TARGET_IP = "192.0.2.20";
 
 /** How often a stream sends what has fallen due. */
 const SEND_EVERY_MS = 20;
+/** A client that stops reading loses whatever is older than this. */
+const KEPT_MS = 1_000;
 
 const RECEPTION = z.enum([
   "ok",
@@ -146,8 +151,8 @@ export interface FakeDeviceControls {
   /** Takes a channel out of the lineup. */
   removeChannel(channel: string): void;
   /**
-   * While set, the device accepts connections and answers none of them. The
-   * guide and the controls still answer.
+   * While set, the device accepts connections and answers no new request. The
+   * guide and the controls still answer, and so does anything already asked.
    */
   setUnresponsive(unresponsive: boolean): void;
   /** Changes `DeviceAuth`, as the real device does now and then. */
@@ -255,9 +260,11 @@ function play(stream: EndlessStream, res: ServerResponse): void {
   const started = performance.now();
   let sent = 0;
   const send = () => {
-    // A client that falls behind gets what it missed once it catches up.
     if (res.writableNeedDrain) return;
-    const due = stream.bytesBy(performance.now() - started);
+    const elapsed = performance.now() - started;
+    // A tuner does not wait for a client that fell behind.
+    sent = Math.max(sent, stream.bytesBy(elapsed - KEPT_MS));
+    const due = stream.bytesBy(elapsed);
     if (due > sent) res.write(stream.read(sent, due));
     sent = due;
   };
@@ -301,24 +308,16 @@ function loadStreams(): Promise<Streams> {
 }
 
 export class FakeDevice implements FakeDeviceControls {
-  /** `discover.json`, the lineup, `status.json` and `lineup_status.json`. */
-  readonly url: string;
-  /** Streams, at `/auto/v<GuideNumber>`: the real device's port 5004. */
-  readonly streamUrl: string;
-  /** Stands in for `https://api.hdhomerun.com/api/xmltv`. */
-  readonly guideUrl: string;
-  /** Takes the controls from another process: see `README.md`. */
-  readonly controlUrl: string;
-
-  readonly #servers: Server[];
+  readonly #device = createServer();
+  readonly #streamServer = createServer();
   readonly #streams: Streams;
-  readonly #streamPort: number;
+  #url = "";
+  #streamPort = 0;
 
   readonly #tuners: (TunerUse | undefined)[] = Array.from({
     length: Number(DISCOVER.TunerCount),
   });
-  /** The device does not hand tuners out lowest first. */
-  #nextTuner = 2;
+  #nextTuner = FIRST_TUNER;
   #timing = QUICK_TIMING;
   #receptions = new Map<string, Reception>();
   #removed = new Set<string>();
@@ -329,22 +328,59 @@ export class FakeDevice implements FakeDeviceControls {
   #guideShiftMs = 0;
   #guideRequests: GuideRequest[] = [];
 
-  /** Use `startFakeDevice`. */
-  constructor(device: Server, streamServer: Server, streams: Streams) {
-    this.#servers = [device, streamServer];
+  private constructor(streams: Streams) {
     this.#streams = streams;
-
-    const port = (server: Server) => (server.address() as AddressInfo).port;
-    this.#streamPort = port(streamServer);
-    this.url = `http://127.0.0.1:${port(device)}`;
-    this.streamUrl = `http://127.0.0.1:${this.#streamPort}`;
-    this.guideUrl = `${this.url}/api/xmltv`;
-    this.controlUrl = `${this.url}/fake/control`;
-
-    device.on("request", (req, res) => void this.#answer(req, res));
-    streamServer.on("request", (req, res) => {
-      if (!this.#unresponsive) this.#tune(req, res);
+    // A request the fake cannot read is not found. It must not end the test.
+    this.#device.on("request", (req, res) => {
+      this.#answer(req, res).catch(() => refuse(res, 404));
     });
+    this.#streamServer.on("request", (req, res) => {
+      try {
+        if (!this.#unresponsive) this.#tune(req, res);
+      } catch {
+        refuse(res, 404);
+      }
+    });
+  }
+
+  /** Use `startFakeDevice`. */
+  static async start(options: FakeDeviceOptions): Promise<FakeDevice> {
+    // Both servers have their handlers before either is listening, so no
+    // request can arrive too early to be answered.
+    const fake = new FakeDevice(await loadStreams());
+    const port = async (server: Server, port = 0) => {
+      server.listen(port, "127.0.0.1");
+      await once(server, "listening");
+      return (server.address() as AddressInfo).port;
+    };
+    try {
+      fake.#url = `http://127.0.0.1:${await port(fake.#device, options.port)}`;
+      fake.#streamPort = await port(fake.#streamServer, options.streamPort);
+    } catch (error) {
+      await fake.stop();
+      throw error;
+    }
+    return fake;
+  }
+
+  /** `discover.json`, the lineup, `status.json` and `lineup_status.json`. */
+  get url(): string {
+    return this.#url;
+  }
+
+  /** Streams, at `/auto/v<GuideNumber>`: the real device's port 5004. */
+  get streamUrl(): string {
+    return `http://127.0.0.1:${this.#streamPort}`;
+  }
+
+  /** Stands in for `https://api.hdhomerun.com/api/xmltv`. */
+  get guideUrl(): string {
+    return `${this.#url}/api/xmltv`;
+  }
+
+  /** Takes the controls from another process: see `README.md`. */
+  get controlUrl(): string {
+    return `${this.#url}/fake/control`;
   }
 
   /** The `DeviceAuth` that `discover.json` gives and the guide accepts. */
@@ -355,7 +391,7 @@ export class FakeDevice implements FakeDeviceControls {
   /** Closes every connection and frees both ports. */
   async stop(): Promise<void> {
     await Promise.all(
-      this.#servers
+      [this.#device, this.#streamServer]
         .filter((server) => server.listening)
         .map((server) => {
           const closed = once(server, "close");
@@ -460,6 +496,7 @@ export class FakeDevice implements FakeDeviceControls {
     this.#tuners.forEach((use, index) => {
       if (use?.home) this.#tuners[index] = undefined;
     });
+    this.#nextTuner = FIRST_TUNER;
     this.#timing = QUICK_TIMING;
     this.#receptions = new Map();
     this.#removed = new Set();
@@ -675,27 +712,12 @@ export class FakeDevice implements FakeDeviceControls {
   }
 }
 
-async function listen(port: number): Promise<Server> {
-  const server = createServer();
-  server.listen(port, "127.0.0.1");
-  await once(server, "listening");
-  return server;
-}
-
 /**
  * Starts a fake device on free ports. The first start on a machine makes the
  * sample streams with ffmpeg, which takes a few seconds.
  */
-export async function startFakeDevice(
+export function startFakeDevice(
   options: FakeDeviceOptions = {},
 ): Promise<FakeDevice> {
-  const streams = await loadStreams();
-  const device = await listen(options.port ?? 0);
-  const streamServer = await listen(options.streamPort ?? 0).catch(
-    (error: unknown) => {
-      device.close();
-      throw error;
-    },
-  );
-  return new FakeDevice(device, streamServer, streams);
+  return FakeDevice.start(options);
 }
