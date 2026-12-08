@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BottomSheet } from "./BottomSheet";
 import { Drawer } from "./Drawer";
 import { Popover } from "./Popover";
 import { Scrim } from "./Scrim";
 import { TabPanel, Tabs } from "./Tabs";
-import { addStyle, endAnimation } from "./testing";
+import { addStyle, endAnimation, pageKeys } from "./testing";
 
 type Render = (open: boolean, onClose: () => void) => ReactNode;
 
@@ -70,13 +70,6 @@ const opener = () => screen.getByRole("button", { name: "Opener" });
 const elsewhere = () => screen.getByRole("button", { name: "Elsewhere" });
 
 /** Listens as a page shortcut would, until the test is over. */
-function pageKeys() {
-  const onKey = vi.fn();
-  document.addEventListener("keydown", onKey);
-  onTestFinished(() => document.removeEventListener("keydown", onKey));
-  return onKey;
-}
-
 describe.each(Object.entries(overlays))("%s", (_name, overlay) => {
   it("is not in the page while it is closed", () => {
     render(<Page overlay={overlay} />);

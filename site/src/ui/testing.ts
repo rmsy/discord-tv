@@ -1,5 +1,5 @@
 import { fireEvent } from "@testing-library/react";
-import { onTestFinished } from "vitest";
+import { onTestFinished, vi } from "vitest";
 
 /**
  * Adds a stylesheet for one test. The page's stylesheets are not loaded in
@@ -19,3 +19,14 @@ export function addStyle(css: string) {
  */
 export const endAnimation = (element: Element) =>
   fireEvent(element, new Event("webkitAnimationEnd", { bubbles: true }));
+
+/**
+ * Watches the keys that reach the page: a `keydown` spy on the document,
+ * removed when the test finishes.
+ */
+export function pageKeys() {
+  const onKey = vi.fn();
+  document.addEventListener("keydown", onKey);
+  onTestFinished(() => document.removeEventListener("keydown", onKey));
+  return onKey;
+}
