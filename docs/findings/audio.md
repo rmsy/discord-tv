@@ -18,7 +18,7 @@ The scripts are in `spikes/audio/`. No broadcast was kept: captures and HLS outp
 - **An iPhone was not to hand**, and the iPhone simulator needs Isaac to allow it. The phone is left for #42.
 - **The labels describe the slot, not what is in it.** "Descriptive" is marked in three different places and ffmpeg reads only one of them. One channel has two tracks both tagged English, two have a track tagged `mul`, and 33.1's second track was digital silence when measured.
 - **ffmpeg has to be told the exact number of audio tracks before it starts.** Naming one the channel does not have stops it with an error. The track list is in the first 50 KB of the stream.
-- Not audio, but found on the way: video from VideoToolbox with captions on does not play in Chrome. See "Other things seen".
+- Ticket 2's caption carrying command works unchanged with the audio options added.
 
 ## Answers
 
@@ -164,19 +164,19 @@ A probe that waits less than the device's own 10 seconds sees nothing at all for
 
 13.1 was used, because it has three tracks and one is marked descriptive. `spikes/audio/package.sh` runs it, live from the device or from a capture.
 
-These options produce playlists that hls.js and WebKit's own player both accept:
+These options produce playlists that hls.js and WebKit's own player both accept. The video part is the command ticket 2 found to carry captions (`docs/findings/captions.md`), unchanged. The audio part is what this ticket adds.
 
 ```
 ffmpeg -fflags +genpts+discardcorrupt -i pipe:0 \
   -map 0:v:0 -map 0:a:0 -map 0:a:1 -map 0:a:2 \
-  -vf "yadif=mode=send_frame:deint=interlaced,scale=-2:720" -pix_fmt yuv420p \
-  -c:v libx264 -preset veryfast -tune zerolatency -b:v 4M -maxrate 4M -bufsize 8M -a53cc 1 \
+  -vf "bwdif=mode=send_frame:parity=auto:deint=interlaced" -pix_fmt yuv420p \
+  -c:v libx264 -a53cc 1 -preset veryfast -profile:v high \
+  -crf 21 -maxrate 8M -bufsize 12M -sc_threshold 0 \
   -force_key_frames "expr:gte(t,n_forced*2)" \
-  -c:a aac -ac 2 -ar 48000 -b:a 128k \
+  -c:a aac -ac 2 -ar 48000 -b:a 160k \
   -f hls -hls_time 2 -hls_list_size 10 \
   -hls_flags delete_segments+independent_segments+program_date_time+temp_file \
-  -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 \
-  -hls_segment_filename "<dir>/%v/seg_%05d.m4s" \
+  -hls_segment_type mpegts -hls_segment_filename "<dir>/%v/seg_%05d.ts" \
   -master_pl_name master-ffmpeg.m3u8 \
   -var_stream_map "v:0,agroup:aud a:0,agroup:aud,language:eng,default:yes a:1,agroup:aud,language:spa a:2,agroup:aud,language:eng" \
   "<dir>/%v/index.m3u8"
@@ -184,9 +184,9 @@ ffmpeg -fflags +genpts+discardcorrupt -i pipe:0 \
 
 The parts that are about audio:
 
-- `-map 0:a:N` once per broadcast track, and one `a:N,agroup:aud` entry per track in `-var_stream_map`. The video entry carries the same `agroup` and no audio. That gives a video only playlist in folder `0` and an audio only playlist in folders `1`, `2`, `3`.
-- `-c:a aac -ac 2 -ar 48000 -b:a 128k` applies to every track. A 5.1 track is mixed down to stereo.
-- `-hls_segment_type fmp4` and `mpegts` both work. With `mpegts`, drop the two fMP4 options and name segments `.ts`.
+- `-map 0:a:N` once per broadcast track, and one `a:N,agroup:aud` entry per track in `-var_stream_map`. The video entry carries the same `agroup` and no audio. That gives a video only playlist in folder `0` and an audio only playlist in folders `1`, `2`, `3`. `%v` in the two paths is what makes the folders.
+- `-c:a aac -ac 2 -ar 48000 -b:a 160k` applies to every track. A 5.1 track is mixed down to stereo.
+- MPEG-TS segments, as ticket 2 used, and fMP4 segments both work. For fMP4 use `-hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4` and name segments `.m4s`.
 - Video and audio segments do not have to line up, and do not: video segments are 2.002 seconds, audio 2.005. Both players coped.
 
 What does not work:
@@ -201,7 +201,7 @@ What does not work:
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_aud",NAME="audio_1",DEFAULT=YES,LANGUAGE="eng",CHANNELS="2",URI="1/index.m3u8"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_aud",NAME="audio_2",DEFAULT=NO,LANGUAGE="spa",CHANNELS="2",URI="2/index.m3u8"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_aud",NAME="audio_3",DEFAULT=NO,LANGUAGE="eng",CHANNELS="2",URI="3/index.m3u8"
-#EXT-X-STREAM-INF:BANDWIDTH=4233754,AVERAGE-BANDWIDTH=4119905,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",AUDIO="group_aud"
+#EXT-X-STREAM-INF:BANDWIDTH=8976000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="group_aud"
 0/index.m3u8
 ```
 
@@ -214,13 +214,13 @@ The language survives. The label does not, and there is no descriptive mark. The
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,CHANNELS="2",URI="1/index.m3u8"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Spanish",LANGUAGE="es",DEFAULT=NO,AUTOSELECT=YES,CHANNELS="2",URI="2/index.m3u8"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Descriptive audio",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,CHARACTERISTICS="public.accessibility.describes-video",CHANNELS="2",URI="3/index.m3u8"
-#EXT-X-STREAM-INF:BANDWIDTH=4400000,AVERAGE-BANDWIDTH=4200000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",AUDIO="aud"
+#EXT-X-STREAM-INF:BANDWIDTH=8976000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="aud"
 0/index.m3u8
 ```
 
 It does not change while the channel runs, so the server can write it once when it starts ffmpeg. `NAME` has to be unique within the group.
 
-The `EXT-X-STREAM-INF` line above is 13.1's and was typed in by hand. `BANDWIDTH`, `RESOLUTION` and `CODECS` depend on the channel and the encoder settings: a 720p60 channel or a standard definition one will not encode to the same size or H.264 level. The server has to write what its own encode produces. ffmpeg's master playlist has the right values for the run, so one way is to read that line from it.
+The `EXT-X-STREAM-INF` line is the one thing that is not the same for every channel. `BANDWIDTH`, `RESOLUTION` and `CODECS` depend on the channel and the encoder settings: a 720p60 channel or a standard definition one does not encode to the same size or H.264 level as 13.1. ffmpeg's master playlist has the right values for the run, so the spike copies that line from it and changes only the group name. The server can do the same, or work the values out from its own settings.
 
 **Knowing the tracks before ffmpeg starts.** In both captures the PMT was complete inside the first 50 KB of the stream, under 50 ms at broadcast bit rates. ffprobe on the first 1 MB listed the tracks, languages and the one disposition in 0.09 seconds. The spike's own probe held the tuner for 3 seconds first, which is far more than needed.
 
@@ -244,14 +244,14 @@ Switching is `hls.audioTrack = index`. `AUDIO_TRACK_SWITCHING` fires at once and
 
 | Run | Segments | New track heard after | Picture stopped? | Behind live, before and after four switches | Caption counter, before and after |
 | --- | --- | --- | --- | --- | --- |
-| Chrome, hls.js, from a capture | fMP4 | 0.27 to 0.32 s | No | 6.18 s, 6.20 s | 4, 17 |
-| Chrome, hls.js, from a capture | MPEG-TS | 0.27 to 0.30 s | No | 6.30 s, 6.32 s | 4, 17 |
-| Chrome, hls.js, live from the device | fMP4 | 0.27 to 0.28 s | No | 6.16 s, 6.14 s | 5, 16 |
-| WebKit, hls.js, from a capture | fMP4 | not measured | No | 6.21 s, 6.22 s | 10, 23 |
+| Chrome, hls.js, from a capture | MPEG-TS | 0.27 to 0.32 s | No | 6.23 s, 6.24 s | 4, 17 |
+| Chrome, hls.js, from a capture | fMP4 | 0.27 to 0.32 s | No | 5.32 s, 5.31 s | 4, 17 |
+| Chrome, hls.js, live from the device | MPEG-TS | 0.27 to 0.32 s | No | 6.23 s, 6.25 s | 5, 16 |
+| WebKit, hls.js, from a capture | MPEG-TS | not measured | No | 6.31 s, 6.32 s | 10, 23 |
 
-"Heard after" is from the tone meter, read every 50 ms over a 43 ms window, so it is good to about a tenth of a second. In the live run the switch back to track 1 is left out: its tone is 440 Hz, the programme had sound there too, and the meter read it as heard after 0.05 seconds.
+"Heard after" is from the tone meter, read every 50 ms over a 43 ms window, so it is good to about a tenth of a second.
 
-"Not measured" is because the tone meter hears nothing in Playwright's WebKit. There the switch was confirmed from the test server's log: after each request the player fetched the new rendition's folder, within 4 ms, and stopped fetching the old one.
+"Not measured" is because the tone meter hears nothing in Playwright's WebKit. There the switch was confirmed from the test server's log: after each request the player fetched the new rendition's folder, within 8 ms, and stopped fetching the old one.
 
 "Caption counter" rises each time the captions on screen change. It shows captions were still arriving; it is not a count of cues.
 
@@ -261,7 +261,7 @@ Switching is `hls.audioTrack = index`. `AUDIO_TRACK_SWITCHING` fires at once and
 
 Neither is disturbed in hls.js. See the last two columns above: the position moved by 0.02 seconds or less over four switches, and captions kept arriving through every switch.
 
-Captions here were the broadcast's CEA-608 captions, carried into the H.264 by x264 (`-a53cc 1`) and read by hls.js as a captions track labelled "English". How captions should be carried is #2's question; this only shows that changing audio leaves them alone.
+Captions here were the broadcast's CEA-608 captions, carried into the H.264 by x264 (`-a53cc 1`) the way ticket 2 found, and read by hls.js as a captions track labelled "English". This only shows that changing audio leaves them alone.
 
 ### iPhone Safari
 
@@ -271,14 +271,14 @@ The nearest thing was tested: WebKit on the Mac playing the same stream with the
 
 - `video.audioTracks` lists three tracks: label "English", "Spanish", "Descriptive audio"; language `en`, `es`, `en`; kind `main`, `main`, `description`. The `CHARACTERISTICS` attribute becomes the `description` kind.
 - Setting `enabled` on a track switches it. The server log shows the player ask for the new rendition 30 to 50 ms after the request and stop fetching the old one, every time.
-- Each switch is a short hiccup. `waiting` and then `playing` fire about 10 ms apart, the ready state dipped below 4 on two switches of four, and playback ends up 0.03 to 0.09 seconds further behind each time. Over four switches that was 6.55 seconds behind to 6.90 in one run and 6.76 to 7.00 in another.
-- Captions kept arriving: the caption counter went from 1 to 31 in one run and from 2 to 14 in the other.
+- Each switch is a short hiccup. `waiting` and then `playing` fire about 10 ms apart, the ready state dips below 4 on most switches, and playback ends up 0.03 to 0.09 seconds further behind each time. Over four switches that was 6.95 seconds behind to 7.28 with MPEG-TS segments and 7.31 to 7.56 with fMP4.
+- Captions kept arriving: the caption counter went from 2 to 14 in both runs.
 - fMP4 and MPEG-TS segments behaved the same.
 
 To try it on a phone, with the dev Mac and the phone on the home Wi-Fi:
 
 ```
-OUT=/tmp/hls-audio ENC=x264 DESCRIPTIVE=2 spikes/audio/package.sh 13.1 &
+OUT=/tmp/hls-audio DESCRIPTIVE=2 spikes/audio/package.sh 13.1 &
 node spikes/audio/serve.mjs /tmp/hls-audio
 ```
 
@@ -286,7 +286,7 @@ Then open `http://<the dev Mac's name>.local:8765/?native=1` on the phone and ta
 
 ## Other things seen
 
-**VideoToolbox with captions does not play in Chrome.** With `-c:v h264_videotoolbox` and `-a53cc 1`, which is the default, ffmpeg 8.0.1 logs "Unexpected end of SEI NAL Unit parsing type" while encoding. Chrome then refuses the first key frame ("PIPELINE_ERROR_DECODE: Failed to send video packet for decoding") with fMP4 segments, and hls.js finds "no media" in MPEG-TS segments. WebKit's own player plays the same output, captions included. With `-a53cc 0` VideoToolbox plays in Chrome and has no captions. With libx264 and `-a53cc 1` everything plays everywhere with captions. This was seen on one capture of 13.1 (1080i MPEG-2) and not taken further, because captions belong to #2. `docs/architecture.md` already says what follows if it holds: the Mac variant moves to x264.
+**VideoToolbox with captions does not play in Chrome.** The first runs here used `-c:v h264_videotoolbox`, whose `-a53cc 1` is on by default. ffmpeg 8.0.1 logged "Unexpected end of SEI NAL Unit parsing type", Chrome refused the first key frame ("PIPELINE_ERROR_DECODE: Failed to send video packet for decoding") with fMP4 segments, and hls.js found "no media" in MPEG-TS segments. WebKit's own player played the same output. With `-a53cc 0` it played in Chrome with no captions. Ticket 2 found the same thing and ran it down: see `docs/findings/captions.md` and #55. Everything measured above used x264.
 
 **A segment can vanish between the check and the read.** The test server first crashed when a player asked for a segment ffmpeg had just deleted. Whatever serves the HLS folder has to treat a failed read as a 404, not as an error.
 
@@ -298,8 +298,7 @@ Then open `http://<the dev Mac's name>.local:8765/?native=1` on the phone and ta
 - One `-map 0:a:N` and one `a:N,agroup:aud` entry per track, as above. Never an optional map.
 - Do not rely on ffmpeg's master playlist for labels. Either leave `-master_pl_name` out and let the server write the master playlist, or keep it only as a fallback.
 - `-ac 2` for every track.
-- fMP4 and MPEG-TS both work for audio. Let #2 decide between them.
-- If the Mac variant uses VideoToolbox, test that Chrome plays it with captions on.
+- fMP4 and MPEG-TS both work for audio, so the segment type is free to follow what captions need.
 
 **#17 Transcode supervisor**
 
@@ -339,4 +338,4 @@ Then open `http://<the dev Mac's name>.local:8765/?native=1` on the phone and ta
 
 **#2 Check: captions**
 
-- See "VideoToolbox with captions does not play in Chrome".
+- Nothing to change. Its command works with the audio options added, and its VideoToolbox finding was seen here too.

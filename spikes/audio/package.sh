@@ -7,7 +7,7 @@
 # Environment:
 #   OUT=<dir>        where the HLS goes. Must be outside the repo: it is a
 #                    recording of a broadcast. Default: a new temporary folder.
-#   SEG=mpegts|fmp4  segment type (default fmp4)
+#   SEG=mpegts|fmp4  segment type (default mpegts)
 #   ENC=x264|vt      video encoder (default x264). vt is VideoToolbox, whose
 #                    output Chrome would not play with captions on; see the
 #                    findings.
@@ -16,10 +16,7 @@
 #                    sees marked, counted from 0 in ffprobe's order ("2", "1,2").
 #                    13.1's third track is 2. probe-results.json says which.
 #   TONES=1          mix a different quiet tone into each track (440 Hz, 880 Hz,
-#                    1320 Hz, 1760 Hz) so a test can tell which one is playing.
-#                    Only ever used on 13.1. On a capture of 33.1 ffmpeg 8.0.1
-#                    stalled at the start with this filter graph; not looked
-#                    into, since the plain run of 33.1 is fine
+#                    1320 Hz, 1760 Hz) so a test can tell which one is playing
 #   SECONDS_MAX=<n>  stop after n seconds (default 600) so a tuner is never
 #                    left held
 #
@@ -32,7 +29,7 @@ set -euo pipefail
 src="${1:?channel number or capture file}"
 device="${HDHR_HOST:-hdhomerun.local}"
 out="${OUT:-$(mktemp -d -t hls-audio-spike)}"
-seg="${SEG:-fmp4}"
+seg="${SEG:-mpegts}"
 enc="${ENC:-x264}"
 limit="${SECONDS_MAX:-600}"
 
@@ -87,7 +84,7 @@ describe() {
 }
 
 maps=(-map 0:v:0)
-filters=()
+tones=()
 vsm="v:0,agroup:aud"
 media=()
 declare -a seen=()
@@ -114,28 +111,40 @@ for i in "${!tracks[@]}"; do
     vsm+=",default:yes"
   fi
   media+=("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"$name\",LANGUAGE=\"$tag\",DEFAULT=$default,AUTOSELECT=YES$characteristics,CHANNELS=\"2\",URI=\"$((i + 1))/index.m3u8\"")
+  maps+=(-map "0:a:$i")
   if [ "${TONES:-}" = 1 ]; then
-    filters+=("[0:a:$i]aformat=sample_rates=48000:channel_layouts=stereo[a$i];sine=frequency=$((440 * (i + 1))):sample_rate=48000,volume=0.25,pan=stereo|c0=c0|c1=c0[t$i];[a$i][t$i]amix=inputs=2:duration=first:normalize=0[o$i]")
-    maps+=(-map "[o$i]")
-  else
-    maps+=(-map "0:a:$i")
+    # Added inside the track's own filter chain. A separate sine source mixed
+    # in with amix stalled ffmpeg 8.0.1 after a few seconds on some inputs.
+    hz=$((440 * (i + 1)))
+    tones+=("-filter:a:$i" "aformat=sample_rates=48000:channel_layouts=stereo,aeval=val(0)+0.25*sin(2*PI*$hz*t)|val(1)+0.25*sin(2*PI*$hz*t)")
   fi
 done
 
-# ffmpeg's own master playlist (master-ffmpeg.m3u8) names every rendition
-# "audio_N" and cannot mark one as descriptive, so the labelled one is written
-# here. It never changes while the channel runs.
-{
-  echo "#EXTM3U"
-  echo "#EXT-X-VERSION:7"
-  echo "#EXT-X-INDEPENDENT-SEGMENTS"
-  printf '%s\n' "${media[@]}"
-  echo '#EXT-X-STREAM-INF:BANDWIDTH=4400000,AVERAGE-BANDWIDTH=4200000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",AUDIO="aud"'
-  echo "0/index.m3u8"
-} >"$out/master.m3u8"
+# The labelled master playlist. ffmpeg's own (master-ffmpeg.m3u8) names every
+# rendition "audio_N" and cannot mark one as descriptive. Its EXT-X-STREAM-INF
+# line does have this run's real bandwidth, size and codecs, so that one line
+# is taken from it once ffmpeg has written it.
+write_master() {
+  for _ in $(seq 300); do
+    [ -s "$out/master-ffmpeg.m3u8" ] && break
+    sleep 0.2
+  done
+  sleep 0.2
+  {
+    echo "#EXTM3U"
+    echo "#EXT-X-VERSION:7"
+    echo "#EXT-X-INDEPENDENT-SEGMENTS"
+    printf '%s\n' "${media[@]}"
+    grep '^#EXT-X-STREAM-INF' "$out/master-ffmpeg.m3u8" | sed 's/AUDIO="[^"]*"/AUDIO="aud"/'
+    echo "0/index.m3u8"
+  } >"$out/master.m3u8.tmp"
+  mv "$out/master.m3u8.tmp" "$out/master.m3u8"
+}
 
+# The video options are ticket 2's (docs/findings/captions.md): x264 carries
+# the broadcast's captions, VideoToolbox does not.
 if [ "$enc" = x264 ]; then
-  video=(-c:v libx264 -preset veryfast -tune zerolatency -b:v 4M -maxrate 4M -bufsize 8M -a53cc 1)
+  video=(-c:v libx264 -a53cc 1 -preset veryfast -profile:v high -crf 21 -maxrate 8M -bufsize 12M -sc_threshold 0)
 else
   video=(-c:v h264_videotoolbox -realtime 1 -b:v 4M -a53cc "${A53CC:-1}")
 fi
@@ -146,25 +155,16 @@ else
   segopts=(-hls_segment_type mpegts -hls_segment_filename "$out/%v/seg_%05d.ts")
 fi
 
-filter_args=()
-if [ "${#filters[@]}" -gt 0 ]; then
-  joined="$(
-    IFS=';'
-    echo "${filters[*]}"
-  )"
-  filter_args=(-filter_complex "$joined")
-fi
-
 cmd=(
   ffmpeg -hide_banner -loglevel warning -stats -y
   -fflags +genpts+discardcorrupt
   "${input[@]}"
-  ${filter_args[@]+"${filter_args[@]}"} # empty arrays are an error in bash 3.2 under set -u
   "${maps[@]}"
-  -vf "yadif=mode=send_frame:deint=interlaced,scale=-2:720" -pix_fmt yuv420p
+  ${tones[@]+"${tones[@]}"} # an empty array is an error in bash 3.2 under set -u
+  -vf "bwdif=mode=send_frame:parity=auto:deint=interlaced" -pix_fmt yuv420p
   "${video[@]}"
   -force_key_frames "expr:gte(t,n_forced*2)"
-  -c:a aac -ac 2 -ar 48000 -b:a 128k
+  -c:a aac -ac 2 -ar 48000 -b:a 160k
   -f hls -hls_time 2 -hls_list_size 10
   -hls_flags delete_segments+independent_segments+program_date_time+temp_file
   "${segopts[@]}"
@@ -174,6 +174,7 @@ cmd=(
   "$out/%v/index.m3u8"
 )
 
+write_master &
 echo "output: $out" >&2
 printf '%q ' "${cmd[@]}" >"$out/command.txt"
 echo >>"$out/command.txt"
