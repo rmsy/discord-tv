@@ -1,5 +1,5 @@
 import type { Programme } from "@discord-tv/shared";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { untilLine } from "./programme";
 
 /** A moment on December 7, 2026, on Chicago's clock. */
@@ -12,13 +12,15 @@ const football: Programme = {
   endsAt: at("22:00"),
 };
 
-// Times show on the viewer's own clock, so the tests pick where the viewer is.
-beforeAll(() => {
-  vi.stubEnv("TZ", "America/Chicago");
-});
-afterAll(() => {
-  vi.unstubAllEnvs();
-});
+// Times are written by the browser's own formatter. Here the viewer is in
+// Chicago, where the fixtures are set, and reads them the American way.
+vi.mock("../ui/clock", () => ({
+  clock: new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+  }),
+}));
 
 describe("untilLine", () => {
   it("names the episode and when the programme ends", () => {

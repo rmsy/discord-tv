@@ -32,6 +32,6 @@ export {
   type TabPanelProps,
   type TabsProps,
 } from "./Tabs";
-export { formatTime, halfOfDay } from "./time";
+export { dayPeriod, formatTime } from "./time";
 export { useHeld, usePresence } from "./usePresence";
 export { ViewerBadge, type ViewerBadgeProps } from "./ViewerBadge";

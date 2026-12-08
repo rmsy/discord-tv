@@ -1,16 +1,7 @@
 import { scenes, type GrantedScene } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneView } from "../dev/SceneView";
 import {
   PlayerChrome,
@@ -21,13 +12,15 @@ import styles from "./PlayerChrome.module.css";
 import type { Panel } from "./PlayerScreen";
 import { IDLE_MS } from "./useIdle";
 
-// Times show on the viewer's own clock. The scenes are set in Chicago.
-beforeAll(() => {
-  vi.stubEnv("TZ", "America/Chicago");
-});
-afterAll(() => {
-  vi.unstubAllEnvs();
-});
+// Times are written by the browser's own formatter. Here the viewer is in
+// Chicago, where the fixtures are set, and reads them the American way.
+vi.mock("../ui/clock", () => ({
+  clock: new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+  }),
+}));
 
 function spies(): PlayerChromeProps["actions"] {
   return {
