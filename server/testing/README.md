@@ -101,9 +101,9 @@ Each key given replaces the whole setting. `sessions` is one setting, so it is g
 
 `FakeClock` in `fake-clock.ts` is the server's `Clock` (`server/runtime.ts`), and it moves only when a test calls `advance(ms)`. Every task that comes due on the way runs at its own moment and in order, a task set by one that ran included. `pending` is how many tasks still wait.
 
-- It moves only what the server set through `runtime.clock.setTimeout`. The session tick is one such task, so `advance` is what makes sessions expire. A wait on the real clock is not moved: `device.discover()` gives the device 10 real seconds to answer.
+- It moves only what the server set through `runtime.clock.setTimeout`: a moment in the server's own time. The session tick is one today, and it checks the idle timeout, so `advance` is what makes sessions expire. When the poller next asks and when the next guide download is due will be others. How long the server waits for the device or ffmpeg is on the real clock and is not moved: `device.discover()` gives the device 10 real seconds to answer, and the limits on a tune and on ffmpeg's first segments or stopping will be real seconds too. What time it is always comes from `clock.now()`.
 - `advance` does not wait for what a task starts and does not finish, such as a request to the fake device. Use `vi.waitFor` for that.
-- ffmpeg and the fake device follow the real clock. The fake clock starts at the real time, unless `new FakeClock(startAt)` says otherwise, so their times still make sense beside it. `startTestServer({ clock })` takes one made that way.
+- ffmpeg and the fake device follow the real clock. The fake clock starts at the real time, unless `new FakeClock(startAt)` says otherwise, so their times still make sense beside it. Once a test has moved the clock, the server's time runs ahead of the times ffmpeg writes in its playlists by as much. `startTestServer({ clock })` takes one made that way.
 
 ### The captured log
 

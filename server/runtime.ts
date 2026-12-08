@@ -23,8 +23,18 @@ import {
 
 /**
  * The only clock the server reads, so that a test can stand in for it and
- * move time by hand (`server/testing/fake-clock.ts`). Anything that waits
- * for a moment uses `setTimeout` here, never the global one.
+ * move time by hand (`server/testing/fake-clock.ts`). What time it is
+ * always comes from `now()` here.
+ *
+ * Which clock a wait uses depends on what it waits for:
+ *
+ * - A moment in the server's own time uses `setTimeout` here, never the
+ *   global one, so that a test can move it. The session tick is one.
+ * - How long to wait for the device or ffmpeg uses the real clock:
+ *   `AbortSignal.timeout`, or the global `setTimeout`. `device.discover()`
+ *   giving the device 10 seconds to answer is one. The device and ffmpeg
+ *   run in real time, so a limit on them kept here would never pass unless
+ *   a test moved time, and would end at once when a test does.
  */
 export interface Clock {
   now: () => Timestamp;
