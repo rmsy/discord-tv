@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import {
   test,
   type APIRequestContext,
   type Page,
+  type TestInfo,
 } from "@playwright/test";
 
 // The video engine (site/src/video/) playing the home server's own stream in
@@ -285,6 +286,69 @@ const errors = (page: Page) => page.evaluate(() => window.videoErrors);
 const STILL_MS = 3000;
 
 const captionRow = (page: Page) => page.getByText(/^TEST CAPTION \d\d$/);
+
+// ---------------------------------------------------------------------------
+// A WebKit page that freezes
+// ---------------------------------------------------------------------------
+
+// Now and then Playwright's WebKit for Linux stops running a page as its
+// video starts: the page answers nothing, not even an evaluate, and the test
+// times out (#208). Safari plays through another media backend. A test whose
+// WebKit page froze is tried once more, from a new worker and page; a test
+// that failed for any other reason fails again at once, so nothing else is
+// retried.
+test.describe.configure({ retries: 1 });
+
+/**
+ * Whether a page still runs script, given a few seconds to say so. A page that
+ * crashed or closed answers at once with an error, so it counts as answering:
+ * only a page that hangs is taken for the freeze.
+ */
+const responds = (page: Page) =>
+  Promise.race([
+    page.evaluate(() => true).catch(() => true),
+    setTimeout(5_000, false, { ref: false }),
+  ]);
+
+/**
+ * Left by a try whose page froze, for the retry to find. It lives in the
+ * project's output folder, which Playwright empties at the start of each run.
+ */
+const frozenMark = ({ project, testId }: TestInfo) =>
+  join(project.outputDir, `froze-${testId}`);
+
+test.beforeEach(async () => {
+  const testInfo = test.info();
+  if (testInfo.retry === 0) return;
+  const froze = await rm(frozenMark(testInfo)).then(
+    () => true,
+    () => false,
+  );
+  if (!froze) {
+    throw new Error(
+      "Not retried: the first try failed, and not because WebKit froze.",
+    );
+  }
+});
+
+test.afterEach(async ({ context, browserName }, testInfo) => {
+  if (
+    browserName !== "webkit" ||
+    testInfo.retry > 0 ||
+    testInfo.status === testInfo.expectedStatus
+  ) {
+    return;
+  }
+  for (const page of context.pages()) {
+    if (await responds(page)) continue;
+    console.log(
+      `WebKit stopped running the page in "${testInfo.title}". Trying it once more (#208).`,
+    );
+    await mkdir(testInfo.project.outputDir, { recursive: true });
+    await writeFile(frozenMark(testInfo), "");
+    return;
+  }
+});
 
 // ---------------------------------------------------------------------------
 
