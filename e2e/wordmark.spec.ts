@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 // A prompt or a full page state draws the wordmark where the top bar has
-// it, so that over the player there is one wordmark and not two, in every
-// frame of the scene gallery that has a top bar. Only a real browser lays
-// it out, so this compares where the text lands.
+// it, so that over the player there is one wordmark and not two. Upright on
+// a phone, where no top bar lies over the picture, they still all draw it in
+// one place. Only a real browser lays it out, so this compares where the
+// text lands, in each frame of the scene gallery.
 //
 // It looks at fixture scenes, which are development pages: the built site
 // does not have them, and this file starts the site's dev server to reach
@@ -17,11 +18,24 @@ import { expect, test, type Page } from "@playwright/test";
 const sceneUrl = (scene: string, touch = false) =>
   `/src/dev/scene.html?scene=${scene}${touch ? "&touch" : ""}`;
 
-/** The gallery's frames that draw a top bar over the picture. */
+/** The gallery's frames, and whether each draws a top bar over the picture. */
 const FRAMES = [
-  { name: "desktop", width: 1280, height: 800, touch: false },
-  { name: "small window", width: 854, height: 480, touch: false },
-  { name: "phone sideways", width: 844, height: 390, touch: true },
+  { name: "desktop", width: 1280, height: 800, touch: false, topBar: true },
+  { name: "small window", width: 854, height: 480, touch: false, topBar: true },
+  {
+    name: "phone sideways",
+    width: 844,
+    height: 390,
+    touch: true,
+    topBar: true,
+  },
+  {
+    name: "phone upright",
+    width: 390,
+    height: 844,
+    touch: true,
+    topBar: false,
+  },
 ];
 
 /** Every scene that draws a wordmark of its own over, or instead of, the player. */
@@ -97,24 +111,24 @@ async function freePort(): Promise<number> {
 }
 
 for (const frame of FRAMES) {
-  test(`the wordmark lands on the top bar's in the ${frame.name} frame`, async ({
+  const where = frame.topBar ? "on the top bar's" : "in one place";
+  test(`the wordmark lands ${where} in the ${frame.name} frame`, async ({
     page,
   }) => {
     await page.setViewportSize(frame);
+    const playing = await wordmarks(page, sceneUrl("playing", frame.touch));
     // Only the top bar draws one while the player plays.
-    const topBar = await wordmarks(page, sceneUrl("playing", frame.touch));
-    expect(topBar).toHaveLength(1);
+    expect(playing).toHaveLength(frame.topBar ? 1 : 0);
 
+    let at = playing[0];
     for (const scene of SCENES) {
       const drawn = await wordmarks(page, sceneUrl(scene, frame.touch));
-      // The top bar's, if the scene has one under it, and its own.
+      // Its own, and the top bar's if the scene has one under it.
       expect(drawn.length, scene).toBeGreaterThan(0);
+      at ??= drawn[0];
       for (const box of drawn) {
         for (const side of ["x", "y", "width", "height"] as const) {
-          expect(box[side], `${scene}, ${side}`).toBeCloseTo(
-            topBar[0]![side],
-            0,
-          );
+          expect(box[side], `${scene}, ${side}`).toBeCloseTo(at![side], 0);
         }
       }
     }
@@ -127,9 +141,8 @@ for (const frame of FRAMES) {
  */
 async function wordmarks(page: Page, url: string) {
   await page.goto(origin + url);
-  await expect(
-    page.getByText("Discord TV", { exact: true }).first(),
-  ).toBeVisible();
+  // The screen is drawn.
+  await page.locator("[data-layout]").waitFor();
   return page.evaluate(async () => {
     await document.fonts.ready;
     // Everything that ends, such as a prompt fading in.
