@@ -14,6 +14,7 @@ import {
   ChannelDrawer,
   type ChannelDrawerProps,
 } from "./ChannelDrawer";
+import { pageKeys } from "../ui/testing";
 
 function actions(): ChannelDrawerProps["actions"] {
   return {
@@ -86,13 +87,6 @@ const isDimmed = (number: string) =>
   /dimmed/.test(row(number).parentElement?.className ?? "");
 
 /** Listens as a page shortcut would, until the test is over. */
-function pageKeys() {
-  const onKey = vi.fn();
-  document.addEventListener("keydown", onKey);
-  onTestFinished(() => document.removeEventListener("keydown", onKey));
-  return onKey;
-}
-
 describe("the drawer", () => {
   it("is not in the page while it is closed", () => {
     draw(scenes.playing);
