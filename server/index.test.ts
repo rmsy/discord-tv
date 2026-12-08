@@ -29,13 +29,10 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => server.stop());
 
-const logged = (): Record<string, unknown>[] =>
-  server.logs.map((line) => JSON.parse(line) as Record<string, unknown>);
-
 describe("the whole server, on the fake device", () => {
   test("starts, and says where it listens", () => {
     expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    expect(logged()).toContainEqual({
+    expect(server.logEntries()).toContainEqual({
       time: new Date(server.clock.now()).toISOString(),
       level: "info",
       event: "listening",
@@ -102,7 +99,7 @@ describe("the whole server, on the fake device", () => {
 
     expect(response.status).toBe(errorStatus.bad_request);
     expect(refused.status).toBe(errorStatus.unauthorized);
-    expect(logged().slice(before)).toEqual([
+    expect(server.logEntries().slice(before)).toEqual([
       expect.objectContaining({ event: "request", path: UNKNOWN, status: 400 }),
       expect.objectContaining({ event: "request", path: UNKNOWN, status: 401 }),
     ]);

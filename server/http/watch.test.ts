@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import {
   errorResponseSchema,
   errorStatus,
@@ -31,14 +29,18 @@ import {
 } from "../core";
 import { tunerInUse } from "../device";
 import { TICK_INTERVAL_MS } from "../runtime";
-import { ensureSamples, fixture } from "../testing";
 import {
-  startTestServer,
+  ensureSamples,
+  ffmpegsWriting,
+  fixture,
+  tunersInUse,
+} from "../testing";
+import {
+  quickChannels,
+  startQuickServer,
   TEST_PASSCODE,
   type TestServer,
 } from "../testing/harness";
-
-const run = promisify(execFile);
 
 /** Long enough for ffmpeg to write its first segments on a busy machine. */
 const START_MS = 60_000;
@@ -59,28 +61,16 @@ type OnTestFinished = TestContext["onTestFinished"];
 /**
  * A server of its own for each test, so that none sees another's channels,
  * stopped as soon as its test is over: its ffmpeg would otherwise keep
- * working beside the tests still running. Segments of one second, so that
- * a picture is ready in half the time.
+ * working beside the tests still running.
  */
 async function startServer(
   onTestFinished: OnTestFinished,
   config: Partial<Config> = {},
 ): Promise<TestServer> {
-  const server = await startTestServer({
-    config: { segmentSeconds: 1, ...config },
-  });
+  const server = await startQuickServer({ config });
   onTestFinished(() => server.stop());
   return server;
 }
-
-/**
- * No channel is written down here. These are the device's own, as the
- * server lists them, and the ones whose sample starts soonest.
- */
-const channelsOf = (server: TestServer): ChannelNumber[] =>
-  server.runtime.state.channels
-    .filter((channel) => channel.videoCodec === "MPEG2")
-    .map((channel) => channel.number);
 
 const post = (
   server: TestServer,
@@ -138,20 +128,8 @@ const leave = (server: TestServer, sessionId: string): Promise<Response> =>
   post(server, routes.leave, { sessionId });
 
 /** Every ffmpeg writing into this server's HLS folder, by process id. */
-async function ffmpegs(server: TestServer): Promise<number[]> {
-  const { stdout } = await run("ps", ["-Awwo", "pid=,args="]);
-  return stdout
-    .split("\n")
-    .filter((line) => line.includes(server.config.hlsDir))
-    .map((line) => Number(/^\s*(\d+)/.exec(line)?.[1]));
-}
-
-/** The channels the fake device has a tuner on. */
-const tunersInUse = (server: TestServer): (string | undefined)[] =>
-  server.fake
-    .tuners()
-    .filter(tunerInUse)
-    .map((tuner) => tuner.VctNumber);
+const ffmpegs = async (server: TestServer): Promise<number[]> =>
+  (await ffmpegsWriting(server.config.hlsDir)).map(({ pid }) => pid);
 
 /** The channels the allocator holds a tuner for. */
 const slots = (server: TestServer): ChannelNumber[] =>
@@ -159,10 +137,6 @@ const slots = (server: TestServer): ChannelNumber[] =>
 
 const viewers = (server: TestServer): Record<ChannelNumber, number> =>
   viewerCounts(server.runtime.state.sessions);
-
-/** Every line logged so far, read back. */
-const logged = (server: TestServer): unknown[] =>
-  server.logs.map((line) => JSON.parse(line) as unknown);
 
 /**
  * Exactly these channels are on: a tuner, an ffmpeg and a folder for each.
@@ -176,8 +150,8 @@ async function expectOn(
   expect(slots(server)).toEqual(channels);
   await soon(async () => {
     expect(await ffmpegs(server)).toHaveLength(channels.length);
-    expect(tunersInUse(server).sort()).toEqual([...channels].sort());
-    for (const channel of channelsOf(server)) {
+    expect(tunersInUse(server.fake).sort()).toEqual([...channels].sort());
+    for (const channel of quickChannels(server)) {
       expect(existsSync(join(server.config.hlsDir, channel)), channel).toBe(
         channels.includes(channel),
       );
@@ -193,7 +167,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
 
       const answer = await watch(server, { channel });
 
@@ -223,7 +197,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const first = await watch(server, { channel });
       const [ffmpeg] = await ffmpegs(server);
 
@@ -247,7 +221,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
 
       const answers = await Promise.all([
         watch(server, { channel }),
@@ -268,7 +242,7 @@ describe.concurrent(
       async ({ onTestFinished }) => {
         const server = await startServer(onTestFinished);
         const { tunerCount } = server.runtime.state.tuners;
-        const channels = channelsOf(server);
+        const channels = quickChannels(server);
         const on = channels.slice(0, tunerCount);
         const [oneMore = ""] = channels.slice(tunerCount);
         // Or this test says nothing.
@@ -296,7 +270,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const first = await watch(server, { channel });
       const second = await watch(server, { channel });
 
@@ -319,7 +293,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const { sessionId } = await watch(server, { channel });
 
       // As `navigator.sendBeacon` sends it: no header of the page's own.
@@ -342,7 +316,7 @@ describe.concurrent(
       { timeout: 2 * START_MS },
       async ({ onTestFinished }) => {
         const server = await startServer(onTestFinished);
-        const [from = "", to = "", failing = ""] = channelsOf(server);
+        const [from = "", to = "", failing = ""] = quickChannels(server);
         const { sessionId } = await watch(server, { channel: from });
 
         const moved = await watch(server, { channel: to, sessionId });
@@ -371,7 +345,7 @@ describe.concurrent(
       // Two tuners, so that the channel they are on and the one they first
       // ask for take them all.
       server.runtime.set({ tuners: createTunerState(2) });
-      const [from = "", first = "", second = ""] = channelsOf(server);
+      const [from = "", first = "", second = ""] = quickChannels(server);
       const { sessionId } = await watch(server, { channel: from });
 
       // The page does not hang up on its first request, as it should.
@@ -400,7 +374,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [from = "", to = ""] = channelsOf(server);
+      const [from = "", to = ""] = quickChannels(server);
       const { sessionId } = await watch(server, { channel: from });
       const change = post(server, routes.watch, { channel: to, sessionId });
       await soon(() => expect(slots(server)).toEqual([from, to]));
@@ -420,7 +394,7 @@ describe.concurrent(
     }) => {
       const server = await startServer(onTestFinished);
       const { idleTimeoutMs, idleGraceMs } = server.config.sessions;
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const startedAt = server.clock.now();
       const { sessionId, heartbeatIntervalMs } = await watch(server, {
         channel,
@@ -468,7 +442,7 @@ describe.concurrent(
       expect(step).toBeLessThan(heartbeatTimeoutMs);
       // Or the session would be dropped for its silence instead.
       expect(idleTimeoutMs).toBe(2 * 60 * 60 * 1000);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const { sessionId } = await watch(server, { channel });
       const stopsAt = clock.now() + idleTimeoutMs + idleGraceMs;
 
@@ -495,7 +469,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       await watch(server, { channel });
 
       server.clock.advance(server.config.sessions.heartbeatTimeoutMs - 1);
@@ -519,7 +493,7 @@ describe.concurrent(
       };
       const server = await startServer(onTestFinished, { sessions });
       const { clock } = server;
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       // Half way between two ticks, so that none falls on `stopsAt`.
       clock.advance(TICK_INTERVAL_MS / 2);
       const { sessionId } = await watch(server, { channel });
@@ -541,7 +515,7 @@ describe.concurrent(
     }) => {
       const server = await startServer(onTestFinished);
       const { clock } = server;
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       // Half way between two ticks, so that none falls on the moment the
       // page has been quiet for too long.
       clock.advance(TICK_INTERVAL_MS / 2);
@@ -565,7 +539,7 @@ describe.concurrent(
       "answers %s with its own code, and keeps no tuner for it",
       async ([, reception, code], { onTestFinished }) => {
         const server = await startServer(onTestFinished);
-        const [channel = ""] = channelsOf(server);
+        const [channel = ""] = quickChannels(server);
         server.fake.setReception(channel, reception);
 
         const refused = await refusal(
@@ -583,7 +557,7 @@ describe.concurrent(
     }) => {
       const server = await startServer(onTestFinished);
       const { tunerCount } = server.runtime.state.tuners;
-      const [on = "", asked = "", ...atHome] = channelsOf(server);
+      const [on = "", asked = "", ...atHome] = quickChannels(server);
       await watch(server, { channel: on });
       // Taken at home a moment ago: the server has not seen them yet.
       for (const channel of atHome.slice(0, tunerCount - 1)) {
@@ -624,14 +598,14 @@ describe.concurrent(
       }
       // The device was never asked.
       expect(slots(server)).toEqual([]);
-      expect(tunersInUse(server)).toEqual([]);
+      expect(tunersInUse(server.fake)).toEqual([]);
     });
 
     test("refuses a request that is not the contract's", async ({
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const sessionId = "a-session-id-of-the-right-shape";
       const wrong: [string, unknown][] = [
         [routes.watch, {}],
@@ -663,7 +637,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       // The device takes its time, so that the tuner is taken and the
       // picture is not ready.
       server.fake.setTiming({ tuneMs: 30_000 });
@@ -674,7 +648,7 @@ describe.concurrent(
         { channel },
         { signal: page.signal },
       );
-      await soon(() => expect(tunersInUse(server)).toEqual([channel]));
+      await soon(() => expect(tunersInUse(server.fake)).toEqual([channel]));
       expect(slots(server)).toEqual([channel]);
 
       page.abort();
@@ -684,7 +658,7 @@ describe.concurrent(
       await expectOn(server, []);
       // What the request log says of it, and not that anything failed.
       await soon(() =>
-        expect(logged(server)).toContainEqual(
+        expect(server.logEntries()).toContainEqual(
           expect.objectContaining({
             event: "request",
             path: routes.watch,
@@ -704,7 +678,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const page = new AbortController();
       const gone = post(
         server,
@@ -732,7 +706,7 @@ describe.concurrent(
       { timeout: 2 * START_MS },
       async ({ onTestFinished }) => {
         const server = await startServer(onTestFinished);
-        const [channel = ""] = channelsOf(server);
+        const [channel = ""] = quickChannels(server);
         const first = await watch(server, { channel });
         const second = await watch(server, { channel });
         const [ffmpeg = 0] = await ffmpegs(server);
@@ -749,7 +723,7 @@ describe.concurrent(
             (await refusal(await heartbeat(server, sessionId))).error,
           ).toEqual({ error: "unknown_session" });
         }
-        expect(logged(server)).toContainEqual(
+        expect(server.logEntries()).toContainEqual(
           expect.objectContaining({
             level: "warn",
             event: "channel_lost",
@@ -775,7 +749,7 @@ describe.concurrent(
       onTestFinished,
     }) => {
       const server = await startServer(onTestFinished);
-      const [channel = ""] = channelsOf(server);
+      const [channel = ""] = quickChannels(server);
       const { sessionId } = await watch(server, { channel });
       await heartbeatAnswer(server, sessionId, true);
       const other = await watch(server, { channel });

@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
   chmod,
@@ -11,7 +10,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import type { ChannelNumber } from "@discord-tv/shared";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { loadConfig, type Config } from "../config";
@@ -28,15 +26,16 @@ import {
 import {
   createDevice,
   TuneError,
-  tunerInUse,
   type DeviceStream,
   type DeviceTimeouts,
 } from "../device";
 import { createRuntime } from "../runtime";
 import {
   ensureSamples,
+  ffmpegsWriting,
   fixture,
   startFakeDevice,
+  tunersInUse,
   type FakeDevice,
 } from "../testing";
 import { captureLog, type CapturedLog } from "../testing/capture-log";
@@ -48,8 +47,6 @@ import {
   type Transcoder,
   type TranscodeTimeouts,
 } from "./index";
-
-const run = promisify(execFile);
 
 /**
  * No channel is written down here: the ones these tests start are picked
@@ -77,10 +74,6 @@ interface Bench {
   streams: DeviceStream[];
   /** The channel's own folder, on or not. */
   dir: (channel: LineupChannel) => string;
-  /** Every ffmpeg writing into this bench's folder: its id and command. */
-  ffmpegs: () => Promise<{ pid: number; command: string }[]>;
-  /** The channels the fake device has a tuner on. */
-  tunersInUse: () => (string | undefined)[];
   stop: () => Promise<void>;
 }
 
@@ -149,22 +142,6 @@ async function bench(
     logged,
     streams,
     dir: (channel) => join(config.hlsDir, channel.number),
-    ffmpegs: async () => {
-      const { stdout } = await run("ps", ["-Awwo", "pid=,args="]);
-      return stdout
-        .split("\n")
-        .filter((line) => line.includes(config.hlsDir))
-        .map((line) => {
-          const [, pid = "", command = ""] =
-            /^\s*(\d+)\s+(.*)$/.exec(line) ?? [];
-          return { pid: Number(pid), command };
-        });
-    },
-    tunersInUse: () =>
-      fake
-        .tuners()
-        .filter(tunerInUse)
-        .map((tuner) => tuner.VctNumber),
     stop: async () => {
       await transcoder.stop();
       await device.stop();
@@ -178,14 +155,14 @@ async function bench(
 
 /** A tuner is free a moment after its connection closes. */
 const tunersFree = (made: Bench): Promise<void> =>
-  vi.waitFor(() => expect(made.tunersInUse()).toEqual([]));
+  vi.waitFor(() => expect(tunersInUse(made.fake)).toEqual([]));
 
 /** Nothing is left of a channel: no ffmpeg, no folder, no tuner. */
 async function expectNothingLeft(
   made: Bench,
   channel: LineupChannel,
 ): Promise<void> {
-  expect(await made.ffmpegs()).toEqual([]);
+  expect(await ffmpegsWriting(made.config.hlsDir)).toEqual([]);
   expect(existsSync(made.dir(channel))).toBe(false);
   await tunersFree(made);
 }
@@ -357,14 +334,14 @@ describe("a channel, from start to stop", () => {
   }, START_MS);
 
   test("the stream comes from the device, on one tuner, and the run says which", async () => {
-    expect(made.tunersInUse()).toEqual([MPEG2.number]);
+    expect(tunersInUse(made.fake)).toEqual([MPEG2.number]);
     expect(made.streams).toHaveLength(1);
     expect(await started.tuner).toMatch(/^tuner\d$/);
     expect(await started.tuner).toBe(made.streams[0]!.resource);
   });
 
   test("ffmpeg runs with ticket 14's arguments, told how many audio tracks the stream has", async () => {
-    const [ffmpeg, ...others] = await made.ffmpegs();
+    const [ffmpeg, ...others] = await ffmpegsWriting(made.config.hlsDir);
     expect(others).toEqual([]);
     expect(ffmpeg!.command).toBe(
       [
@@ -416,9 +393,9 @@ describe("a channel, from start to stop", () => {
 
   test("starting it again joins it: the same run, one ffmpeg and one tuner", async () => {
     expect(made.transcoder.start(MPEG2.number)).toBe(started);
-    expect(await made.ffmpegs()).toHaveLength(1);
+    expect(await ffmpegsWriting(made.config.hlsDir)).toHaveLength(1);
     expect(made.streams).toHaveLength(1);
-    expect(made.tunersInUse()).toEqual([MPEG2.number]);
+    expect(tunersInUse(made.fake)).toEqual([MPEG2.number]);
   });
 
   test("stopping it leaves no ffmpeg, no folder and no tuner, and is not a failure", async () => {
@@ -582,7 +559,7 @@ describe.concurrent("channels started at the same time", () => {
       const abandoned = made.transcoder.start(MPEG2.number);
       // The device has been asked, and has not answered.
       await vi.waitFor(() =>
-        expect(made.tunersInUse()).toEqual([MPEG2.number]),
+        expect(tunersInUse(made.fake)).toEqual([MPEG2.number]),
       );
       const stopping = abandoned.stop();
       // Asked for again at once, as a page that changed its mind would.
@@ -598,8 +575,8 @@ describe.concurrent("channels started at the same time", () => {
       await wanted.ready;
       expect(made.streams).toHaveLength(1);
       expect(await wanted.tuner).toBe(made.streams[0]!.resource);
-      expect(await made.ffmpegs()).toHaveLength(1);
-      expect(made.tunersInUse()).toEqual([MPEG2.number]);
+      expect(await ffmpegsWriting(made.config.hlsDir)).toHaveLength(1);
+      expect(tunersInUse(made.fake)).toEqual([MPEG2.number]);
       await wanted.stop();
       await expectNothingLeft(made, MPEG2);
     },
@@ -612,7 +589,7 @@ describe.concurrent("channels started at the same time", () => {
       const made = await bench();
       const started = made.transcoder.start(MPEG2.number);
       await started.ready;
-      const [ffmpeg] = await made.ffmpegs();
+      const [ffmpeg] = await ffmpegsWriting(made.config.hlsDir);
       process.kill(ffmpeg!.pid, "SIGKILL");
       await expectFailed(made, MPEG2, started, {
         reason: "ffmpeg stopped (SIGKILL)",
@@ -717,13 +694,14 @@ describe.concurrent("channels started at the same time", () => {
       // A third is still starting when the server stops.
       const starting = made.transcoder.start(OTHER_MPEG2.number);
       await vi.waitFor(
-        async () => expect(await made.ffmpegs()).toHaveLength(3),
+        async () =>
+          expect(await ffmpegsWriting(made.config.hlsDir)).toHaveLength(3),
         { timeout: 10_000 },
       );
 
       await made.transcoder.stop();
       await expect(starting.ready).rejects.toEqual(stopped);
-      expect(await made.ffmpegs()).toEqual([]);
+      expect(await ffmpegsWriting(made.config.hlsDir)).toEqual([]);
       expect(await readdir(made.config.hlsDir)).toEqual([]);
       await tunersFree(made);
       // Stopped, not failed.
@@ -736,7 +714,7 @@ describe.concurrent("channels started at the same time", () => {
       await expect(late.ready).rejects.toEqual(stopped);
       expect(await late.ended).toBeNull();
       await made.transcoder.stop();
-      expect(await made.ffmpegs()).toEqual([]);
+      expect(await ffmpegsWriting(made.config.hlsDir)).toEqual([]);
       expect(await readdir(made.config.hlsDir)).toEqual([]);
     },
     START_MS,
