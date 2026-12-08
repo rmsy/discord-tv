@@ -123,9 +123,9 @@ export function createHomeServerClient({
       ask(`${routes.guide}?from=${from}&to=${to}`, guideResponseSchema, {
         signal,
       }),
-    watch: ({ channel, sessionId }, { signal } = {}) =>
+    watch: ({ channel, sessionId, retry }, { signal } = {}) =>
       ask(routes.watch, watchResponseSchema, {
-        body: { channel, sessionId },
+        body: { channel, sessionId, retry },
         signal,
         timeoutMs: watchTimeoutMs,
       }),

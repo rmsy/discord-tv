@@ -29,6 +29,11 @@ export const watchRequests = {
   start: { channel: "7.1" },
   /** A change of channel by a viewer who is already watching. */
   change: { channel: "9.1", sessionId },
+  /**
+   * The page asking again by itself for a channel that stopped, half an
+   * hour before "Still watching?".
+   */
+  retry: { channel: "7.1", sessionId, retry: { asksInMs: 30 * MINUTE } },
 } satisfies Record<string, WatchRequest>;
 
 export const watchResponses = {

@@ -17,6 +17,7 @@ import {
   type ErrorResponse,
   type HeartbeatResponse,
   type SessionId,
+  type Timestamp,
   type WatchResponse,
 } from "@discord-tv/shared";
 import type { Context, Handler } from "hono";
@@ -28,6 +29,7 @@ import {
   requestTuner,
   stillWatching,
   tunerOpened,
+  watchAgain,
   watchChannel,
 } from "../core";
 import { TuneError } from "../device";
@@ -208,6 +210,8 @@ export const createWatchRoutes: CreateWatchRoutes = ({
   /**
    * Puts whoever asked on a channel, once its picture is ready.
    *
+   * @param asksAt Only for the page's own re-ask: when it says "Still
+   *   watching?" was due.
    * @param withdrawn Aborted when the request is no longer wanted: its
    *   sender hung up, asked for another channel, or left.
    */
@@ -215,6 +219,7 @@ export const createWatchRoutes: CreateWatchRoutes = ({
     c: Context,
     channel: ChannelNumber,
     sessionId: SessionId | undefined,
+    asksAt: Timestamp | undefined,
     withdrawn: AbortSignal,
   ): Promise<Response> => {
     // Their sender hung up before it was read: no tuner is taken for it.
@@ -283,7 +288,18 @@ export const createWatchRoutes: CreateWatchRoutes = ({
         ? sessionId
         : newSessionId();
     // The channel they came from stops here if they were its last.
-    runtime.applySessions(watchChannel(sessions, id, channel, clock.now()));
+    runtime.applySessions(
+      asksAt !== undefined
+        ? watchAgain(
+            sessions,
+            id,
+            channel,
+            asksAt,
+            config.sessions,
+            clock.now(),
+          )
+        : watchChannel(sessions, id, channel, clock.now()),
+    );
 
     return c.json<WatchResponse>({
       sessionId: id,
@@ -302,18 +318,23 @@ export const createWatchRoutes: CreateWatchRoutes = ({
     const { channel, sessionId } = asked.data;
     // A hidden channel does not exist here (D7).
     if (!device.channel(channel)) return fail(c, { error: "unknown_channel" });
+    // Counted from now: the picture may take a while.
+    const { retry } = asked.data;
+    const asksAt = retry && clock.now() + retry.asksInMs;
 
     const ask = new AbortController();
     const withdrawn = AbortSignal.any([c.req.raw.signal, ask.signal]);
     // A first request has no session yet, and nothing to be put in order.
-    if (sessionId === undefined) return tune(c, channel, sessionId, withdrawn);
+    if (sessionId === undefined) {
+      return tune(c, channel, sessionId, asksAt, withdrawn);
+    }
 
     // Before the allocator is asked, so that the tuner of a channel they
     // no longer wait for is free for the one they want now.
     lastAsk.get(sessionId)?.abort();
     lastAsk.set(sessionId, ask);
     try {
-      return await tune(c, channel, sessionId, withdrawn);
+      return await tune(c, channel, sessionId, asksAt, withdrawn);
     } finally {
       if (lastAsk.get(sessionId) === ask) lastAsk.delete(sessionId);
     }

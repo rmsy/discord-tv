@@ -66,6 +66,8 @@ The page sends a heartbeat every `heartbeatIntervalMs` while a channel is open.
 - **"Still watching?"** Every heartbeat answers with `stillWatching: { asksAt, stopsAt }`, two moments on the same clock as `serverTime`. They hold for as long as the viewer does not interact: `asksAt` is when the page shows "Still watching?" (the idle time, 2 hours), and `stopsAt` is when the stream stops if nobody answers (60 seconds later). The page counts down to `stopsAt`.
 - **While it is showing**, only "Keep watching" counts as interaction.
 - **"Keep watching"** is a heartbeat sent at once with `interacted: true`. Its answer moves both moments forward.
+- **Choosing a channel** counts as interaction.
+- **Asking again by itself** for a channel that stopped does not. The page sends `retry: { asksInMs }` in `POST /watch`, how long until `asksAt` as it last heard, and the moments carry on, even though the server may have dropped the session with the channel.
 - **"Stop"** is a leave.
 - **No answer.** At `stopsAt` the server drops the session, and a later heartbeat answers `unknown_session`. A page that gets `unknown_session` after its last `stopsAt` has passed stays stopped. Before that, it missed heartbeats or the server restarted, and it asks to watch again.
 

@@ -5,6 +5,7 @@ import type {
   ChannelNumber,
   SessionId,
   StillWatching,
+  Timestamp,
 } from "@discord-tv/shared";
 import type {
   Session,
@@ -73,21 +74,49 @@ const stepTo = (
   };
 };
 
+const putOn = (
+  state: SessionState,
+  sessionId: SessionId,
+  channel: ChannelNumber,
+  lastInteractionAt: Timestamp,
+  now: Timestamp,
+): SessionStep => {
+  const sessions = new Map(state.sessions);
+  sessions.set(sessionId, {
+    id: sessionId,
+    channel,
+    lastHeartbeatAt: now,
+    lastInteractionAt,
+  });
+  return stepTo(state, sessions);
+};
+
 /** Choosing a channel is an interaction, so the idle time starts again. */
 export const watchChannel: SessionsCore["watchChannel"] = (
   state,
   sessionId,
   channel,
   now,
-) => {
-  const sessions = new Map(state.sessions);
-  sessions.set(sessionId, {
-    id: sessionId,
-    channel,
-    lastHeartbeatAt: now,
-    lastInteractionAt: now,
-  });
-  return stepTo(state, sessions);
+) => putOn(state, sessionId, channel, now, now);
+
+/**
+ * `watchChannel` for the page's own re-ask (T6), where the idle time carries
+ * on: from the session's own if the server still has it, otherwise from
+ * `asksAt`, when the page says "Still watching?" was due. Never later than
+ * choosing the channel would set it.
+ */
+export const watchAgain = (
+  state: SessionState,
+  sessionId: SessionId,
+  channel: ChannelNumber,
+  asksAt: Timestamp,
+  settings: SessionSettings,
+  now: Timestamp,
+): SessionStep => {
+  const since =
+    state.sessions.get(sessionId)?.lastInteractionAt ??
+    Math.min(asksAt - settings.idleTimeoutMs, now);
+  return putOn(state, sessionId, channel, since, now);
 };
 
 /**

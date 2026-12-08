@@ -53,7 +53,12 @@ const refused: Record<string, unknown[]> = {
     { from: 1000, to: 2000, guideEndsAt: "never", channels: [] },
   ],
   sessionIdSchema: ["short", "has spaces in it, which it must not", 12345],
-  watchRequestSchema: [{}, { channel: "7.1", sessionId: "short" }],
+  watchRequestSchema: [
+    {},
+    { channel: "7.1", sessionId: "short" },
+    { channel: "7.1", retry: {} },
+    { channel: "7.1", retry: { asksInMs: 1.5 } },
+  ],
   watchResponseSchema: [
     { ...watchResponse, playlistPath: "https://elsewhere.example/a.m3u8" },
     { ...watchResponse, sessionId: undefined },
@@ -194,6 +199,7 @@ describe("what the contract must never carry", () => {
     expect(Object.keys(watchRequestSchema.shape)).toEqual([
       "channel",
       "sessionId",
+      "retry",
     ]);
     expect(Object.keys(heartbeatRequestSchema.shape)).toEqual([
       "sessionId",

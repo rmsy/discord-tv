@@ -20,6 +20,22 @@ export type SessionId = z.infer<typeof sessionIdSchema>;
 export const watchRequestSchema = z.object({
   channel: channelNumberSchema,
   sessionId: sessionIdSchema.optional(),
+  /**
+   * Sent when the page asks again by itself for a channel that stopped.
+   * Choosing a channel starts the idle time (T6) again, and this does not:
+   * it is not the viewer's doing.
+   */
+  retry: z
+    .object({
+      /**
+       * How long, from when the page sends this, until "Still watching?"
+       * shows, by the last `stillWatching` it was given. Negative once it
+       * is showing. The server keeps its own moments instead if it still
+       * has the session, and never sets them later than a choice would.
+       */
+      asksInMs: z.number().int(),
+    })
+    .optional(),
 });
 export type WatchRequest = z.infer<typeof watchRequestSchema>;
 

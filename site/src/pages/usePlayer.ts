@@ -16,6 +16,7 @@ import {
   type Timestamp,
   type TuneFailure,
   type ViewerCounts,
+  type WatchRequest,
   type WatchResponse,
 } from "@discord-tv/shared";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -265,6 +266,16 @@ function screenOf(live: Live): ScreenState | null {
   };
 }
 
+/**
+ * What the page's own re-ask tells the home server, so that the idle time
+ * carries on (T6). With no moments, before any heartbeat was answered or
+ * after "Keep watching", it counts as choosing the channel.
+ */
+function retryOf({ stillWatching }: Live): WatchRequest["retry"] {
+  if (!stillWatching) return undefined;
+  return { asksInMs: stillWatching.asksAt - Date.now() };
+}
+
 /** The contract's refusals the viewer is shown, and "could not be tuned" for the rest. */
 function tuneFailureOf(error: Refusal): TuneFailure {
   return tuneFailureSchema.safeParse(error).data ?? { error: "tune_failed" };
@@ -312,6 +323,8 @@ function createPlayer() {
   let settling = false;
   /** How many times running a channel that stopped was asked for again. */
   let asksAgain = 0;
+  /** "Keep watching" was pressed with no heartbeat to send it. */
+  let keptWatching = false;
   /** True once the viewer chose "Stop", or did not answer. */
   let left = false;
   /** When the picture that is on first moved. Null until it does. */
@@ -375,7 +388,10 @@ function createPlayer() {
     setCaptionTrack: () => {},
     setAudioTrack: () => {},
     keepWatching() {
-      heartbeat?.keepWatching();
+      // Between heartbeats, while a stopped channel is asked for again, the
+      // next heartbeat tells it.
+      if (heartbeat) heartbeat.keepWatching();
+      else keptWatching = true;
       // Put away at once. The answer brings the next two moments.
       update({ stillWatching: null });
     },
@@ -636,7 +652,8 @@ function createPlayer() {
     engine?.stop();
   }
 
-  async function watch(channel: ChannelNumber) {
+  /** @param retry Only when the page asks again by itself (T6). */
+  async function watch(channel: ChannelNumber, retry?: WatchRequest["retry"]) {
     if (!client) return;
     callOff();
     const mine = (asking = new AbortController());
@@ -652,12 +669,17 @@ function createPlayer() {
     });
 
     const outcome = await client.watch(
-      session === null ? { channel } : { channel, sessionId: session },
+      session === null
+        ? { channel, retry }
+        : { channel, sessionId: session, retry },
       { signal: mine.signal },
     );
     if (mine.signal.aborted) return;
     if (outcome.ok) {
       asking = null;
+      // The server started the idle time again, and the next heartbeat
+      // says when it ends.
+      if (!retry && live.stillWatching) update({ stillWatching: null });
       return arrive(outcome.value);
     }
     const { failure } = outcome;
@@ -694,7 +716,9 @@ function createPlayer() {
           if (failure.kind === "private") shut("private");
         },
       });
+      if (keptWatching) heartbeat.keepWatching();
     }
+    keptWatching = false;
     if (live.remembered.lastChannel !== answer.channel) {
       remember({ lastChannel: answer.channel });
     }
@@ -823,18 +847,14 @@ function createPlayer() {
     asksAgain += 1;
     // The session may be gone. A watch request starts another if so.
     halt();
-    update({
-      tuning: channel,
-      failure: null,
-      stillWatching: null,
-      controls: "hidden",
-    });
+    // "Still watching?" stays: asking again is not the viewer's doing.
+    update({ tuning: channel, failure: null, controls: "hidden" });
 
     const mine = setTimeout(() => {
       void (async () => {
         const there = !checkFirst || (await check()) === "granted";
         // Called off while it waited, by the viewer or by the check itself.
-        if (there && againTimer === mine) void watch(channel);
+        if (there && againTimer === mine) void watch(channel, retryOf(live));
       })();
     }, afterMs);
     againTimer = mine;

@@ -727,6 +727,86 @@ describe("Still watching?", () => {
     expect(server.asked[0]?.request).toEqual({ channel: "9.1" });
   });
 
+  it("keeps its moment when the page asks again by itself", async () => {
+    const asksAt = NOW + IDLE_MS;
+    await watching("7.1");
+    await pass(HOUR);
+    await video.stops("ended");
+    await pass(3000);
+
+    expect(server.asked[0]?.request).toEqual({
+      channel: "7.1",
+      sessionId,
+      retry: { asksInMs: asksAt - Date.now() },
+    });
+    await server.answers();
+    await video.plays();
+    await pass(asksAt - Date.now() - 1000);
+    expect(asking()).toBeNull();
+    await pass(1000);
+    expect(asking()).toBeVisible();
+  });
+
+  it("stays up while the page asks again by itself, and still stops on time", async () => {
+    const stopsAt = NOW + IDLE_MS + GRACE_MS;
+    await watching("7.1");
+    await pass(IDLE_MS + 10_000);
+    await video.stops("ended");
+    expect(asking()).toBeVisible();
+
+    await pass(3000);
+    expect(server.asked[0]?.request.retry).toEqual({ asksInMs: -13_000 });
+    await server.answers();
+    await video.plays();
+    expect(asking()).toBeVisible();
+
+    await pass(stopsAt - Date.now());
+    expect(asking()).toBeNull();
+    expect(title()).toBeNull();
+    expect(server.client.leave).toHaveBeenCalled();
+  });
+
+  it("counts Keep watching while the page asks again", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await video.stops("ended");
+    await press("Keep watching");
+    await pass(3000);
+
+    expect(asking()).toBeNull();
+    expect(server.asked[0]?.request).toEqual({ channel: "7.1", sessionId });
+  });
+
+  it("counts Keep watching pressed while the channel is being asked for again", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await video.stops("ended");
+    await pass(3000);
+    expect(server.asked[0]?.request.retry).toBeDefined();
+    await press("Keep watching");
+    await server.answers();
+    await video.plays();
+
+    expect(server.client.heartbeat).toHaveBeenLastCalledWith(
+      { sessionId, interacted: true },
+      expect.anything(),
+    );
+    await pass(2 * MINUTE);
+    expect(asking()).toBeNull();
+    expect(title()).toHaveTextContent("Friday Night Football");
+  });
+
+  it("starts again from a channel the viewer picks", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await picks("9.1");
+    await server.answers();
+
+    expect(asking()).toBeNull();
+    await pass(IDLE_MS - 1000);
+    expect(asking()).toBeNull();
+  });
+
   it("leaves the channel when nobody answers in 60 seconds", async () => {
     await watching("7.1");
     await pass(IDLE_MS + GRACE_MS - 1000);
