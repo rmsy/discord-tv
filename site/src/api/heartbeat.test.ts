@@ -7,7 +7,11 @@ import {
 } from "@discord-tv/shared/fixtures";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { HomeServerClient } from "./client";
-import { startHeartbeat, type Heartbeat } from "./heartbeat";
+import {
+  startHeartbeat,
+  type Heartbeat,
+  type HeartbeatOptions,
+} from "./heartbeat";
 import type { Failure, Outcome } from "./outcome";
 
 const intervalMs = 10_000;
@@ -43,7 +47,7 @@ function start(respond: () => Answer | Promise<Answer> = answer) {
     Promise.resolve(respond()),
   );
   const handlers = {
-    onAnswer: vi.fn(),
+    onAnswer: vi.fn<HeartbeatOptions["onAnswer"]>(),
     onSessionEnded: vi.fn(),
     onFailure: vi.fn<(failure: Failure) => void>(),
   };
@@ -136,7 +140,118 @@ test("hands each answer on with when it was sent and when it arrived", async () 
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ serverTime: sentAt + 300 + 5_000 }),
     { sentAt, receivedAt: sentAt + 300 },
+    expect.anything(),
   );
+});
+
+test('hands on "Still watching?" on this browser\'s clock, from when the heartbeat left', async () => {
+  // The server's clock is an hour ahead, and the answer takes 300 ms.
+  const { onAnswer } = start(
+    () =>
+      new Promise((resolve) => setTimeout(() => resolve(answer(HOUR)), 300)),
+  );
+
+  await beats();
+  const sentAt = Date.now();
+  await vi.advanceTimersByTimeAsync(300);
+
+  // The server read its clock as the answer left, 300 ms after the
+  // heartbeat did, and asks 2 hours on from then. Placed from `sentAt`, so
+  // 300 ms early, never late.
+  expect(onAnswer.mock.lastCall?.[2]).toEqual({
+    asksAt: sentAt + 2 * HOUR,
+    stopsAt: sentAt + 2 * HOUR + MINUTE,
+  });
+});
+
+test("hands on the same moments it goes by itself", async () => {
+  // Asks in 5 seconds on a server clock an hour ahead, then never again.
+  let asks: Answer | undefined;
+  const { onAnswer, interact, reported } = start(
+    () => (asks ??= answer(HOUR, 15_000)),
+  );
+
+  await beats();
+  await vi.advanceTimersByTimeAsync(14_999);
+  interact();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(onAnswer.mock.calls[0]?.[2]?.asksAt).toBe(Date.now());
+  interact();
+  await beats(2);
+
+  // The move just before the moment handed on counts. The one at it does not.
+  expect(reported()).toEqual([false, false, true, false]);
+});
+
+test("the first reading of the moments stands while the server sends the same two", async () => {
+  // The same two moments each time, from answers that take a different
+  // while to come back.
+  const asks = answer(HOUR);
+  let slow = 0;
+  const { onAnswer } = start(
+    () =>
+      new Promise((resolve) => setTimeout(() => resolve(asks), (slow += 400))),
+  );
+
+  await beats(3);
+  await vi.advanceTimersByTimeAsync(slow);
+
+  expect(onAnswer).toHaveBeenCalledTimes(3);
+  const handed = onAnswer.mock.calls.map(([, , moments]) => moments);
+  expect(handed[0]).not.toBeNull();
+  expect(handed.slice(1)).toEqual([null, null]);
+});
+
+test('an answer that left before "Keep watching" does not hand the old moments on again', async () => {
+  // Asked a second ago. The heartbeat in flight when "Keep watching" is
+  // pressed is answered with that, and the one the press sends with the next.
+  let asks = answer(0, -1_000);
+  const { running, onAnswer, interact, reported } = start(() => {
+    // What the server says when the heartbeat reaches it.
+    const reply = asks;
+    return new Promise((resolve) => setTimeout(() => resolve(reply), 3_000));
+  });
+  await beats();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(onAnswer.mock.lastCall?.[2]).not.toBeNull();
+
+  await vi.advanceTimersByTimeAsync(intervalMs - 3_000);
+  const sentAt = Date.now();
+  running.keepWatching();
+  asks = answer();
+  await vi.advanceTimersByTimeAsync(3_000);
+
+  // Answered with the old two: the clock is handed on, the moments are not.
+  expect(onAnswer).toHaveBeenCalledTimes(2);
+  expect(onAnswer.mock.lastCall?.[1]).toEqual({
+    sentAt,
+    receivedAt: Date.now(),
+  });
+  expect(onAnswer.mock.lastCall?.[2]).toBeNull();
+
+  // The press's own heartbeat brings the next two.
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(reported()).toEqual([false, false, true]);
+  const next = onAnswer.mock.lastCall?.[2];
+  expect(next?.asksAt).toBeGreaterThan(Date.now() + HOUR);
+
+  // And the heartbeat goes by them too: interaction counts again.
+  interact();
+  await beats();
+  expect(reported()).toEqual([false, false, true, true]);
+});
+
+test('"Keep watching" hands on the moments it brings, even the same two again', async () => {
+  const asks = answer(0, -1_000);
+  const { running, onAnswer } = start(() => asks);
+  await beats();
+
+  running.keepWatching();
+  await vi.advanceTimersByTimeAsync(0);
+
+  const [first, again] = onAnswer.mock.calls.map(([, , moments]) => moments);
+  expect(first).toBeTruthy();
+  expect(again).toEqual(first);
 });
 
 test.each(["keydown", "pointerdown", "pointermove"])(
@@ -283,6 +398,29 @@ test('a session dropped after nobody answered "Still watching?" stays stopped', 
 
   expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("idle");
   expect(heartbeat).toHaveBeenCalledTimes(2);
+});
+
+test('a session dropped after "Keep watching" was pressed is lost', async () => {
+  // Asked 49 seconds ago, so it stops in 11. "Keep watching" is pressed a
+  // second before that, while a heartbeat is in flight, and the heartbeat
+  // it sends reaches the server after.
+  const answers = [
+    () => answer(0, -49_000),
+    () =>
+      new Promise<Answer>((resolve) =>
+        setTimeout(() => resolve(answer(0, -59_000)), 2_000),
+      ),
+    () => unknownSession,
+  ];
+  const { running, onSessionEnded } = start(() =>
+    (answers.shift() ?? answer)(),
+  );
+  await beats(2);
+
+  running.keepWatching();
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("lost");
 });
 
 test("a session that stopped is never taken for lost, however slow the last answer was", async () => {
