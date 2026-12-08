@@ -536,6 +536,27 @@ describe.concurrent(
       await expectOn(server, []);
     });
 
+    test("a heartbeat never brings back a page that went quiet for too long, whenever the clock last looked", async ({
+      onTestFinished,
+    }) => {
+      const server = await startServer(onTestFinished);
+      const { clock } = server;
+      const [channel = ""] = channelsOf(server);
+      // Half way between two ticks, so that none falls on the moment the
+      // page has been quiet for too long.
+      clock.advance(TICK_INTERVAL_MS / 2);
+      const { sessionId } = await watch(server, { channel });
+
+      // One millisecond late, with no tick since.
+      clock.advance(server.config.sessions.heartbeatTimeoutMs + 1);
+      expect(viewers(server)).toEqual({ [channel]: 1 });
+      const late = await refusal(await heartbeat(server, sessionId, true));
+
+      expect(late.error).toEqual({ error: "unknown_session" });
+      expect(viewers(server)).toEqual({});
+      await expectOn(server, []);
+    });
+
     test.for([
       ["no signal", "no-signal", "no_signal"],
       ["a tune that fails", "tune-failed", "tune_failed"],
