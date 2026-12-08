@@ -112,3 +112,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **Audio**
 
 - **D30. The audio menu's labels follow general rules**, never rules for one channel. Two tracks in the same language are numbered: "English", "English 2". A track with no language, or one tagged as several languages, is "Audio". A descriptive track is "Descriptive audio", and names its language only when that is not English: "Descriptive audio (Spanish)". Any other label that repeats is numbered the same way. A track that is silent, or whose sound does not match its label, is left as it is, the same as on a television. The home server writes the labels into the stream and the menu shows what arrives (`docs/findings/audio.md`).
+
+**Layouts**
+
+- **D31. A small window on a computer keeps the desktop layout.** The phone layouts are only for a phone: a touch screen whose shorter side is at most 500 pixels. A friend watching in a small window beside Discord gets the desktop screens, and they have to look right and stay usable there. Going full screen from a small window changes nothing under the picture.

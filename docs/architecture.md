@@ -126,13 +126,13 @@ The server downloads Silicondust's free XMLTV guide once every 20 to 28 hours at
 - `useShortcuts` and `useTracks` are called from the page and filled by their own tickets.
 - `site/src/video/` plays the stream and never shows UI. `site/src/api/` talks to the server and to browser storage.
 
-The rule that chooses the phone layouts lives in `App.tsx`. Width alone is not enough, because the phone in landscape is 844px wide.
+The rule that chooses the phone layouts lives in `App.tsx`: a touch screen whose shorter side is at most 500px. Width alone is not enough, because the phone in landscape is 844px wide. Size alone is not enough either: a small window on a computer keeps the desktop layout (D31).
 
 The browser remembers the last channel, the volume, favorites and the last drawer tab (C3, C4). None of it is sent to the server.
 
 ### Scene gallery
 
-`site/src/dev/` renders every fixture scene through `PlayerScreen` in a desktop frame and in phone frames of 390 by 844 and 844 by 390. It includes the states the design does not draw: no signal, failed tune, an unavailable drawer row, empty favorites, a channel with no captions or one audio track, channel number entry, and a first visit. Screen tickets are built and reviewed against it.
+`site/src/dev/` renders every fixture scene through `PlayerScreen` in a desktop frame, in phone frames of 390 by 844 and 844 by 390, and in a small desktop window of 854 by 480. It includes the states the design does not draw: no signal, failed tune, an unavailable drawer row, empty favorites, a channel with no captions or one audio track, channel number entry, and a first visit. Screen tickets are built and reviewed against it.
 
 ## Working in parallel
 

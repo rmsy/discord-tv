@@ -22,12 +22,12 @@ describe.each(frames)("the $name frame", ({ width, height, touch }) => {
   });
 });
 
-it("has a frame for each layout", () => {
+it("has a frame for each layout, and a small window that stays desktop", () => {
   expect(
     frames.map(({ width, height, touch }) =>
       chooseLayout(width, height, touch),
     ),
-  ).toEqual(["desktop", "phonePortrait", "phoneLandscape"]);
+  ).toEqual(["desktop", "phonePortrait", "phoneLandscape", "desktop"]);
 });
 
 describe("the gallery", () => {
@@ -46,7 +46,7 @@ describe("the gallery", () => {
     }
   });
 
-  it("shows the scene in a desktop frame and the two phone frames", () => {
+  it("shows the scene in a desktop frame, two phone frames and a small window", () => {
     render(<Gallery initial="noSignal" />);
     expect(screen.getByRole("heading", { name: "No signal" })).toBeVisible();
 
@@ -60,12 +60,15 @@ describe("the gallery", () => {
       ["1280", "800"],
       ["390", "844"],
       ["844", "390"],
+      ["854", "480"],
     ]);
     // The phone frames are windows on a desktop, so they ask to be touched.
     expect(sources()).toEqual([
       "scene.html?scene=noSignal",
       "scene.html?scene=noSignal&touch",
       "scene.html?scene=noSignal&touch",
+      // The small window is worked with a mouse, so it stays desktop (D31).
+      "scene.html?scene=noSignal",
     ]);
   });
 
