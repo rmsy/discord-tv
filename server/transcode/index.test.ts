@@ -732,9 +732,9 @@ describe.concurrent("looking a channel up", () => {
     }
     // Whatever a start would have begun has had time to show.
     await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(await made.ffmpegs()).toEqual([]);
+    expect(await ffmpegsWriting(made.config.hlsDir)).toEqual([]);
     expect(made.streams).toEqual([]);
-    expect(made.tunersInUse()).toEqual([]);
+    expect(tunersInUse(made.fake)).toEqual([]);
     expect(existsSync(made.config.hlsDir)).toBe(false);
   });
 
@@ -749,8 +749,8 @@ describe.concurrent("looking a channel up", () => {
       expect(made.transcoder.run(MPEG2.number)).toBe(started);
       expect(started.folder()).toBe(made.dir(MPEG2));
       // One ffmpeg and one tuner, as before it was looked up.
-      expect(await made.ffmpegs()).toHaveLength(1);
-      expect(made.tunersInUse()).toEqual([MPEG2.number]);
+      expect(await ffmpegsWriting(made.config.hlsDir)).toHaveLength(1);
+      expect(tunersInUse(made.fake)).toEqual([MPEG2.number]);
 
       // Before what is left of it has gone.
       const stopping = started.stop();
@@ -768,7 +768,7 @@ describe.concurrent("looking a channel up", () => {
       const made = await bench();
       const first = made.transcoder.start(MPEG2.number);
       await first.ready;
-      const [ffmpeg] = await made.ffmpegs();
+      const [ffmpeg] = await ffmpegsWriting(made.config.hlsDir);
       process.kill(ffmpeg!.pid, "SIGKILL");
       await expectFailed(made, MPEG2, first, {
         reason: "ffmpeg stopped (SIGKILL)",
