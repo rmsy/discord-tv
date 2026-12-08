@@ -249,12 +249,17 @@ export interface SessionsCore {
 // ffmpeg-args.ts (ticket 14)
 // ---------------------------------------------------------------------------
 
-/** VideoToolbox on the Mac, x264 in CI (D21). */
+/**
+ * VideoToolbox on the Mac, x264 in CI (D21). Only x264 carries captions:
+ * ffmpeg's VideoToolbox encoder damages the stream when asked to (#55).
+ */
 export type Encoder = "videotoolbox" | "x264";
 
 /**
- * The playlist a page loads, inside a channel's HLS folder. ffmpeg writes it,
- * the supervisor waits for it and the watch route answers with its address.
+ * The playlist a page loads, inside a channel's HLS folder. The supervisor
+ * writes it, with a label for each audio track, once ffmpeg's own playlists
+ * exist, and the watch route answers with its address. `ffmpeg-args.ts`
+ * names the playlists ffmpeg writes beside it.
  */
 export const ENTRY_PLAYLIST = "index.m3u8";
 
@@ -263,14 +268,25 @@ export interface TranscodeRequest {
   encoder: Encoder;
   /** 2 in v1 (S1). */
   segmentSeconds: number;
-  /** The channel's own HLS folder. `ENTRY_PLAYLIST` is written into it. */
+  /**
+   * The channel's own HLS folder. `ENTRY_PLAYLIST` is written into it. Its
+   * path cannot contain a percent sign, which ffmpeg reads as a pattern.
+   */
   outputDir: string;
+  /**
+   * How many audio tracks the stream has, at least one. Only the stream
+   * says, so the supervisor reads its first bytes before it starts ffmpeg.
+   * ffmpeg stops when told of a track that is not there.
+   */
+  audioTrackCount: number;
 }
 
 export interface FfmpegArgsCore {
   /**
    * The arguments after `ffmpeg` for one channel. Input is read from stdin,
-   * because the supervisor opens the device's stream itself.
+   * because the supervisor opens the device's stream itself. Throws when
+   * `outputDir` contains a percent sign or `audioTrackCount` is not a whole
+   * number of 1 or more.
    */
   ffmpegArgs: (request: TranscodeRequest) => string[];
 }

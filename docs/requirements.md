@@ -93,7 +93,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 - **D18. Addresses.** `tv.isaacmoore.me` is the site on Cloudflare Workers. `tv-home.isaacmoore.me` is DNS only and points at the Mac at home through a forwarded port. The home IP address is fixed. The DNS record and the port forward are Isaac's to set up (D28).
 - **D19. The server is an early 2024 MacBook Pro**, plugged in with the lid closed. It is not the Mac Isaac works on, and nothing in this project runs on it (D28). Checks on real hardware run on Isaac's dev Mac.
 - **D20. HTTPS on the Mac is Caddy** with an automatic certificate, in front of the Node server. The repo carries an example Caddyfile. Isaac installs and runs Caddy.
-- **D21. The encoder is switchable**: VideoToolbox on the Mac, software x264 in CI, so tests run on Linux runners.
+- **D21. The encoder is switchable**: VideoToolbox on the Mac, software x264 in CI, so tests run on Linux runners. **The Mac has no captions for now** (decided 8 Dec). ffmpeg's VideoToolbox encoder cannot carry them, and x264, which can, costs about three times as much of the Mac (`docs/findings/captions.md`). P3 waits on a fixed ffmpeg, and issue 55 stays open to turn captions on then.
 - **D22. Tests use a fake HDHomeRun and synthetic sample streams.** No broadcast recording goes into the repo, and no test calls Silicondust.
 - **D23. Viewer counts and availability reach the page over a heartbeat and server-sent events.** There is no WebSocket.
 - **D24. Deploys are Isaac's, by hand**: `pnpm deploy` for the site, a launchd service for the home server. No agent, script or CI job deploys anything.
