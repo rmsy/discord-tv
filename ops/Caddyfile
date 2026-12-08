@@ -25,6 +25,7 @@
 		output file /Users/YOUR_USER/Library/Logs/discord-tv/caddy.log {
 			roll_size 10MiB
 			roll_keep 5
+			roll_keep_for 720h
 		}
 		format filter {
 			wrap json
@@ -37,31 +38,23 @@
 	}
 }
 
-# YOURS TO CHOOSE: the outside port.
-#
-# The router forwards one outside TCP port to port 443 on this Mac, where
-# Caddy listens. This file is the same whichever outside port that is.
-#   - Outside port 443: nothing more to do.
-#   - Any other outside port: friends' browsers need it in the address, so
-#     HOME_SERVER_URL in site/wrangler.jsonc gains it, as in
-#     https://tv-home.isaacmoore.me:8443, and the certificate needs the DNS
-#     challenge below.
+# YOURS TO CHOOSE: the outside port that the router forwards to port 443 on
+# this Mac, where Caddy listens. With any port but 443, the site's
+# HOME_SERVER_URL needs it too, and the certificate needs the DNS challenge.
+# docs/deploy.md, "The outside port and the certificate".
 tv-home.isaacmoore.me {
-	# YOURS TO CHOOSE: the certificate challenge, which is how Caddy proves
-	# the name is yours. Pick the one that fits the outside port.
-	#   - TLS-ALPN: needs outside port 443 to reach Caddy. Nothing to add
-	#     here.
-	#   - HTTP: needs outside port 80 forwarded to port 80 on this Mac as
-	#     well. Nothing to add here.
-	#   - DNS: works with any outside port. Needs a Caddy built with your DNS
-	#     provider's module, and a token for it in the environment file.
-	#     Uncomment the three lines below (written for Cloudflare) and follow
-	#     "The DNS challenge" in docs/deploy.md.
+	# YOURS TO CHOOSE: the certificate challenge. With outside port 443 there
+	# is nothing to add. For the DNS challenge, uncomment these three lines
+	# (written for Cloudflare) and follow "The DNS challenge" in
+	# docs/deploy.md.
 	#
 	# tls {
 	# 	dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 	# }
 
-	# The home server, at its HOST and PORT settings.
+	# The home server, at its HOST and PORT settings. Keep it on 127.0.0.1
+	# and add no header_up line: the passcode check counts wrong tries by
+	# the address Caddy writes into X-Forwarded-For, and trusts that header
+	# only from this Mac.
 	reverse_proxy 127.0.0.1:8080
 }

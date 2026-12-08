@@ -111,9 +111,11 @@ ok "every path is a placeholder"
 # Every setting is in the example and in the notes, with no real value
 # ---------------------------------------------------------------------------
 
-settings=$(sed -n '/^export const SETTINGS = {$/,/^} as const;$/p' "$repo/server/config.ts" |
-	sed -n 's/^  \([A-Z][A-Z_]*\):.*/\1/p')
-[ -n "$settings" ] || fail "could not read SETTINGS from server/config.ts"
+[ -d "$repo/server/node_modules/tsx" ] ||
+	fail "the repo's dependencies are missing: run pnpm install --frozen-lockfile"
+settings=$(cd "$repo/server" && node --import tsx --input-type=module \
+	-e 'import { SETTINGS } from "./config.ts"; console.log(Object.keys(SETTINGS).join(" "))') ||
+	fail "could not read SETTINGS from server/config.ts"
 for setting in $settings; do
 	grep -Eq "^#?$setting=" "$ops/discord-tv.env.example" ||
 		fail "$setting is not in ops/discord-tv.env.example"
@@ -163,9 +165,6 @@ ok "rotate-logs.sh rotates a log that is held open, and keeps only KEEP copies"
 # ---------------------------------------------------------------------------
 # start-server.sh, against the fake device
 # ---------------------------------------------------------------------------
-
-[ -d "$repo/server/node_modules/tsx" ] ||
-	fail "the repo's dependencies are missing: run pnpm install --frozen-lockfile"
 
 (cd "$repo/server" && exec node --import tsx testing/main.ts) >"$tmp/fake.json" 2>"$tmp/fake.err" &
 fake_pid=$!
@@ -266,7 +265,10 @@ passcode="validate-passcode-$$"
 status() {
 	curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$site_port$1"
 }
-wait_for 30 test "$(status "/discover.json?passcode=$passcode")" = 200 || {
+passes_on() {
+	[ "$(status "/discover.json?passcode=$passcode")" = 200 ]
+}
+wait_for 30 passes_on || {
 	cat "$tmp/caddy.out" >&2
 	fail "Caddy did not pass a request on to the server behind it"
 }

@@ -104,21 +104,21 @@ Every setting of the home server is a line in the one environment file, `~/.conf
 
 Write `NAME=value`, one to a line. Put a value in single quotes if it has a `#` or a space in it.
 
-| Setting             | Needed | Left out, it is                        | What it is                                                                                                         |
-| ------------------- | ------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `PASSCODE`          | yes    |                                        | What friends' links carry.                                                                                         |
-| `DEVICE_URL`        | yes    |                                        | The HDHomeRun's address on the home network, as `http://<its address>`. Use the address, not a `.local` name.      |
-| `HLS_DIR`           | yes    |                                        | The folder for the streams' files. `ops/start-server.sh` deletes it at every start, and insists it is named `hls`. |
-| `SITE_ORIGIN`       |        | `https://tv.isaacmoore.me`             | Where the site is served. The only origin the server answers.                                                      |
-| `HOST`              |        | `127.0.0.1`                            | The address the server listens on. Caddy reaches it on the same Mac.                                               |
-| `PORT`              |        | `8080`                                 | The port the server listens on. The `reverse_proxy` line of the Caddyfile names it too.                            |
-| `ENCODER`           |        | `videotoolbox` on a Mac                | What ffmpeg encodes the picture with: `videotoolbox` or `x264`.                                                    |
-| `FFMPEG_PATH`       |        | `ffmpeg` on the service's `PATH`       | The ffmpeg to run.                                                                                                 |
-| `DEVICE_STREAM_URL` |        | port 5004 of `DEVICE_URL`              | Where the device's streams are.                                                                                    |
-| `GUIDE_URL`         |        | `https://api.hdhomerun.com/api/xmltv`  | Where the guide is downloaded from.                                                                                |
-| `GUIDE_CACHE_DIR`   |        | `.cache/discord-tv/guide` in your home | The folder the guide is kept in.                                                                                   |
-| `IDLE_TIMEOUT_MS`   |        | `7200000` (2 hours)                    | How long nobody touches the page before "Still watching?", in milliseconds.                                        |
-| `IDLE_GRACE_MS`     |        | `60000` (60 seconds)                   | How long "Still watching?" waits for an answer, in milliseconds.                                                   |
+| Setting             | Needed | Left out, it is                        | What it is                                                                                                                   |
+| ------------------- | ------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `PASSCODE`          | yes    |                                        | What friends' links carry.                                                                                                   |
+| `DEVICE_URL`        | yes    |                                        | The HDHomeRun's address on the home network, as `http://<its address>`. Use the address, not a `.local` name.                |
+| `HLS_DIR`           | yes    |                                        | The folder for the streams' files. `ops/start-server.sh` deletes it at every start, and insists it is named `hls`.           |
+| `SITE_ORIGIN`       |        | `https://tv.isaacmoore.me`             | Where the site is served. The only origin the server answers.                                                                |
+| `HOST`              |        | `127.0.0.1`                            | The address the server listens on. Leave it: Caddy must reach the server from the same Mac ("The passcode and Caddy's log"). |
+| `PORT`              |        | `8080`                                 | The port the server listens on. The `reverse_proxy` line of the Caddyfile names it too.                                      |
+| `ENCODER`           |        | `videotoolbox` on a Mac                | What ffmpeg encodes the picture with: `videotoolbox` or `x264`.                                                              |
+| `FFMPEG_PATH`       |        | `ffmpeg` on the service's `PATH`       | The ffmpeg to run.                                                                                                           |
+| `DEVICE_STREAM_URL` |        | port 5004 of `DEVICE_URL`              | Where the device's streams are.                                                                                              |
+| `GUIDE_URL`         |        | `https://api.hdhomerun.com/api/xmltv`  | Where the guide is downloaded from.                                                                                          |
+| `GUIDE_CACHE_DIR`   |        | `.cache/discord-tv/guide` in your home | The folder the guide is kept in.                                                                                             |
+| `IDLE_TIMEOUT_MS`   |        | `7200000` (2 hours)                    | How long nobody touches the page before "Still watching?", in milliseconds.                                                  |
+| `IDLE_GRACE_MS`     |        | `60000` (60 seconds)                   | How long "Still watching?" waits for an answer, in milliseconds.                                                             |
 
 The site has two settings. They are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
 
@@ -166,6 +166,19 @@ The reason is how the passcode travels (`shared/README.md`). A browser cannot ad
 An access log writes down the address of every request, so it would hold the passcode thousands of times an evening. Caddy also writes the address of a request that fails, such as one that arrives while the home server is restarting, into its own log. The filter is for those.
 
 The home server logs only the path of a request, never the query.
+
+### Wrong passcodes
+
+The home server slows repeated wrong tries from one address. Behind Caddy every request arrives from the Mac itself, so the server takes the asker's address from the `X-Forwarded-For` header that Caddy writes, and believes that header only on a connection from the Mac itself. Two things keep this working:
+
+- `HOST` stays `127.0.0.1`, with Caddy on the same Mac. Reached from anywhere else, the server counts every friend as one address, and a run of wrong tries by anyone locks all of them out.
+- The Caddyfile has no `header_up` line that removes or changes `X-Forwarded-For`. Without the header, no wrong try is ever slowed.
+
+### Addresses
+
+Nothing about a viewer is stored (A5). The home server keeps an address in memory only, from a wrong try until fifteen minutes have passed without another, and never writes it down.
+
+Caddy's own log does hold the address of a request that failed. The example keeps `caddy.log` to five files of 10 MiB and at most 30 days (`roll_keep_for 720h`). Lower that if you want them gone sooner.
 
 ## Day to day
 
