@@ -5,7 +5,10 @@
 #
 # Run it where development happens, the dev Mac or the cloud, and never on
 # the server Mac. It installs nothing. What it starts listens on 127.0.0.1
-# only, works in a temporary folder, and is stopped again before it ends.
+# only, which it checks for the home server and Caddy, works in a temporary
+# folder, and is stopped again before it ends. A port that something else
+# takes just before the home server or Caddy can is not a failure: they start
+# again on another.
 #
 # It needs the repo's dependencies (pnpm install), ffmpeg and curl, and Caddy
 # for the Caddyfile: the one on the PATH, or the one CADDY names. Without
@@ -38,16 +41,46 @@ fail() {
 free_port() {
 	node -e 's = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'
 }
+# loopback_only PORT WHAT: PORT answers on none of this machine's addresses
+# but 127.0.0.1. Prints how many it was asked on.
+loopback_only() {
+	node -e '
+		const net = require("node:net");
+		const port = Number(process.argv[1]);
+		const hosts = Object.entries(require("node:os").networkInterfaces()).flatMap(
+			([name, addresses]) => addresses
+				.filter((a) => a.address !== "127.0.0.1")
+				.map((a) => (a.address.startsWith("fe80:") ? `${a.address}%${name}` : a.address)),
+		);
+		const answers = (host) => new Promise((resolve) => {
+			const socket = net.connect({ host, port, timeout: 2000 });
+			const end = (answered) => { socket.destroy(); resolve(answered); };
+			socket.once("connect", () => end(true));
+			socket.once("error", () => end(false));
+			socket.once("timeout", () => end(false));
+		});
+		if (hosts.length === 0) {
+			console.error("this machine has no address but 127.0.0.1 to ask");
+			process.exit(1);
+		}
+		Promise.all(hosts.map(answers)).then((answered) => {
+			const open = hosts.filter((_, i) => answered[i]);
+			if (open.length > 0) {
+				console.error(`port ${port} answered on ${open.join(" ")}`);
+				process.exit(1);
+			}
+			console.log(hosts.length === 1 ? "1 other address" : `${hosts.length} other addresses`);
+		});
+	' "$1" || fail "could not show that $2 listens on 127.0.0.1 only"
+}
 # wait_for SECONDS COMMAND...: true once the command succeeds.
 wait_for() {
-	tries=$(($1 * 5))
+	deadline=$(($(date +%s) + $1))
 	shift
-	while [ "$tries" -gt 0 ]; do
-		if "$@" >/dev/null 2>&1; then return 0; fi
-		tries=$((tries - 1))
+	until "$@" >/dev/null 2>&1; do
+		[ "$(date +%s)" -lt "$deadline" ] || return 1
 		sleep 0.2
 	done
-	return 1
 }
 stopped() {
 	! kill -0 "$1" 2>/dev/null
@@ -198,32 +231,47 @@ if "$ops/start-server.sh" "$tmp/bad.env" "$tmp/bad.log"; then
 fi
 [ -e "$tmp/precious/file" ] || fail "start-server.sh deleted a folder that is not named hls"
 
-# What a crash leaves: a channel's folder with a segment, and a half-written file.
 hls=$tmp/cache/hls
-mkdir -p "$hls/7.1"
-echo "left behind" >"$hls/7.1/segment.ts"
-echo "left behind" >"$hls/7.1/index.m3u8.tmp"
-server_port=$(free_port)
-server_log=$tmp/logs/server.log
-# The passcode is quoted the way the example says one with a # or a space is.
-cat >"$tmp/env" <<SETTINGS
+server_settled() {
+	grep -Eq '"event":"listening"|EADDRINUSE' "$server_log"
+}
+fake_stream_url=$(fake streamUrl)
+fake_guide_url=$(fake guideUrl)
+for try in 1 2 3; do
+	# What a crash leaves: a channel's folder with a segment, and a
+	# half-written file.
+	mkdir -p "$hls/7.1"
+	echo "left behind" >"$hls/7.1/segment.ts"
+	echo "left behind" >"$hls/7.1/index.m3u8.tmp"
+	server_port=$(free_port)
+	server_log=$tmp/logs/server-$try.log
+	# The passcode is quoted the way the example says one with a # or a space is.
+	cat >"$tmp/env" <<SETTINGS
 PASSCODE='validate # passcode'
 DEVICE_URL=$fake_url
-DEVICE_STREAM_URL=$(fake streamUrl)
-GUIDE_URL=$(fake guideUrl)
+DEVICE_STREAM_URL=$fake_stream_url
+GUIDE_URL=$fake_guide_url
 GUIDE_CACHE_DIR=$tmp/guide
 HLS_DIR=$hls
 ENCODER=x264
 PORT=$server_port
 SETTINGS
-
-"$ops/start-server.sh" "$tmp/env" "$server_log" &
-server_pid=$!
-pids="$pids $server_pid"
-wait_for 60 grep -q '"event":"listening"' "$server_log" || {
+	"$ops/start-server.sh" "$tmp/env" "$server_log" &
+	server_pid=$!
+	pids="$pids $server_pid"
+	wait_for 60 server_settled || {
+		cat "$server_log" >&2
+		fail "start-server.sh did not get the server listening"
+	}
+	grep -q EADDRINUSE "$server_log" || break
+	# Something else took the port first.
+	kill "$server_pid" 2>/dev/null || true
+done
+grep -q '"event":"listening"' "$server_log" || {
 	cat "$server_log" >&2
-	fail "start-server.sh did not get the server listening"
+	fail "the server found its port taken 3 times"
 }
+loopback_only "$server_port" "the home server" >/dev/null
 [ ! -e "$hls/7.1" ] || fail "start-server.sh left a crashed channel's folder behind"
 # 401 says the server read the quoted passcode: unquoted, "validate" would be let in.
 [ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$server_port/channels?passcode=validate")" = 401 ] ||
@@ -233,7 +281,7 @@ kill -TERM "$server_pid"
 wait_for 20 stopped "$server_pid" || fail "the server did not stop on SIGTERM"
 grep -q '"event":"stopping"' "$server_log" || fail "the server was stopped without being told"
 kill "$fake_pid"
-ok "start-server.sh clears what a crash left, starts the server, and SIGTERM stops it"
+ok "start-server.sh clears what a crash left, starts the server on 127.0.0.1 only, and SIGTERM stops it"
 
 # ---------------------------------------------------------------------------
 # The Caddyfile
@@ -256,8 +304,9 @@ sed "s|/Users/YOUR_USER/Library/Logs/discord-tv|$caddy_logs|" "$ops/Caddyfile" >
 ok "caddy validate accepts ops/Caddyfile ($("$caddy" version | cut -d' ' -f1))"
 
 # The same file run for real, changed only so that it can run here: plain
-# HTTP on a local port in place of the real name and its certificate, a
-# stand-in for the home server behind it, and no admin port.
+# HTTP on a local port in place of the real name and its certificate,
+# listening on 127.0.0.1 only, a stand-in for the home server behind it, and
+# no admin port.
 cat >"$tmp/upstream.cjs" <<'UPSTREAM'
 const http = require("node:http");
 const server = http.createServer((request, response) => {
@@ -277,31 +326,46 @@ pids="$pids $!"
 wait_for 20 test -s "$tmp/upstream.port" || fail "the stand-in for the home server did not start"
 upstream=127.0.0.1:$(cat "$tmp/upstream.port")
 
-site_port=$(free_port)
-awk -v site="http://127.0.0.1:$site_port" -v upstream="$upstream" '
-	/^\{$/ && !admin { print; print "\tadmin off"; admin = 1; next }
-	/^tv-home\.isaacmoore\.me \{$/ { print site " {"; next }
-	{ sub(/reverse_proxy 127\.0\.0\.1:8080/, "reverse_proxy " upstream); print }
-' "$tmp/Caddyfile" >"$tmp/Caddyfile.run"
-for changed in "admin off" "http://127.0.0.1:$site_port {" "reverse_proxy $upstream"; do
-	grep -qF "$changed" "$tmp/Caddyfile.run" ||
-		fail "could not prepare ops/Caddyfile to run here: \"$changed\" did not go in"
-done
-
-"$caddy" run --config "$tmp/Caddyfile.run" --adapter caddyfile >"$tmp/caddy.out" 2>&1 &
-caddy_pid=$!
-pids="$pids $caddy_pid"
 passcode="validate-passcode-$$"
 status() {
-	curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$site_port$1"
+	curl -s --noproxy '*' --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$site_port$1"
 }
 passes_on() {
 	[ "$(status "/ok-never-logged?passcode=$passcode")" = 200 ]
 }
-wait_for 30 passes_on || {
-	cat "$tmp/caddy.out" >&2
-	fail "Caddy did not pass a request on to the server behind it"
+caddy_settled() {
+	passes_on || grep -q "address already in use" "$caddy_out"
 }
+for try in 1 2 3; do
+	site_port=$(free_port)
+	# A site address names the requests the site answers, not where Caddy
+	# listens. Without bind, Caddy listens on every address of the machine.
+	awk -v site="http://127.0.0.1:$site_port" -v upstream="$upstream" '
+		/^\{$/ && !admin { print; print "\tadmin off"; admin = 1; next }
+		/^tv-home\.isaacmoore\.me \{$/ { print site " {"; print "\tbind 127.0.0.1"; next }
+		{ sub(/reverse_proxy 127\.0\.0\.1:8080/, "reverse_proxy " upstream); print }
+	' "$tmp/Caddyfile" >"$tmp/Caddyfile.run"
+	for changed in "admin off" "http://127.0.0.1:$site_port {" "bind 127.0.0.1" "reverse_proxy $upstream"; do
+		grep -qF "$changed" "$tmp/Caddyfile.run" ||
+			fail "could not prepare ops/Caddyfile to run here: \"$changed\" did not go in"
+	done
+	caddy_out=$tmp/caddy-$try.out
+	"$caddy" run --config "$tmp/Caddyfile.run" --adapter caddyfile >"$caddy_out" 2>&1 &
+	caddy_pid=$!
+	pids="$pids $caddy_pid"
+	wait_for 30 caddy_settled || {
+		cat "$caddy_out" >&2
+		fail "Caddy did not pass a request on to the server behind it"
+	}
+	grep -q "address already in use" "$caddy_out" || break
+	# Something else took the port first.
+	kill "$caddy_pid" 2>/dev/null || true
+done
+if grep -q "address already in use" "$caddy_out"; then
+	cat "$caddy_out" >&2
+	fail "Caddy found its port taken 3 times"
+fi
+asked=$(loopback_only "$site_port" Caddy)
 # A request that fails behind Caddy gives it an error to write down.
 [ "$(status "/events?passcode=$passcode&after=1")" = 502 ] ||
 	fail "Caddy did not answer 502 for a request that failed behind it"
@@ -314,16 +378,16 @@ kill -TERM "$caddy_pid"
 wait_for 20 stopped "$caddy_pid" ||
 	fail "Caddy did not stop on SIGTERM while a stream was open"
 
-if grep -rn "$passcode" "$caddy_logs" "$tmp/caddy.out"; then
+if grep -rn "$passcode" "$caddy_logs" "$caddy_out"; then
 	fail "Caddy wrote the passcode to a log"
 fi
-grep -rq "/events" "$caddy_logs" "$tmp/caddy.out" || {
-	cat "$tmp/caddy.out" "$caddy_logs"/* >&2
+grep -rq "/events" "$caddy_logs" "$caddy_out" || {
+	cat "$caddy_out" "$caddy_logs"/* >&2
 	fail "Caddy wrote nothing about the failed request, so the filter was not put to the test"
 }
-if grep -rn "ok-never-logged" "$caddy_logs" "$tmp/caddy.out"; then
+if grep -rn "ok-never-logged" "$caddy_logs" "$caddy_out"; then
 	fail "Caddy keeps an access log"
 fi
-ok "Caddy logs a failed request without its passcode, keeps no access log, and stops with a stream open"
+ok "Caddy, as run here, listens on 127.0.0.1 only (no answer on $asked), logs a failed request without its passcode, keeps no access log, and stops with a stream open"
 
 echo "All of ops/ is in order."
