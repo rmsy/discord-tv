@@ -23,7 +23,7 @@ The codes (A1, P3, T5) are there so tickets and conversations can point at a lin
 - **P1.** Starts muted, with an obvious way to unmute.
 - **P2.** Volume, full screen and picture in picture.
 - **P3.** Closed captions on or off, where the channel carries them.
-- **P4.** An alternate audio track menu, where the channel carries more than one.
+- **P4.** An alternate audio track menu, where the channel carries more than one. The labels follow D30.
 - **P5.** Keyboard shortcuts.
 - **P6.** Works in current mobile Safari on iPhone (iOS 17.1 or later) as well as desktop browsers. Older iOS versions are not supported.
 
@@ -108,3 +108,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **Guide**
 
 - **D29. The guide has two day tabs, "Today" and "Tomorrow".** The free guide reaches about two days ahead just after a download and about a day less just before the next one (`docs/findings/device.md`), so there is no third day. Each tab shows what the guide holds for that day, and a row ends where its data ends. The guide screens in `design/` still draw three tabs.
+
+**Audio**
+
+- **D30. The audio menu's labels follow general rules**, never rules for one channel. Two tracks in the same language are numbered: "English", "English 2". A track with no language, or one tagged as several languages, is "Audio". A descriptive track is "Descriptive audio", and names its language only when that is not English: "Descriptive audio (Spanish)". Any other label that repeats is numbered the same way. A track that is silent, or whose sound does not match its label, is left as it is, the same as on a television. The home server writes the labels into the stream and the menu shows what arrives (`docs/findings/audio.md`).

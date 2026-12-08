@@ -305,13 +305,14 @@ Then open `http://<the dev Mac's name>.local:8765/?native=1` on the phone and ta
 - It must learn the track list from the first bytes of the stream before it starts ffmpeg. The PMT is in the first 50 KB. Either parse it, or run ffprobe on the first megabyte (0.09 seconds).
 - ffprobe alone finds one descriptive track of six. The AC-3 descriptor's `bsmod` in the PMT finds the others.
 - It writes the master playlist: one `EXT-X-MEDIA` line per track with `NAME`, `LANGUAGE` as `en` or `es`, and `CHARACTERISTICS="public.accessibility.describes-video"` on a descriptive track. Its `EXT-X-STREAM-INF` values must match the channel's real encode.
+- `NAME` follows D30 in `docs/requirements.md`, decided on December 8, 2026 after this check (#67). On the air here its rules meet 2.1 (two English tracks), 23.1 and 49.1 (a track tagged `mul`), 8.8 and 33.1 (descriptive and Spanish) and 13.1 to 13.4 (descriptive and English).
 - "Enough segments exist" has to hold for the video folder and every audio folder.
 
 **#22 Captions and audio menu**
 
 - The labels arrive ready made. It needs no language table of its own if the server writes `NAME`.
-- It needs a rule for two tracks with the same label (2.1), and a label for a track whose language is `mul` or unknown (23.1, 49.1). Those are Isaac's to decide; the spike used "English 2" and "Audio".
-- A descriptive track can also carry a language (8.8 and 33.1 are tagged Spanish, 13.1 English). The design shows one "Descriptive audio" entry.
+- It shows each label as it arrives. The server applies D30 when it writes `NAME`.
+- Its tests should cover what D30 can produce: "English" and "English 2", "Audio", and "Descriptive audio (Spanish)".
 
 **#27 Video engine**
 
