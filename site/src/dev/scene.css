@@ -1,0 +1,14 @@
+/*
+ * How a stub shows in the gallery: a line that names the ticket that will
+ * fill it. Nothing matches once tickets 19 to 26 have replaced the stubs.
+ */
+[data-stub] {
+  position: relative;
+  width: fit-content;
+  margin: var(--space-8) var(--space-8) 0;
+  padding: var(--space-4) var(--space-10);
+  border: var(--line-width) dashed var(--outline);
+  border-radius: var(--radius-cell);
+  background: var(--scrim);
+  font-size: var(--text-meta);
+}

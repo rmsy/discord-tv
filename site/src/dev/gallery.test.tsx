@@ -1,0 +1,141 @@
+import { scenes } from "@discord-tv/shared/fixtures";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { chooseLayout } from "../App";
+import { frames } from "./frames";
+import { Gallery } from "./Gallery";
+import { ScenePage } from "./ScenePage";
+import { sceneNames } from "./sceneList";
+import { SceneView } from "./SceneView";
+
+describe.each(frames)("the $name frame", ({ width, height, touch }) => {
+  const layout = chooseLayout(width, height, touch);
+
+  // These draw the real screen components, so they also check every screen
+  // that tickets 19 to 26 fill in against every fixture.
+  it.each(sceneNames)("draws the scene %s", (name) => {
+    const { container } = render(
+      <SceneView scene={scenes[name]} layout={layout} touch={touch} />,
+    );
+    expect(container.firstElementChild).toHaveAttribute("data-layout", layout);
+  });
+});
+
+it("has a frame for each layout", () => {
+  expect(
+    frames.map(({ width, height, touch }) =>
+      chooseLayout(width, height, touch),
+    ),
+  ).toEqual(["desktop", "phonePortrait", "phoneLandscape"]);
+});
+
+describe("the gallery", () => {
+  const sources = () =>
+    screen.getAllByTitle(/: /).map((frame) => frame.getAttribute("src"));
+
+  it("lists every fixture scene", () => {
+    render(<Gallery />);
+    const list = within(screen.getByRole("navigation", { name: "Scenes" }));
+    expect(sceneNames.length).toBeGreaterThan(25);
+    expect(list.getAllByRole("link")).toHaveLength(sceneNames.length);
+    for (const name of sceneNames) {
+      expect(
+        list.getByRole("link", { name: scenes[name].title }),
+      ).toHaveAttribute("href", `?scene=${name}`);
+    }
+  });
+
+  it("shows the scene in a desktop frame and the two phone frames", () => {
+    render(<Gallery initial="noSignal" />);
+    expect(screen.getByRole("heading", { name: "No signal" })).toBeVisible();
+
+    const sizes = screen
+      .getAllByTitle(/^No signal: /)
+      .map((frame) => [
+        frame.getAttribute("width"),
+        frame.getAttribute("height"),
+      ]);
+    expect(sizes).toEqual([
+      ["1280", "800"],
+      ["390", "844"],
+      ["844", "390"],
+    ]);
+    // The phone frames are windows on a desktop, so they ask to be touched.
+    expect(sources()).toEqual([
+      "scene.html?scene=noSignal",
+      "scene.html?scene=noSignal&touch",
+      "scene.html?scene=noSignal&touch",
+    ]);
+  });
+
+  it("says which screens in design/ draw the scene", () => {
+    render(<Gallery initial="muted" />);
+    expect(
+      screen.getByText(/Muted-A\.dc\.html, Phone-player\.dc\.html/),
+    ).toBeVisible();
+  });
+
+  it("says when design/ does not draw the scene", () => {
+    render(<Gallery initial="tuneFailed" />);
+    expect(screen.getByText(/Not drawn in design/)).toBeVisible();
+  });
+
+  it("changes scene from the list and keeps the address in step", async () => {
+    render(<Gallery />);
+    await userEvent.click(screen.getByRole("link", { name: "Server offline" }));
+
+    expect(sources()[0]).toBe("scene.html?scene=offline");
+    expect(
+      screen.getByRole("link", { name: "Server offline" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(location.search).toBe("?scene=offline");
+  });
+});
+
+describe("a scene by itself", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** A window the size of a phone, on a computer worked with a mouse. */
+  function openPhoneSizedWindow() {
+    const page = document.documentElement;
+    vi.spyOn(page, "clientWidth", "get").mockReturnValue(390);
+    vi.spyOn(page, "clientHeight", "get").mockReturnValue(844);
+    // jsdom has no `matchMedia`.
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  }
+
+  it("draws the scene the address names", () => {
+    openPhoneSizedWindow();
+    const { container } = render(<ScenePage name="playing" />);
+    expect(container.firstElementChild).toHaveAttribute(
+      "data-layout",
+      "desktop",
+    );
+  });
+
+  it("takes the window for a touch screen when the address asks", () => {
+    openPhoneSizedWindow();
+    const { container } = render(<ScenePage name="playing" touch />);
+    expect(container.firstElementChild).toHaveAttribute(
+      "data-layout",
+      "phonePortrait",
+    );
+  });
+
+  it("points back to the gallery when there is no such scene", () => {
+    openPhoneSizedWindow();
+    render(<ScenePage name="nope" />);
+    expect(screen.getByText(/no scene called nope/)).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "See every scene" }),
+    ).toHaveAttribute("href", "gallery.html");
+  });
+});

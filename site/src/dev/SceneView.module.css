@@ -1,0 +1,32 @@
+/* A still in place of the video: a pitch seen from above, as in `design/`. */
+.still {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--color-black);
+}
+
+.still[data-on] {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(10% - 2px),
+      rgba(255, 255, 255, 0.7) calc(10% - 2px) 10%
+    ),
+    linear-gradient(#2b7a4b, #1f5c38);
+}
+
+/* Roughly where the engine will draw a caption (ticket 27). */
+.caption {
+  position: absolute;
+  right: 0;
+  bottom: 12%;
+  left: 0;
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-14);
+  background: var(--surface-caption);
+  font-size: clamp(var(--text-ui), 3.2vw, var(--text-title-sm));
+  text-align: center;
+}

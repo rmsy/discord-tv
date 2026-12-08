@@ -1,0 +1,17 @@
+/*
+ * The frame's own styles. This file belongs to PlayerScreen.tsx: the screen
+ * tickets do not edit it. Every screen component places itself inside
+ * `.screen`, which is the positioned box the overlays in `ui/` measure from.
+ */
+.screen {
+  position: relative;
+  /* The part of an iPhone's screen that Safari's bars leave free. */
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-black);
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+}

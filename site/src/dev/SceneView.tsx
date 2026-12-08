@@ -1,0 +1,59 @@
+import type { Scene } from "@discord-tv/shared/fixtures";
+import type { Layout, PlayerActions } from "../player/PlayerScreen";
+import { PlayerScreen } from "../player/PlayerScreen";
+import styles from "./SceneView.module.css";
+
+const log =
+  (action: string) =>
+  (...given: unknown[]) =>
+    console.info("action", action, ...given);
+
+/**
+ * Stands in for the page: every action a screen asks for is written to the
+ * console and nothing else happens, so a scene stays as its fixture has it.
+ */
+const logged: PlayerActions = {
+  tune: log("tune"),
+  stay: log("stay"),
+  setMuted: log("setMuted"),
+  setVolume: log("setVolume"),
+  togglePictureInPicture: log("togglePictureInPicture"),
+  toggleFullScreen: log("toggleFullScreen"),
+  setControls: log("setControls"),
+  open: log("open"),
+  close: log("close"),
+  setDrawerTab: log("setDrawerTab"),
+  toggleFavorite: log("toggleFavorite"),
+  setGuideDay: log("setGuideDay"),
+  setCaptionTrack: log("setCaptionTrack"),
+  setAudioTrack: log("setAudioTrack"),
+  keepWatching: log("keepWatching"),
+  stop: log("stop"),
+  checkNow: log("checkNow"),
+};
+
+export interface SceneViewProps {
+  scene: Scene;
+  layout: Layout;
+  touch: boolean;
+}
+
+/** One fixture scene drawn by `PlayerScreen`, with a still in place of the video. */
+export function SceneView({ scene, layout, touch }: SceneViewProps) {
+  const picture = scene.access === "granted" ? scene.picture : null;
+  return (
+    <PlayerScreen
+      layout={layout}
+      touch={touch}
+      state={scene}
+      actions={logged}
+      video={
+        <div className={styles.still} data-on={picture !== null || undefined}>
+          {picture?.captionLine && (
+            <p className={styles.caption}>{picture.captionLine}</p>
+          )}
+        </div>
+      }
+    />
+  );
+}
