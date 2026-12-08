@@ -173,6 +173,13 @@ const UNSTICK_STEP_S = 0.1;
 const RESTART_DECODER_AGAIN_AFTER_MS = 30_000;
 
 /**
+ * How long after a change of speed an unmute is taken to be the browser's
+ * own doing, not the viewer's. The browser's follows the change by as long
+ * as its player takes to take up the new speed.
+ */
+const SPEED_UNMUTES_WITHIN_MS = 2000;
+
+/**
  * How long one reading of the server's clock is kept over a less certain
  * newer one. The two clocks drift apart, so none is kept for good.
  */
@@ -225,6 +232,9 @@ export function createVideoEngine({
   let hls: Hls | null = null;
   let clock: ClockReading | null = null;
   let targetDelayMs: number | null = null;
+  /** The mute the engine or the viewer last asked for. */
+  let wantMuted = video.muted;
+  let speedChangedAt = -Infinity;
   let decoderRestartedAt = -Infinity;
   let lastResumeAt = -Infinity;
   let resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -287,7 +297,7 @@ export function createVideoEngine({
     if (stuckCheck !== null) clearInterval(stuckCheck);
     stuckCheck = null;
     forgetStuck();
-    video.playbackRate = 1;
+    setSpeed(1);
     captions.set({ rows: [] });
     state.set({ playback: "idle", stream: null });
   }
@@ -327,7 +337,7 @@ export function createVideoEngine({
         error instanceof DOMException && error.name === "NotAllowedError";
       if (!notAllowed || hls !== stream) return;
       if (video.muted) return state.set({ playback: "paused" });
-      video.muted = true;
+      mute(true);
       resume();
     });
   }
@@ -521,8 +531,13 @@ export function createVideoEngine({
 
   // --- Sound ---
 
-  function setMuted(muted: boolean): void {
+  function mute(muted: boolean): void {
+    wantMuted = muted;
     video.muted = muted;
+  }
+
+  function setMuted(muted: boolean): void {
+    mute(muted);
     // The viewer's click is behind this, so a picture the browser held back
     // may start now.
     resumeNow();
@@ -530,6 +545,33 @@ export function createVideoEngine({
 
   function setVolume(volume: number): void {
     video.volume = Math.min(Math.max(volume, 0), 1);
+  }
+
+  /**
+   * WebKit on Linux unmutes the video whenever its speed changes: its player
+   * sets the mute of its own pipeline to false, and the element follows
+   * (`updatePlaybackRate` in MediaPlayerPrivateGStreamer.cpp). So an unmute
+   * nobody asked for, straight after a change of speed, is put back. At any
+   * other time it is the viewer's, made where the page cannot see it: in an
+   * iPhone's own full screen player, for one.
+   */
+  function onVolumeChange(): void {
+    const speedUnmuted =
+      wantMuted &&
+      !video.muted &&
+      performance.now() - speedChangedAt < SPEED_UNMUTES_WITHIN_MS;
+    if (speedUnmuted) {
+      video.muted = true;
+      return;
+    }
+    wantMuted = video.muted;
+    state.set({ muted: video.muted, volume: video.volume });
+  }
+
+  function setSpeed(playbackRate: number): void {
+    if (video.playbackRate === playbackRate) return;
+    speedChangedAt = performance.now();
+    video.playbackRate = playbackRate;
   }
 
   // --- The clock ---
@@ -584,9 +626,7 @@ export function createVideoEngine({
       bufferedAheadMs: (hls.mainForwardBufferInfo?.len ?? 0) * 1000,
       playbackRate: video.playbackRate,
     });
-    if (video.playbackRate !== step.playbackRate) {
-      video.playbackRate = step.playbackRate;
-    }
+    setSpeed(step.playbackRate);
     if (step.jumpMs) video.currentTime += step.jumpMs / 1000;
   }
 
@@ -629,11 +669,7 @@ export function createVideoEngine({
   );
   // A stream that says it is over, as ffmpeg's does when it is stopped.
   video.addEventListener("ended", () => hls && fail("ended"), listening);
-  video.addEventListener(
-    "volumechange",
-    () => state.set({ muted: video.muted, volume: video.volume }),
-    listening,
-  );
+  video.addEventListener("volumechange", onVolumeChange, listening);
   video.addEventListener("timeupdate", keepInStep, listening);
   video.textTracks.addEventListener(
     "addtrack",

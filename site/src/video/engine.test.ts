@@ -1164,6 +1164,84 @@ test("a new stream starts at normal speed", () => {
   expect(engine.video.playbackRate).toBe(1);
 });
 
+test("an unmute that follows a change of speed is the browser's, and is put back", () => {
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 12_000);
+  /** What WebKit on Linux does to a muted video whose speed changes. */
+  const browserUnmutes = () => {
+    engine.video.muted = false;
+    tell(engine.video, "volumechange");
+  };
+
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  tell(engine.video, "timeupdate");
+  browserUnmutes();
+  expect(engine.video.muted).toBe(true);
+  tell(engine.video, "volumechange");
+  expect(engine.state.get().muted).toBe(true);
+
+  // Back to normal speed is a change of speed too, and so is a new stream.
+  vi.advanceTimersByTime(5000);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: null });
+  tell(engine.video, "timeupdate");
+  browserUnmutes();
+  expect(engine.video.muted).toBe(true);
+
+  vi.advanceTimersByTime(5000);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 0.9, jumpMs: null });
+  tell(engine.video, "timeupdate");
+  vi.advanceTimersByTime(5000);
+  engine.load(SOURCE);
+  browserUnmutes();
+  expect(engine.video.muted).toBe(true);
+  expect(engine.state.get().muted).toBe(true);
+});
+
+test("the viewer's own unmute stays, even straight after a change of speed", () => {
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 12_000);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  tell(engine.video, "timeupdate");
+
+  engine.setMuted(false);
+  tell(engine.video, "volumechange");
+  expect(engine.video.muted).toBe(false);
+  expect(engine.state.get().muted).toBe(false);
+
+  // And the next change of speed leaves an unmuted picture unmuted.
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: null });
+  tell(engine.video, "timeupdate");
+  tell(engine.video, "volumechange");
+  expect(engine.video.muted).toBe(false);
+});
+
+test("an unmute at any other time is the viewer's, made outside the page", () => {
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 12_000);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  tell(engine.video, "timeupdate");
+
+  // Sync asks for the same speed again and again: that is no change.
+  vi.advanceTimersByTime(5000);
+  tell(engine.video, "timeupdate");
+  engine.video.muted = false;
+  tell(engine.video, "volumechange");
+  expect(engine.video.muted).toBe(false);
+  expect(engine.state.get().muted).toBe(false);
+
+  // Muting again there is taken up too, and holds through a change of speed.
+  engine.video.muted = true;
+  tell(engine.video, "volumechange");
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: null });
+  tell(engine.video, "timeupdate");
+  engine.video.muted = false;
+  tell(engine.video, "volumechange");
+  expect(engine.video.muted).toBe(true);
+});
+
 // ---------------------------------------------------------------------------
 // Full screen and picture in picture
 // ---------------------------------------------------------------------------
