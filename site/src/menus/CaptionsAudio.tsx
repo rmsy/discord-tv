@@ -117,9 +117,9 @@ function Choice({
   return (
     <ListRow
       size="option"
-      // A long label, such as "Descriptive audio (Spanish)", takes a second
-      // line instead of being cut short.
-      title={<span className={styles.label}>{label}</span>}
+      title={label}
+      // D30's longest, "Descriptive audio (Spanish)", needs a second line.
+      wrap
       selected={selected}
       onClick={onChoose}
     />

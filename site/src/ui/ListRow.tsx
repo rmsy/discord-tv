@@ -33,6 +33,11 @@ export interface ListRowProps extends Omit<
   selected?: boolean;
   /** Quieter, for a channel that cannot be tuned right now. Still a button. */
   dimmed?: boolean;
+  /**
+   * A title too long for the row runs onto further lines, and the row grows
+   * to hold them, in place of being cut short with an ellipsis.
+   */
+  wrap?: boolean;
 }
 
 /** Whether there is anything to render, so `condition && <Thing />` works. */
@@ -52,6 +57,7 @@ export function ListRow({
   current = false,
   selected,
   dimmed = false,
+  wrap = false,
   className,
   ...rest
 }: ListRowProps) {
@@ -82,7 +88,9 @@ export function ListRow({
         {/* The lone spaces take no room. They keep the parts apart as words
             when the row is read out as the button's name. */}{" "}
         <span className={styles.text}>
-          <span className={styles.title}>{title}</span>{" "}
+          <span className={styles.title} data-wrap={wrap || undefined}>
+            {title}
+          </span>{" "}
           {shown(sub) && <span className={styles.sub}>{sub}</span>}
         </span>{" "}
         {shown(meta) && <span className={styles.meta}>{meta}</span>}

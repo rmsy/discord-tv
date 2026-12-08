@@ -93,6 +93,11 @@
     font-size: var(--title-size);
   }
 
+  .title[data-wrap] {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .current .title,
   .selected .title {
     font-weight: var(--weight-medium);
