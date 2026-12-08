@@ -15,7 +15,7 @@
     "lint": "eslint --max-warnings 0 . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:e2e": "pnpm build && playwright test --pass-with-no-tests",
+    "test:e2e": "pnpm build && playwright test",
     "issue:start": "scripts/issue-start.sh"
   },
   "devDependencies": {
