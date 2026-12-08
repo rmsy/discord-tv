@@ -56,7 +56,7 @@ export function Tuning({ tuning }: TuningProps) {
       // The viewer can reach what is under it as soon as it starts to go.
       inert={leaving}
     >
-      <p className={cx(page.wordmark, styles.wordmark)} aria-hidden>
+      <p className={page.wordmark} aria-hidden>
         Discord TV
       </p>
       <div className={cx(prompt.column, styles.column)}>
