@@ -18,13 +18,13 @@ const prompt = (props: Partial<ChannelUnavailableProps> = {}) => (
     channels={channels}
     viewers={viewers}
     current="7.1"
-    actions={{ tune: vi.fn(), stay: vi.fn() }}
+    actions={{ tune: vi.fn(), stay: vi.fn(), open: vi.fn() }}
     {...props}
   />
 );
 
 function draw(props: Partial<ChannelUnavailableProps> = {}) {
-  const actions = { tune: vi.fn(), stay: vi.fn() };
+  const actions = { tune: vi.fn(), stay: vi.fn(), open: vi.fn() };
   const { container } = render(prompt({ actions, ...props }));
   return { actions, container };
 }
@@ -94,7 +94,7 @@ describe("Channel unavailable", () => {
     expect(actions.stay).toHaveBeenCalledExactlyOnceWith();
   });
 
-  it("offers only another try when there is no channel to stay on", async () => {
+  it("offers the channels or another try when there is no channel to stay on", async () => {
     const { actions } = draw({ current: null });
 
     expect(names()).toEqual([
@@ -102,13 +102,30 @@ describe("Channel unavailable", () => {
       "7.1 Friday Night Football 3 watching",
       "11.1 Lake Country 1 watching",
       "20.1 The Long Road 2 watching",
-      "Try 9.1 again",
+      "Channels",
+      "Try again",
     ]);
-    expect(button("Try 9.1 again")).toHaveFocus();
+    expect(button("Channels")).toHaveFocus();
 
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(actions.stay).not.toHaveBeenCalled();
+  });
+
+  it("puts itself away and opens the channels", async () => {
+    const { actions } = draw({ current: null });
+    await userEvent.click(button("Channels"));
+    expect(actions.stay).toHaveBeenCalledExactlyOnceWith();
+    expect(actions.open).toHaveBeenCalledExactlyOnceWith("drawer");
+    expect(actions.tune).not.toHaveBeenCalled();
+  });
+
+  it("tries the same channel again when there is no channel to stay on", async () => {
+    const { actions } = draw({ current: null });
+    await userEvent.click(button("Try again"));
+    expect(actions.tune).toHaveBeenCalledExactlyOnceWith("9.1");
+    expect(actions.stay).not.toHaveBeenCalled();
+    expect(actions.open).not.toHaveBeenCalled();
   });
 
   it.each([

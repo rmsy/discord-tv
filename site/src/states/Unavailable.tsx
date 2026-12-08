@@ -7,14 +7,14 @@ export interface UnavailableProps {
   channel: ChannelNumber | null;
   /** The channel to stay on. Null when the viewer is not on one (D11). */
   stayOn: ChannelNumber | null;
-  actions: Pick<PlayerActions, "tune" | "stay">;
+  actions: Pick<PlayerActions, "tune" | "stay" | "open">;
 }
 
 /**
  * No signal and a failed tune read the same: the channel unavailable prompt
  * with no channels to join (D11). "9.1 isn't available right now", with
- * "Stay on 7.1" and "Try 9.1 again", or only the second with nothing to
- * stay on.
+ * "Stay on 7.1" and "Try 9.1 again", or "Channels" and "Try again" with
+ * nothing to stay on.
  */
 export function Unavailable({ channel, stayOn, actions }: UnavailableProps) {
   return (

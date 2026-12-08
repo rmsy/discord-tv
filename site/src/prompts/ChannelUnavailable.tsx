@@ -19,13 +19,14 @@ export interface ChannelUnavailableProps {
   viewers: ViewerCounts;
   /** The channel to stay on. Null when the viewer is not on one. */
   current: ChannelNumber | null;
-  actions: Pick<PlayerActions, "tune" | "stay">;
+  actions: Pick<PlayerActions, "tune" | "stay" | "open">;
 }
 
 /**
  * "9.1 isn't available right now", with the channels that can be joined.
  * Esc stays on the channel that is on. With none to stay on, the prompt has
- * to be answered.
+ * to be answered: "Channels" puts it away and opens the channel drawer, or
+ * "Try again" (D11).
  */
 export function ChannelUnavailable({
   failure,
@@ -44,6 +45,15 @@ export function ChannelUnavailable({
   const own = on.filter((channel) => channel.number === current);
   const others = on.filter((channel) => channel.number !== current);
   const listed = others.length > 0 ? [...own, ...others] : [];
+
+  // With nothing to stay on, the way out is another channel.
+  const answer =
+    current === null
+      ? () => {
+          actions.stay();
+          actions.open("drawer");
+        }
+      : () => actions.stay();
 
   return (
     <Scrim
@@ -94,21 +104,16 @@ export function ChannelUnavailable({
               </>
             )}
             <div className={prompt.actions}>
-              {current !== null && (
-                <PillButton
-                  variant="solid"
-                  onClick={() => actions.stay()}
-                  data-autofocus
-                >
-                  {`Stay on ${current}`}
-                </PillButton>
-              )}
+              <PillButton variant="solid" onClick={answer} data-autofocus>
+                {current === null ? "Channels" : `Stay on ${current}`}
+              </PillButton>
               <PillButton
                 variant="outline"
                 onClick={() => actions.tune(failure.channel)}
-                data-autofocus={current === null || undefined}
               >
-                {`Try ${failure.channel} again`}
+                {current === null
+                  ? "Try again"
+                  : `Try ${failure.channel} again`}
               </PillButton>
             </div>
           </div>
