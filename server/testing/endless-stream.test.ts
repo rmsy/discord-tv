@@ -2,23 +2,21 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { EndlessStream } from "./endless-stream";
-import { probe, type ProbedPacket } from "./probe";
-import { ensureSamples, SAMPLE_TICKS } from "./samples";
+import { EndlessStream, PACKET_BYTES } from "./endless-stream";
+import { probePackets, type ProbedPacket } from "./probe";
+import { ensureSamples, SAMPLE_TICKS, type Samples } from "./samples";
 
 const SAMPLE_MS = SAMPLE_TICKS / 90;
-const PACKET_BYTES = 188;
 
 let dir: string;
-let paths: Record<"mpeg2" | "h264", string>;
+let paths: Samples;
 let samples: Record<"mpeg2" | "h264", Buffer>;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "endless-stream-"));
-  const { mpeg2, h264 } = await ensureSamples();
-  paths = { mpeg2: mpeg2.path, h264: h264.path };
+  paths = await ensureSamples();
   samples = {
-    mpeg2: await readFile(mpeg2.path),
-    h264: await readFile(h264.path),
+    mpeg2: await readFile(paths.mpeg2),
+    h264: await readFile(paths.h264),
   };
 }, 120_000);
 afterAll(() => rm(dir, { recursive: true }));
@@ -39,8 +37,8 @@ describe.each(["mpeg2", "h264"] as const)("the %s sample, repeated", (name) => {
     const path = join(dir, `${name}.ts`);
     await writeFile(path, stream.read(0, sample.length * 3));
 
-    const once = byStream((await probe(paths[name])).packets);
-    const thrice = byStream((await probe(path)).packets);
+    const once = byStream(await probePackets(paths[name]));
+    const thrice = byStream(await probePackets(path));
 
     expect(thrice).toHaveLength(once.length);
     thrice.forEach((packets, index) => {
@@ -121,7 +119,7 @@ test("something that is not a transport stream is refused", () => {
   expect(() => new EndlessStream(Buffer.alloc(100), SAMPLE_TICKS)).toThrow(
     /whole number of packets/,
   );
-  expect(() => new EndlessStream(Buffer.alloc(188), SAMPLE_TICKS)).toThrow(
-    /sync byte/,
-  );
+  expect(
+    () => new EndlessStream(Buffer.alloc(PACKET_BYTES), SAMPLE_TICKS),
+  ).toThrow(/sync byte/);
 });

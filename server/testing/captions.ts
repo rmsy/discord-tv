@@ -14,7 +14,7 @@ const FIRST_SLICE = 0x01;
 const LAST_SLICE = 0xaf;
 
 /** A caption line starts on every 30th frame, about once a second. */
-export const FRAMES_PER_CAPTION = 30;
+const FRAMES_PER_CAPTION = 30;
 
 /** A CEA-608 row is 32 characters wide. */
 const ROW_WIDTH = 32;
