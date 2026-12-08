@@ -1,0 +1,20 @@
+/* The tabs on the left and the close control at the far end. */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.empty {
+  padding-top: var(--space-16);
+  color: var(--color-text-muted);
+}
+
+/*
+ * A row's count carries words that are read aloud and not shown. They are
+ * placed from the nearest positioned box, which has to be one that scrolls
+ * with the rows, or they stay put and stretch the screen behind the drawer.
+ */
+.list {
+  position: relative;
+}
