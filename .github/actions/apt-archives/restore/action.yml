@@ -13,25 +13,37 @@ inputs:
 runs:
   using: composite
   steps:
-    # The key never matches exactly: the newest set saved under this name is
-    # found by its prefix, and ../save names a changed set after its contents.
+    # Sets are kept per Ubuntu release: one release's packages are of no use
+    # to another, and while runners move to a new release both are in use.
+    - id: key
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        release=$(. /etc/os-release && echo "$VERSION_ID")
+        echo "prefix=apt-archives-$NAME-$release-" >> "$GITHUB_OUTPUT"
+    # The key never matches exactly: the newest set saved under this prefix is
+    # found by it, and ../save names a changed set after its contents.
     - id: cache
       uses: actions/cache/restore@v6
       with:
         path: ~/apt-archives
-        key: apt-archives-${{ inputs.name }}-
-        restore-keys: apt-archives-${{ inputs.name }}-
+        key: ${{ steps.key.outputs.prefix }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    # The cache cannot write into apt's own folder, which belongs to root, so
+    # the packages pass through ~/apt-archives on the way in and out.
     - shell: bash
       env:
-        NAME: ${{ inputs.name }}
+        KEY_PREFIX: ${{ steps.key.outputs.prefix }}
         RESTORED_KEY: ${{ steps.cache.outputs.cache-matched-key }}
       run: |
+        # apt-get keeps what it downloads unless the image is set up otherwise.
         echo 'APT::Keep-Downloaded-Packages "true";' |
           sudo tee /etc/apt/apt.conf.d/99-keep-downloaded-packages > /dev/null
         if compgen -G "$HOME/apt-archives/*.deb" > /dev/null; then
           sudo cp "$HOME"/apt-archives/*.deb /var/cache/apt/archives/
         fi
         {
-          echo "APT_ARCHIVES_NAME=$NAME"
+          echo "APT_ARCHIVES_KEY_PREFIX=$KEY_PREFIX"
           echo "APT_ARCHIVES_RESTORED_KEY=$RESTORED_KEY"
         } >> "$GITHUB_ENV"

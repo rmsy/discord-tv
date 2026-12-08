@@ -2,23 +2,29 @@ name: Save downloaded system packages
 description: >
   Keeps the system packages this job has downloaded for later runs, when they
   differ from the set ../restore put back. Run it after the last step that
-  installs system packages.
+  installs system packages, with `if: ${{ !cancelled() }}` so that an install
+  stopped by its time limit still keeps what it had downloaded.
 
 runs:
   using: composite
   steps:
     - id: archives
       shell: bash
+      env:
+        JOB_STATUS: ${{ job.status }}
       run: |
         # Drop the versions the package lists no longer offer, so that the
-        # saved set does not grow with every update.
-        sudo apt-get autoclean
+        # saved set does not grow with every update. Not after a failure: the
+        # lists may then be the image's old ones, which would drop new packages.
+        if [ "$JOB_STATUS" = success ]; then
+          sudo apt-get autoclean
+        fi
         rm -rf "$HOME/apt-archives"
         mkdir -p "$HOME/apt-archives"
-        if [ -n "${APT_ARCHIVES_NAME:-}" ] && compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then
+        if [ -n "${APT_ARCHIVES_KEY_PREFIX:-}" ] && compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then
           cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/"
           contents=$(LC_ALL=C ls "$HOME/apt-archives" | sha256sum | cut -c1-16)
-          key="apt-archives-$APT_ARCHIVES_NAME-$contents"
+          key="$APT_ARCHIVES_KEY_PREFIX$contents"
           if [ "$key" != "${APT_ARCHIVES_RESTORED_KEY:-}" ]; then
             echo "changed-key=$key" >> "$GITHUB_OUTPUT"
           fi
