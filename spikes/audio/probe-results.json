@@ -1,0 +1,5098 @@
+{
+  "channels": [
+    {
+      "number": "2.1",
+      "name": "KDTN-DT",
+      "video_codec": "MPEG2",
+      "frequency": 563000000,
+      "status": 200,
+      "bytes": 4194304,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "2.2",
+      "name": "KDTN-ES",
+      "video_codec": "MPEG2",
+      "frequency": 563000000,
+      "status": 200,
+      "bytes": 3398224,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "4.1",
+      "name": "KDFW-DT",
+      "video_codec": "MPEG2",
+      "frequency": 599000000,
+      "status": 200,
+      "bytes": 4756460,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "4.2",
+      "name": "KDFW D2",
+      "video_codec": "MPEG2",
+      "frequency": 599000000,
+      "status": 200,
+      "bytes": 1194864,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 69,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 69,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "4.3",
+      "name": "Heroes",
+      "video_codec": "MPEG2",
+      "frequency": 599000000,
+      "status": 200,
+      "bytes": 956100,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "160000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "4.4",
+      "name": "GREAT",
+      "video_codec": "MPEG2",
+      "frequency": 599000000,
+      "status": 200,
+      "bytes": 1302588,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "160000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "4.5",
+      "name": "Nosey",
+      "video_codec": "MPEG2",
+      "frequency": 599000000,
+      "status": 200,
+      "bytes": 1875964,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "160000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "5.1",
+      "name": "KXAS-HD",
+      "video_codec": "MPEG2",
+      "frequency": 533000000,
+      "status": 200,
+      "bytes": 7518428,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 2,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 7,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "5.2",
+      "name": "COZI-TV",
+      "video_codec": "MPEG2",
+      "frequency": 533000000,
+      "status": 200,
+      "bytes": 1926244,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 2,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "5.3",
+      "name": "CRIMES",
+      "video_codec": "MPEG2",
+      "frequency": 533000000,
+      "status": 200,
+      "bytes": 2524500,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "5.4",
+      "name": "Oxygen",
+      "video_codec": "MPEG2",
+      "frequency": 605000000,
+      "status": 200,
+      "bytes": 1302272,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "8.1",
+      "name": "WFAA",
+      "skipped": "not tuned"
+    },
+    {
+      "number": "8.2",
+      "name": "AccuWX",
+      "video_codec": "MPEG2",
+      "frequency": 183000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "8.3",
+      "name": "Crime",
+      "video_codec": "MPEG2",
+      "frequency": 183000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "8.4",
+      "name": "Quest",
+      "video_codec": "MPEG2",
+      "frequency": 183000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "8.5",
+      "name": "ShopLC",
+      "video_codec": "MPEG2",
+      "frequency": 183000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "8.8",
+      "name": "WFAA-HD",
+      "video_codec": "MPEG2",
+      "frequency": 569000000,
+      "status": 200,
+      "bytes": 3760028,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 5,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 69,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 2,
+              "bsmod_name": "visually impaired",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "asvcflags": 0,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 69,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "8.9",
+      "name": "Crime",
+      "video_codec": "MPEG2",
+      "frequency": 569000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "11.1",
+      "name": "KTVT",
+      "video_codec": "MPEG2",
+      "frequency": 503000000,
+      "status": 200,
+      "bytes": 6428160,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "11.2",
+      "name": "StartTV",
+      "video_codec": "MPEG2",
+      "frequency": 503000000,
+      "status": 200,
+      "bytes": 1382420,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "11.3",
+      "name": "DABL",
+      "video_codec": "MPEG2",
+      "frequency": 503000000,
+      "status": 200,
+      "bytes": 1347396,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "11.4",
+      "name": "Outlaw",
+      "video_codec": "MPEG2",
+      "frequency": 503000000,
+      "status": 200,
+      "bytes": 1211828,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "11.5",
+      "name": "Charge!",
+      "video_codec": "MPEG2",
+      "frequency": 503000000,
+      "status": 200,
+      "bytes": 1069524,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "13.1",
+      "name": "KERA-HD",
+      "video_codec": "MPEG2",
+      "frequency": 473000000,
+      "status": 200,
+      "bytes": 6484320,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 2,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 54,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 2,
+              "bsmod_name": "visually impaired",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "asvcflags": 0,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 3,
+          "pid": 54,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "13.2",
+      "name": "KIDS",
+      "video_codec": "MPEG2",
+      "frequency": 473000000,
+      "status": 200,
+      "bytes": 1272380,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 69,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 2,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 70,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 2,
+              "bsmod_name": "visually impaired",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "asvcflags": 0,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 69,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 3,
+          "pid": 70,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "13.3",
+      "name": "Create",
+      "video_codec": "MPEG2",
+      "frequency": 473000000,
+      "status": 200,
+      "bytes": 2242804,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 85,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 2,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 86,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 2,
+              "bsmod_name": "visually impaired",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "asvcflags": 0,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 85,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 3,
+          "pid": 86,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "13.4",
+      "name": "World",
+      "video_codec": "MPEG2",
+      "frequency": 473000000,
+      "status": 200,
+      "bytes": 1420148,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 101,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 2,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 102,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 2,
+              "bsmod_name": "visually impaired",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "asvcflags": 0,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 101,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 3,
+          "pid": 102,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "21.1",
+      "name": "KTXA",
+      "video_codec": "MPEG2",
+      "frequency": 497000000,
+      "status": 200,
+      "bytes": 7244568,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 2,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 7,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "21.2",
+      "name": "QVC",
+      "video_codec": "MPEG2",
+      "frequency": 497000000,
+      "status": 200,
+      "bytes": 482408,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "21.3",
+      "name": "KTXA.3",
+      "video_codec": "MPEG2",
+      "frequency": 497000000,
+      "status": 200,
+      "bytes": 696288,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "21.4",
+      "name": "Dabl",
+      "video_codec": "MPEG2",
+      "frequency": 497000000,
+      "status": 200,
+      "bytes": 1215664,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "21.5",
+      "name": "HSN",
+      "video_codec": "MPEG2",
+      "frequency": 497000000,
+      "status": 200,
+      "bytes": 1100424,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "23.1",
+      "name": "KUVN-DT",
+      "video_codec": "MPEG2",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 3120668,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "mul",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "mul"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "256000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "mul",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "23.2",
+      "name": "Bounce",
+      "video_codec": "MPEG2",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 779696,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "23.3",
+      "name": "Mystery",
+      "video_codec": "MPEG2",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 925640,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "23.4",
+      "name": "MVSGLD",
+      "video_codec": "H264",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 500392,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x1b",
+            "stream_type_name": "H.264",
+            "audio": false
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "23.5",
+      "name": "ShopLC",
+      "video_codec": "H264",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 694408,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x1b",
+            "stream_type_name": "H.264",
+            "audio": false
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "23.6",
+      "name": "BT2",
+      "video_codec": "H264",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 484788,
+      "pmt": {
+        "pmt_pid": 128,
+        "streams": [
+          {
+            "pid": 129,
+            "stream_type": "0x1b",
+            "stream_type_name": "H.264",
+            "audio": false
+          },
+          {
+            "pid": 132,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 132,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "27.1",
+      "name": "KDFI-DT",
+      "video_codec": "MPEG2",
+      "frequency": 551000000,
+      "status": 200,
+      "bytes": 4312988,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "27.2",
+      "name": "Movies!",
+      "video_codec": "MPEG2",
+      "frequency": 551000000,
+      "status": 200,
+      "bytes": 1213600,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "160000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "27.3",
+      "name": "BUZZR",
+      "video_codec": "MPEG2",
+      "frequency": 551000000,
+      "status": 200,
+      "bytes": 1606584,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "160000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "27.4",
+      "name": "KDFI-D4",
+      "video_codec": "MPEG2",
+      "frequency": 551000000,
+      "status": 200,
+      "bytes": 1212340,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 101,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 101,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "27.5",
+      "name": "HSN",
+      "video_codec": "MPEG2",
+      "frequency": 551000000,
+      "status": 200,
+      "bytes": 1370080,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "160000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "27.6",
+      "name": "FOX WX",
+      "video_codec": "MPEG2",
+      "frequency": 551000000,
+      "status": 200,
+      "bytes": 1688480,
+      "pmt": {
+        "pmt_pid": 128,
+        "streams": [
+          {
+            "pid": 129,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 132,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 132,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "29.1",
+      "name": "KFAA-TV",
+      "video_codec": "MPEG2",
+      "frequency": 569000000,
+      "status": 200,
+      "bytes": 4068564,
+      "pmt": {
+        "pmt_pid": 128,
+        "streams": [
+          {
+            "pid": 129,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 132,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 133,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 2,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 132,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 133,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "29.2",
+      "name": "Hot97",
+      "video_codec": "MPEG2",
+      "frequency": 569000000,
+      "status": 200,
+      "bytes": 2299400,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 3,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 2,
+              "priority": 3,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "29.4",
+      "name": "Shop LC",
+      "video_codec": "MPEG2",
+      "frequency": 569000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "29.5",
+      "name": "CONFESS",
+      "video_codec": "MPEG2",
+      "frequency": 569000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "29.6",
+      "name": "QVC2",
+      "video_codec": "MPEG2",
+      "frequency": 569000000,
+      "status": 200,
+      "bytes": 5169852,
+      "pmt": {
+        "pmt_pid": 128,
+        "streams": [
+          {
+            "pid": 129,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 132,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 133,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 2,
+              "language": "spa"
+            },
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 132,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 133,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "33.1",
+      "name": "KDAF-DT",
+      "video_codec": "MPEG2",
+      "frequency": 581000000,
+      "status": 200,
+      "bytes": 5770268,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 7,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 3,
+                "audio_type_name": "visual impaired commentary"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 2,
+            "bitstream_bsmod_name": "visually impaired"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [
+            "descriptions",
+            "visual_impaired"
+          ],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "33.2",
+      "name": "Antenna",
+      "video_codec": "MPEG2",
+      "frequency": 581000000,
+      "status": 200,
+      "bytes": 1067572,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "33.3",
+      "name": "Grit",
+      "video_codec": "MPEG2",
+      "frequency": 581000000,
+      "status": 200,
+      "bytes": 1428736,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "33.4",
+      "name": "Charge",
+      "video_codec": "MPEG2",
+      "frequency": 581000000,
+      "status": 200,
+      "bytes": 1232520,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "33.5",
+      "name": "Rewind",
+      "video_codec": "MPEG2",
+      "frequency": 581000000,
+      "status": 200,
+      "bytes": 928532,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "39.1",
+      "name": "KXTX-DT",
+      "video_codec": "MPEG2",
+      "frequency": 605000000,
+      "status": 200,
+      "bytes": 6254108,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 53,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "384000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 53,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "39.2",
+      "name": "Exitos",
+      "video_codec": "MPEG2",
+      "frequency": 605000000,
+      "status": 200,
+      "bytes": 3018568,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "47.1",
+      "name": "Estrela",
+      "video_codec": "MPEG2",
+      "frequency": 527000000,
+      "status": 200,
+      "bytes": 10136912,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 3,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "47.2",
+      "name": "COMET",
+      "video_codec": "MPEG2",
+      "frequency": 527000000,
+      "status": 200,
+      "bytes": 10769072,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 3,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "47.3",
+      "name": "CHARGE",
+      "video_codec": "MPEG2",
+      "frequency": 527000000,
+      "status": 200,
+      "bytes": 1707532,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 3,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "47.4",
+      "name": "NEST",
+      "video_codec": "MPEG2",
+      "frequency": 527000000,
+      "status": 200,
+      "bytes": 2310016,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 3,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "47.5",
+      "name": "ROAR",
+      "video_codec": "MPEG2",
+      "frequency": 527000000,
+      "status": 200,
+      "bytes": 2167196,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 3,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "47.6",
+      "name": "SBN",
+      "video_codec": "MPEG2",
+      "frequency": 527000000,
+      "status": 200,
+      "bytes": 2332760,
+      "pmt": {
+        "pmt_pid": 128,
+        "streams": [
+          {
+            "pid": 129,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x11",
+              "0x10",
+              "0x06"
+            ]
+          },
+          {
+            "pid": 132,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 3,
+              "language": "eng"
+            },
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 132,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "49.1",
+      "name": "KSTR-DT",
+      "video_codec": "MPEG2",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 3080348,
+      "pmt": {
+        "pmt_pid": 304,
+        "streams": [
+          {
+            "pid": 305,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 308,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "spa",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "spa"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 309,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "mul",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "mul"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 308,
+          "codec": "ac3",
+          "channels": 6,
+          "channel_layout": "5.1(side)",
+          "sample_rate": "48000",
+          "bit_rate": "256000",
+          "language": "spa",
+          "dispositions": [],
+          "service_type": null
+        },
+        {
+          "index": 2,
+          "pid": 309,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "mul",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "49.3",
+      "name": "CourtTV",
+      "video_codec": "MPEG2",
+      "frequency": 587000000,
+      "status": 200,
+      "bytes": 1164592,
+      "pmt": {
+        "pmt_pid": 320,
+        "streams": [
+          {
+            "pid": 321,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ]
+          },
+          {
+            "pid": 324,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 8,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 2,
+              "full_svc": 1,
+              "mainid": 0,
+              "priority": 1,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 324,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "51.1",
+      "name": "KPTD-LD",
+      "video_codec": "MPEG2",
+      "frequency": 563000000,
+      "status": 200,
+      "bytes": 1201320,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "registration": "AC-3",
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "128000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "55.1",
+      "name": "WEST",
+      "video_codec": "MPEG2",
+      "frequency": 575000000,
+      "status": 200,
+      "bytes": 2448188,
+      "pmt": {
+        "pmt_pid": 48,
+        "streams": [
+          {
+            "pid": 49,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 52,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 51,
+            "stream_type": "0x86",
+            "stream_type_name": "SCTE-35",
+            "audio": false
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 52,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "55.2",
+      "name": "MeTV",
+      "video_codec": "MPEG2",
+      "frequency": 575000000,
+      "status": 200,
+      "bytes": 3084668,
+      "pmt": {
+        "pmt_pid": 64,
+        "streams": [
+          {
+            "pid": 65,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 68,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 67,
+            "stream_type": "0x86",
+            "stream_type_name": "SCTE-35",
+            "audio": false
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 68,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "55.3",
+      "name": "TOONS",
+      "video_codec": "MPEG2",
+      "frequency": 575000000,
+      "status": 200,
+      "bytes": 2998268,
+      "pmt": {
+        "pmt_pid": 80,
+        "streams": [
+          {
+            "pid": 81,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 84,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 83,
+            "stream_type": "0x86",
+            "stream_type_name": "SCTE-35",
+            "audio": false
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 84,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "55.4",
+      "name": "MeTV+",
+      "video_codec": "MPEG2",
+      "frequency": 575000000,
+      "status": 200,
+      "bytes": 1436316,
+      "pmt": {
+        "pmt_pid": 96,
+        "streams": [
+          {
+            "pid": 97,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 100,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 99,
+            "stream_type": "0x86",
+            "stream_type_name": "SCTE-35",
+            "audio": false
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 100,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "55.5",
+      "name": "STORY",
+      "video_codec": "MPEG2",
+      "frequency": 575000000,
+      "status": 200,
+      "bytes": 1015880,
+      "pmt": {
+        "pmt_pid": 112,
+        "streams": [
+          {
+            "pid": 113,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 116,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 115,
+            "stream_type": "0x86",
+            "stream_type_name": "SCTE-35",
+            "audio": false
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 116,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "55.6",
+      "name": "CATCHY",
+      "video_codec": "MPEG2",
+      "frequency": 575000000,
+      "status": 200,
+      "bytes": 660944,
+      "pmt": {
+        "pmt_pid": 128,
+        "streams": [
+          {
+            "pid": 129,
+            "stream_type": "0x02",
+            "stream_type_name": "MPEG-2 video",
+            "audio": false,
+            "other_descriptors": [
+              "0x06"
+            ],
+            "caption_service_descriptor": true
+          },
+          {
+            "pid": 132,
+            "stream_type": "0x81",
+            "stream_type_name": "AC-3",
+            "audio": true,
+            "iso639": [
+              {
+                "language": "eng",
+                "audio_type": 0,
+                "audio_type_name": "undefined"
+              }
+            ],
+            "ac3_descriptor": {
+              "bsid": 6,
+              "surround_mode": 0,
+              "bsmod": 0,
+              "bsmod_name": "complete main",
+              "num_channels_code": 13,
+              "full_svc": 1,
+              "mainid": 1,
+              "priority": 3,
+              "language": "eng"
+            },
+            "bitstream_bsmod": 0,
+            "bitstream_bsmod_name": "complete main"
+          },
+          {
+            "pid": 131,
+            "stream_type": "0x86",
+            "stream_type_name": "SCTE-35",
+            "audio": false
+          }
+        ]
+      },
+      "ffprobe_audio": [
+        {
+          "index": 1,
+          "pid": 132,
+          "codec": "ac3",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "sample_rate": "48000",
+          "bit_rate": "192000",
+          "language": "eng",
+          "dispositions": [],
+          "service_type": null
+        }
+      ]
+    },
+    {
+      "number": "55.12",
+      "name": "EMLW",
+      "video_codec": "MPEG2",
+      "frequency": 575000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "58.1",
+      "name": "TBN HD",
+      "video_codec": "MPEG2",
+      "frequency": 515000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "58.2",
+      "name": "TVDEALS",
+      "video_codec": "MPEG2",
+      "frequency": 515000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "58.3",
+      "name": "Inspire",
+      "video_codec": "MPEG2",
+      "frequency": 515000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "58.4",
+      "name": "ONTV4U",
+      "video_codec": "MPEG2",
+      "frequency": 515000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "58.5",
+      "name": "POSITIV",
+      "video_codec": "MPEG2",
+      "frequency": 515000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.1",
+      "name": "ION",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.2",
+      "name": "IONPlus",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.3",
+      "name": "Laff",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.4",
+      "name": "DEFY",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.5",
+      "name": "BUSTED",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.6",
+      "name": "GameSho",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.7",
+      "name": "QVC365",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    },
+    {
+      "number": "68.8",
+      "name": "HSN",
+      "video_codec": "MPEG2",
+      "frequency": 539000000,
+      "status": 503,
+      "error": "807 No Video Data"
+    }
+  ]
+}
