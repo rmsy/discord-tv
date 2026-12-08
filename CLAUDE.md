@@ -7,6 +7,10 @@ A website where a few friends watch over-the-air TV from Isaac's HDHomeRun at ho
 - `docs/findings/`: what the checks on the real device and network found. Tickets blocked by a check build on its findings.
 - `design/`: the picked screens from the Whisper design. Reference only; never import from it. To view a screen, run `python3 -m http.server` inside `design/` and open a `.dc.html` file. Where a screen and a decision differ, the decision wins (see `design/README.md`).
 
+## Development only
+
+This project only develops the application. Isaac deploys it to the server Mac himself. Never run anything on the server Mac, and never deploy, or set up or test the router, the port forward, DNS, Caddy on the server, or keeping the Mac awake. Development and checks on real hardware happen on Isaac's dev Mac or in the cloud. Writing deployment notes and example files for Isaac (`docs/deploy.md`, `docs/runbook.md`, `ops/`) is fine; running them is not.
+
 ## Personal setup only
 
 On Isaac's Mac this project uses only his personal Claude setup, `~/.claude-personal`. If a session finds it has loaded settings from `~/.claude`, a work email, or work plugins or connectors, it stops at once, acts on nothing, and tells Isaac. Commits are authored as `rmsy@me.com`.
@@ -41,7 +45,7 @@ In your final message, list the pull request, what the code review found, the fo
 
 ### Check tickets
 
-Tickets labelled `check` (1 to 4) answer questions on the real device, the server Mac or the home network. Their acceptance criteria are questions. They end by writing `docs/findings/<name>.md` with each answer and the list of later tickets the findings change. They need the home network, so they cannot run from a cloud session. A step marked "Isaac's step" is his to do: stop and ask him for it.
+Tickets labelled `check` (1 to 3) answer questions on the real device, from Isaac's dev Mac. Their acceptance criteria are questions. They end by writing `docs/findings/<name>.md` with each answer and the list of later tickets the findings change. They need the home network, so they cannot run from a cloud session. A step marked "Isaac's step" is his to do: stop and ask him for it.
 
 ### In a cloud session
 
@@ -83,7 +87,8 @@ Never run anything that changes state outside your worktree, except what is list
 - pushing to `main`, plain `--force` pushing, or merging a pull request
 - `pnpm deploy` / `wrangler deploy`
 - `wrangler secret put`, or creating, changing or deleting any Cloudflare resource or DNS record
-- changing anything on the router, the HDHomeRun or the server Mac's system settings
+- running anything on the server Mac
+- changing anything on the router or the HDHomeRun
 - any write to the project board other than `pnpm issue:start`
 - closing, relabelling or editing issues other than creating follow-ups
 
@@ -94,4 +99,4 @@ Allowed:
 - `pnpm issue:start <n>` for the issue you are working on.
 - In a check ticket, reading from the HDHomeRun and tuning its channels.
 
-When one of the forbidden actions is needed, stop and give Isaac the exact command or step.
+When one of the forbidden actions is needed, stop and give Isaac the exact command or step. Deployment and anything on the server Mac are never needed by a ticket: they are Isaac's alone.
