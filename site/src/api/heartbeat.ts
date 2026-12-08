@@ -1,6 +1,7 @@
 import type {
   HeartbeatResponse,
   SessionId,
+  StillWatching,
   Timestamp,
 } from "@discord-tv/shared";
 import type { HomeServerClient } from "./client";
@@ -20,10 +21,17 @@ export interface HeartbeatOptions {
    * clock. `sentAt` and `receivedAt` are this browser's clock when the
    * heartbeat left and when its answer arrived, and the server read
    * `answer.serverTime` between the two.
+   *
+   * `stillWatching` is the two moments of "Still watching?" on this
+   * browser's clock, the ones the heartbeat itself goes by, when this answer
+   * moves them. It is null when they stand as last handed on: the server
+   * sent the same two again, or the heartbeat left before `keepWatching()`
+   * and its answer is out of date.
    */
   onAnswer: (
     answer: HeartbeatResponse,
     clock: { sentAt: Timestamp; receivedAt: Timestamp },
+    stillWatching: StillWatching | null,
   ) => void;
   /**
    * The server no longer has the session, and the heartbeat has stopped.
@@ -42,7 +50,8 @@ export interface HeartbeatOptions {
 export interface Heartbeat {
   /**
    * "Keep watching": sends a heartbeat at once that reports interaction. Its
-   * answer moves both "Still watching?" moments forward.
+   * answer moves both "Still watching?" moments forward, and is handed on
+   * even if the server sends the same two again.
    */
   keepWatching(): void;
   /** Call when the channel closes. No handler is called after this. */
@@ -73,9 +82,38 @@ export function startHeartbeat({
   /** `keepWatching()` was pressed while a heartbeat was in flight. */
   let sendAgain = false;
   let interacted = false;
-  // The last answer's two moments, moved onto this browser's clock.
+  /**
+   * The two moments as the server last sent them, until `keepWatching()`.
+   * While the server sends the same two, the first reading of them stands,
+   * so the prompt cannot waver once it is up.
+   */
+  let heard: StillWatching | null = null;
+  // Those two moments, moved onto this browser's clock.
   let asksAt = Infinity;
   let stopsAt = Infinity;
+
+  /**
+   * Takes the moments in an answer, unless they are the ones already taken.
+   * Placed from when the heartbeat left, which is never after the server
+   * read its clock. So both come out a little early and never late, and a
+   * session that stopped is never taken for lost.
+   */
+  function place(
+    { serverTime, stillWatching }: HeartbeatResponse,
+    sentAt: Timestamp,
+  ): StillWatching | null {
+    if (
+      heard?.asksAt === stillWatching.asksAt &&
+      heard.stopsAt === stillWatching.stopsAt
+    ) {
+      return null;
+    }
+    heard = stillWatching;
+    const ahead = sentAt - serverTime;
+    asksAt = stillWatching.asksAt + ahead;
+    stopsAt = stillWatching.stopsAt + ahead;
+    return { asksAt, stopsAt };
+  }
 
   async function send() {
     inFlight = true;
@@ -92,13 +130,11 @@ export function startHeartbeat({
 
     try {
       if (outcome.ok) {
-        // Placed from when the heartbeat left, which is never after the
-        // server read its clock. So both moments come out a little early and
-        // never late, and a session that stopped is never taken for lost.
-        const { serverTime, stillWatching } = outcome.value;
-        asksAt = stillWatching.asksAt - serverTime + sentAt;
-        stopsAt = stillWatching.stopsAt - serverTime + sentAt;
-        onAnswer(outcome.value, { sentAt, receivedAt: Date.now() });
+        const receivedAt = Date.now();
+        // If `keepWatching()` was pressed while this heartbeat was out, its
+        // answer still has the moments the viewer just answered.
+        const moments = sendAgain ? null : place(outcome.value, sentAt);
+        onAnswer(outcome.value, { sentAt, receivedAt }, moments);
       } else if (
         outcome.failure.kind === "refused" &&
         outcome.failure.error.error === "unknown_session"
@@ -155,6 +191,10 @@ export function startHeartbeat({
     keepWatching() {
       if (stopping.signal.aborted) return;
       interacted = true;
+      // Answered: the viewer is watching until the next answer says when
+      // to ask again.
+      heard = null;
+      asksAt = stopsAt = Infinity;
       clearTimeout(timer);
       if (inFlight) sendAgain = true;
       else void send();

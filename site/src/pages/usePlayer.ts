@@ -314,8 +314,6 @@ function createPlayer() {
   let asksAgain = 0;
   /** True once the viewer chose "Stop", or did not answer. */
   let left = false;
-  /** The two moments of "Still watching?" as the last heartbeat gave them. */
-  let asked: StillWatching | null = null;
   /** When the picture that is on first moved. Null until it does. */
   let steadySince: Timestamp | null = null;
   let checking: Promise<Live["access"]> | null = null;
@@ -635,7 +633,6 @@ function createPlayer() {
     callOff();
     heartbeat?.stop();
     heartbeat = null;
-    asked = null;
     engine?.stop();
   }
 
@@ -686,7 +683,6 @@ function createPlayer() {
     if (session !== answer.sessionId || !heartbeat) {
       heartbeat?.stop();
       session = answer.sessionId;
-      asked = null;
       heartbeat = startHeartbeat({
         client,
         sessionId: session,
@@ -846,22 +842,16 @@ function createPlayer() {
 
   // --- The clock, and "Still watching?" ---
 
-  function onHeartbeat(answer: HeartbeatResponse, timing: ClockTiming) {
+  function onHeartbeat(
+    answer: HeartbeatResponse,
+    timing: ClockTiming,
+    stillWatching: StillWatching | null,
+  ) {
     engine?.setClock(answer, timing);
-    // The two moments hold until the viewer does something. While they do,
-    // the first reading of them stands: the prompt cannot waver once it is
-    // up, and an answer that left before "Keep watching" does not bring it
-    // back.
-    const { asksAt, stopsAt } = answer.stillWatching;
-    if (asked?.asksAt === asksAt && asked.stopsAt === stopsAt) return;
-    asked = answer.stillWatching;
-
-    // Onto this browser's clock, the way the heartbeat itself places them:
-    // from when it left, so they come out a little early and never late.
-    const ahead = timing.sentAt - answer.serverTime;
-    const moments = { asksAt: asksAt + ahead, stopsAt: stopsAt + ahead };
-    // Draws them, and wakes at each.
-    tick({ stillWatching: moments });
+    // Null while the moments stand as they were: the prompt cannot waver
+    // once it is up, and an answer that left before "Keep watching" does not
+    // bring it back. Otherwise draws them, and wakes at each.
+    if (stillWatching) tick({ stillWatching });
   }
 
   /**
