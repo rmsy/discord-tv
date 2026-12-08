@@ -20,12 +20,13 @@ import type { NoSignalProps } from "../states/NoSignal";
 import type { OfflineProps } from "../states/Offline";
 import type { TuneFailedProps } from "../states/TuneFailed";
 import type { TuningProps } from "../states/Tuning";
-import type { PlayerChromeProps } from "./PlayerChrome";
+import type { PlayerChromeProps, PlayerShadesProps } from "./PlayerChrome";
 import { PlayerScreen, type Layout, type PlayerActions } from "./PlayerScreen";
 
 /** What PlayerScreen gave each screen component the last time it drew. */
 interface Given {
   PlayerChrome: PlayerChromeProps;
+  PlayerShades: PlayerShadesProps;
   ChannelDrawer: ChannelDrawerProps;
   GuideSheet: GuideSheetProps;
   CaptionsAudio: CaptionsAudioProps;
@@ -59,7 +60,10 @@ const { given, noting } = vi.hoisted(() => {
   return { given, noting };
 });
 
-vi.mock("./PlayerChrome", () => noting("PlayerChrome"));
+vi.mock("./PlayerChrome", () => ({
+  ...noting("PlayerChrome"),
+  ...noting("PlayerShades"),
+}));
 vi.mock("../channels/ChannelDrawer", () => noting("ChannelDrawer"));
 vi.mock("../guide/GuideSheet", () => noting("GuideSheet"));
 vi.mock("../menus/CaptionsAudio", () => noting("CaptionsAudio"));
@@ -120,6 +124,7 @@ describe("the desktop layout", () => {
     expect(drawn()).toEqual(
       [
         "PlayerChrome",
+        "PlayerShades",
         "ChannelDrawer",
         "GuideSheet",
         "CaptionsAudio",
@@ -157,6 +162,31 @@ describe("the desktop layout", () => {
     draw(scenes.idleCaptions);
     expect(given.PlayerChrome?.controls).toBe("hidden");
   });
+
+  // The chrome stays usable above the drawer and the guide, and its shades
+  // must not dim their rows. Parts written side by side are drawn in the
+  // order they are written, each over the ones before it.
+  it("draws the shades, then the drawer and the guide, then the chrome", () => {
+    draw(scenes.drawerAll);
+    const layers = [
+      "PlayerShades",
+      "ChannelDrawer",
+      "GuideSheet",
+      "PlayerChrome",
+    ];
+    expect(Object.keys(given).filter((part) => layers.includes(part))).toEqual(
+      layers,
+    );
+  });
+
+  it.each(["idleCaptions", "guideToday"] as const)(
+    "gives the shades what the chrome shows by (%s)",
+    (scene) => {
+      draw(scenes[scene]);
+      const { channel, controls, open } = given.PlayerChrome ?? {};
+      expect(given.PlayerShades).toEqual({ channel, controls, open });
+    },
+  );
 
   it("keeps everything closed until the viewer opens it", () => {
     draw(scenes.playing);
@@ -379,6 +409,7 @@ describe.each(["phonePortrait", "phoneLandscape"] as const)(
       expect(given.PhoneScreen?.chrome.open).toBeNull();
       for (const part of [
         "PlayerChrome",
+        "PlayerShades",
         "ChannelDrawer",
         "GuideSheet",
         "CaptionsAudio",

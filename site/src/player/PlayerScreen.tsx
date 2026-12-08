@@ -31,7 +31,11 @@ import { Offline } from "../states/Offline";
 import { Private } from "../states/Private";
 import { TuneFailed } from "../states/TuneFailed";
 import { Tuning, type TuningProps } from "../states/Tuning";
-import { PlayerChrome, type PlayerChromeProps } from "./PlayerChrome";
+import {
+  PlayerChrome,
+  type PlayerChromeProps,
+  PlayerShades,
+} from "./PlayerChrome";
 import styles from "./PlayerScreen.module.css";
 
 /** Which arrangement of the screen is drawn. `App.tsx` holds the rule. */
@@ -164,10 +168,10 @@ export interface PlayerScreenProps {
  * fetches, stores or keeps time.
  *
  * The screen components are filled by tickets 19 to 26, which never edit this
- * file. From the back to the front it draws the picture, the drawer and the
- * guide, the chrome, the menus, the full page states, and the prompts. A
- * state or prompt that fills the page keeps the keyboard to itself, as the
- * overlays in `ui/` do.
+ * file. From the back to the front it draws the picture, the chrome's shades,
+ * the drawer and the guide, the chrome, the menus, the full page states, and
+ * the prompts. A state or prompt that fills the page keeps the keyboard to
+ * itself, as the overlays in `ui/` do.
  */
 export function PlayerScreen({ state, ...rest }: PlayerScreenProps) {
   const { layout, actions } = rest;
@@ -302,6 +306,11 @@ function Granted({
       {layout === "desktop" ? (
         <>
           <div className={styles.picture}>{handoff}</div>
+          <PlayerShades
+            channel={chrome.channel}
+            controls={chrome.controls}
+            open={chrome.open}
+          />
           <ChannelDrawer {...drawer} />
           <GuideSheet {...guide} />
           <PlayerChrome {...chrome} />
