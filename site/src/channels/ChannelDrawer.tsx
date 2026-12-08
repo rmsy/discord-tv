@@ -210,7 +210,7 @@ function ChannelList({
   }
 
   return (
-    <div ref={list} className={styles.list}>
+    <div ref={list}>
       {listed.length === 0 && tab === "favorites" ? (
         <p className={styles.empty}>Star a channel to add it here.</p>
       ) : (
