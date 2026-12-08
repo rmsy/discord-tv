@@ -9,17 +9,16 @@ export interface PlayedAnimation {
   /** At its start, and staying there until finished by hand. */
   currentTime: number;
   effect: { getComputedTiming: () => { endTime: number } };
-  finished: Promise<void>;
+  addEventListener: (type: "finish" | "cancel", listener: () => void) => void;
   cancel: () => void;
   /** Ends it, as the browser does when its time is up. */
-  finish: () => Promise<void>;
+  finish: () => void;
 }
 
 /**
  * jsdom cannot animate an element from script. This stands in for the
  * browser, `animate` and `getAnimations` both, and keeps every animation
- * asked for, to be finished by hand (awaited in `act`, since what waits
- * for it hears through a promise). Call the returned `restore` after the
+ * asked for, to be finished by hand. Call the returned `restore` after the
  * test.
  */
 export function stubAnimate() {
@@ -29,14 +28,14 @@ export function stubAnimate() {
     keyframes: Keyframe[],
     options: KeyframeAnimationOptions,
   ) {
-    let resolve = () => {};
-    let reject: (reason: unknown) => void = () => {};
-    const finished = new Promise<void>((done, failed) => {
-      resolve = done;
-      reject = failed;
-    });
-    // Nothing need wait for it to say it was cancelled.
-    finished.catch(() => {});
+    const listeners = {
+      finish: [] as (() => void)[],
+      cancel: [] as (() => void)[],
+    };
+    const end = (state: "finished" | "idle", type: "finish" | "cancel") => {
+      animation.playState = state;
+      listeners[type].forEach((listener) => listener());
+    };
     const animation: PlayedAnimation = {
       element: this,
       keyframes,
@@ -46,16 +45,9 @@ export function stubAnimate() {
       effect: {
         getComputedTiming: () => ({ endTime: Number(options.duration ?? 0) }),
       },
-      finished,
-      cancel: vi.fn(() => {
-        animation.playState = "idle";
-        reject(new DOMException("Cancelled", "AbortError"));
-      }),
-      finish: () => {
-        animation.playState = "finished";
-        resolve();
-        return finished;
-      },
+      addEventListener: (type, listener) => listeners[type].push(listener),
+      cancel: vi.fn(() => end("idle", "cancel")),
+      finish: () => end("finished", "finish"),
     };
     played.push(animation);
     return animation;
