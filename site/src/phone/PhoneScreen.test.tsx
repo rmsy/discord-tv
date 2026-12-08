@@ -14,6 +14,8 @@ import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
 import { PlayerScreen, type PlayerActions } from "../player/PlayerScreen";
 import { IDLE_MS } from "../player/useIdle";
+import landscape from "./LandscapeChrome.module.css";
+import landscapeCss from "./LandscapeChrome.module.css?raw";
 import phone from "./PhoneScreen.module.css";
 import { PortraitPlayer } from "./PortraitPlayer";
 
@@ -91,6 +93,9 @@ const names = (elements: Element[]) =>
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = (name: string | RegExp) => fireEvent.click(button(name));
 const controlGroup = () => screen.queryByRole("group", { name: "Controls" });
+/** What is playing over the picture sideways, with its controls. */
+const playingBlock = () =>
+  controlGroup()?.closest(`.${landscape.bottom ?? "missing"}`) ?? null;
 const controls = () => within(controlGroup()!);
 const picture = () => screen.getByTestId("picture");
 const dialog = (name: string) => screen.getByRole("dialog", { name });
@@ -625,6 +630,8 @@ describe("upright: the captions and audio sheet", () => {
 
 describe("sideways", () => {
   const bar = () => within(screen.getByRole("banner"));
+  /** The shades and the chrome, which hide together and give way together. */
+  const layers = () => document.querySelectorAll("[data-controls]");
 
   it("has the top bar: the wordmark, a plain count, and the two pills (D10, D15)", () => {
     draw(scenes.muted, SIDEWAYS);
@@ -703,15 +710,14 @@ describe("sideways", () => {
   it("gives the room under the top bar to the drawer", () => {
     draw(scenes.drawerAll, SIDEWAYS);
     expect(within(dialog("Channels")).getAllByRole("listitem")).toHaveLength(7);
-    expect(controlGroup()).toBeNull();
-    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(playingBlock()).toHaveAttribute("inert");
     expect(bar().getByRole("button", { name: "Guide" })).toBeVisible();
   });
 
   it("opens the same guide, under the top bar", () => {
     const { actions } = draw(scenes.guideToday, SIDEWAYS);
     expect(guideRows()).toHaveLength(7);
-    expect(controlGroup()).toBeNull();
+    expect(playingBlock()).toHaveAttribute("inert");
 
     const guide = bar().getByRole("button", { name: "Guide" });
     expect(guide).toHaveAttribute("aria-expanded", "true");
@@ -730,6 +736,75 @@ describe("sideways", () => {
     expect(actions.close).toHaveBeenCalledOnce();
   });
 
+  // The drawer and the guide take a moment to arrive and to leave. What is
+  // playing and its shade stay drawn beneath them, the same elements, so
+  // that the stylesheet fades them as the panel comes and goes instead of
+  // them going and coming back at once.
+  describe("while a panel arrives and leaves", () => {
+    /** Whether the shades and the chrome are each marked as under a panel. */
+    const underPanel = () =>
+      [...layers()].map((layer) => layer.hasAttribute("data-under-panel"));
+    const bottomShade = () =>
+      document.querySelector(`.${landscape.shadeBottom ?? "missing"}`);
+
+    it.each([
+      ["playing", "drawerAll"],
+      ["playing", "guideToday"],
+      ["drawerAll", "guideToday"],
+    ] as const)(
+      "keeps what is playing and its shade from %s to %s and back",
+      (from, to) => {
+        const { change } = draw(scenes[from], SIDEWAYS);
+        const block = playingBlock();
+        const shade = bottomShade();
+        expect(block).not.toBeNull();
+        expect(shade).not.toBeNull();
+
+        change({ open: scenes[to].open });
+        expect(playingBlock()).toBe(block);
+        expect(bottomShade()).toBe(shade);
+        expect(block).toHaveAttribute("inert");
+        expect(block).toContainElement(
+          screen.getByRole("heading", { level: 1 }),
+        );
+        expect(underPanel()).toEqual([true, true]);
+
+        change({ open: null });
+        expect(playingBlock()).toBe(block);
+        expect(bottomShade()).toBe(shade);
+        expect(block).not.toHaveAttribute("inert");
+        expect(underPanel()).toEqual([false, false]);
+      },
+    );
+
+    it("leaves only the top bar in reach under a panel", () => {
+      draw(scenes.drawerAll, SIDEWAYS);
+      const chrome = screen.getByRole("banner").parentElement!;
+      expect(
+        names(
+          within(chrome)
+            .getAllByRole("button")
+            .filter((control) => !control.closest("[inert]")),
+        ),
+      ).toEqual(["Channels", "Guide"]);
+    });
+
+    it("leaves them in reach with the captions and audio sheet open", () => {
+      draw(scenes.captionsAudio, SIDEWAYS);
+      expect(playingBlock()).not.toHaveAttribute("inert");
+      expect(underPanel()).toEqual([false, false]);
+    });
+
+    it("is what the stylesheet fades, with the panel", () => {
+      expect(landscapeCss).toMatch(
+        /\.bottom,\s*\.shadeBottom\s*\{\s*transition: opacity var\(--duration-overlay\)/,
+      );
+      expect(landscapeCss).toMatch(
+        /\[data-under-panel\] :is\(\.bottom, \.shadeBottom\)\s*\{\s*opacity: 0;/,
+      );
+    });
+  });
+
   it("shows only the top bar while there is no picture yet", () => {
     draw(scenes.firstVisit, SIDEWAYS);
     expect(names(bar().getAllByRole("button"))).toEqual(["Channels", "Guide"]);
@@ -739,9 +814,6 @@ describe("sideways", () => {
   });
 
   describe("when the viewer is still", () => {
-    /** The shades and the chrome, which hide together. */
-    const layers = () => document.querySelectorAll("[data-controls]");
-
     it("asks to hide after a few seconds, and hides", () => {
       vi.useFakeTimers();
       const { actions, change } = draw(scenes.playing, SIDEWAYS);
