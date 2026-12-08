@@ -15,3 +15,13 @@
   position: absolute;
   inset: 0;
 }
+
+/*
+ * While the controls are hidden over a bare picture, the pointer goes with
+ * them. Every element beneath is included, since a control's own cursor
+ * would otherwise show through.
+ */
+.screen[data-pointer="hidden"],
+.screen[data-pointer="hidden"] * {
+  cursor: none;
+}

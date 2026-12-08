@@ -171,19 +171,43 @@ export interface PlayerScreenProps {
  */
 export function PlayerScreen({ state, ...rest }: PlayerScreenProps) {
   const { layout, actions } = rest;
+  if (state.access === "granted") return <Granted state={state} {...rest} />;
   return (
-    <div className={styles.screen} data-layout={layout}>
+    <Screen layout={layout} bare={false}>
       {state.access === "private" ? (
         <Private />
-      ) : state.access === "offline" ? (
+      ) : (
         <Offline
           contactName={state.config.contactName}
           lastCheckedAt={state.lastCheckedAt}
           actions={actions}
         />
-      ) : (
-        <Granted state={state} {...rest} />
       )}
+    </Screen>
+  );
+}
+
+/**
+ * The box every screen is drawn in. While it is `bare` the mouse pointer is
+ * hidden over it: on a desktop, with the controls hidden and no panel,
+ * prompt or full page state showing.
+ */
+function Screen({
+  layout,
+  bare,
+  children,
+}: {
+  layout: Layout;
+  bare: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={styles.screen}
+      data-layout={layout}
+      data-pointer={bare ? "hidden" : undefined}
+    >
+      {children}
     </div>
   );
 }
@@ -264,8 +288,17 @@ function Granted({
     </Handoff>
   );
 
+  const bare =
+    layout === "desktop" &&
+    state.controls === "hidden" &&
+    panel === null &&
+    tuning === null &&
+    failure === null &&
+    asking === null &&
+    state.numberEntry === null;
+
   return (
-    <>
+    <Screen layout={layout} bare={bare}>
       {layout === "desktop" ? (
         <>
           <div className={styles.picture}>{handoff}</div>
@@ -320,6 +353,6 @@ function Granted({
       <StillWatching asking={asking} now={now} actions={actions} />
       <Shortcuts open={panel === "shortcuts"} actions={actions} />
       <NumberEntry digits={state.numberEntry} />
-    </>
+    </Screen>
   );
 }
