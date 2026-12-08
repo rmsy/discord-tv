@@ -97,7 +97,8 @@ for i in "${!tracks[@]}"; do
   # it (the AC-3 descriptor's bsmod; see probe.py).
   if [ "$visual_impaired" = "1" ] || [[ ",${DESCRIPTIVE:-}," == *",$i,"* ]]; then
     # D30 in docs/requirements.md: a descriptive track names its language
-    # only when it has one and it is not English.
+    # only when it has one and it is not English. A language describe() has
+    # no name for counts as none here.
     case "$tag" in
     en | und) name="Descriptive audio" ;;
     *) name="Descriptive audio ($name)" ;;
