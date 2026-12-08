@@ -6,6 +6,13 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
+// server/ reached by climbing out of a folder, or by its package name. Only
+// the text of the import is seen, so a file or folder of e2e's own named
+// server is caught too when a folder beside it imports it.
+const serverImport = /^([./]*\.\.\/|@discord-tv\/)server(\/|$)/iu;
+const serverImportMessage =
+  "e2e/ never imports server code: start the home server and the fake device as separate processes. Rename a file or folder of e2e's own that is called server.";
+
 export default defineConfig(
   // Lint skips exactly what git and the format check skip.
   includeIgnoreFile([
@@ -65,6 +72,29 @@ export default defineConfig(
         {
           selector: "NewExpression[callee.name='Date'][arguments.length=0]",
           message: "server/core/ is pure: the clock is passed in.",
+        },
+      ],
+    },
+  },
+  {
+    // e2e/ is typechecked with the DOM types, which clash with the Node
+    // stream and fetch types that server code uses.
+    files: ["e2e/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { regex: serverImport.source, message: serverImportMessage },
+          ],
+        },
+      ],
+      // import("…") and typeof import("…"), which the rule above does not see.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `:matches(ImportExpression, TSImportType) > Literal[value=${serverImport}]`,
+          message: serverImportMessage,
         },
       ],
     },
