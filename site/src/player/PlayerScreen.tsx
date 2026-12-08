@@ -37,6 +37,7 @@ import {
   PlayerShades,
 } from "./PlayerChrome";
 import styles from "./PlayerScreen.module.css";
+import type { PresentationState } from "./presentation";
 
 /** Which arrangement of the screen is drawn. `App.tsx` holds the rule. */
 export type Layout = "desktop" | "phonePortrait" | "phoneLandscape";
@@ -160,6 +161,8 @@ export interface PlayerScreenProps {
    * put in, which is a different box in each layout.
    */
   video: ReactNode;
+  /** Left out, the picture is in the page and both controls are offered. */
+  presentation?: PresentationState;
 }
 
 /**
@@ -222,6 +225,7 @@ function Granted({
   state,
   actions,
   video,
+  presentation,
 }: PlayerScreenProps & { state: GrantedState }) {
   const { channels, viewers, picture, failure, now } = state;
   const find = (number: ChannelNumber | null): ChannelNowNext | null =>
@@ -259,6 +263,7 @@ function Granted({
     touch,
     controls: state.controls,
     open: panel,
+    presentation,
     actions,
   };
   const drawer: ChannelDrawerProps = {

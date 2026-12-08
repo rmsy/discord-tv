@@ -7,7 +7,7 @@ Every fixture scene from `shared/fixtures/`, drawn by `PlayerScreen`. Screen tic
 Run `pnpm dev`, then open:
 
 - `/src/dev/gallery.html` for the list of scenes. The scene that is picked shows in five frames: desktop at 1280 by 800, a phone at 390 by 844, the phone turned sideways at 844 by 390, a small desktop window at 854 by 480 and a narrow one at 480 by 800. The two windows keep the desktop layout (D31). `?scene=noSignal` opens on a scene.
-- `/src/dev/scene.html?scene=noSignal` for one scene filling the window. This is the page inside each frame, and the one to open at a real window size or to take a screenshot of. Add `&touch` for the phone layouts: a window on a computer is worked with a mouse, so it gets the desktop layout however small it is.
+- `/src/dev/scene.html?scene=noSignal` for one scene filling the window. This is the page inside each frame, and the one to open at a real window size or to take a screenshot of. Add `&touch` for the phone layouts: a window on a computer is worked with a mouse, so it gets the desktop layout however small it is. Add `&picture=fullScreen`, `&picture=pictureInPicture` or `&picture=neither` for what the browser is doing with the picture, which the fixtures cannot say; the gallery's "The picture" menu does the same for every frame, and keeps it in the gallery's own address.
 
 The name of a scene is its key in `shared/fixtures/scenes.ts`.
 

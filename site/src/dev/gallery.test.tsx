@@ -92,6 +92,42 @@ describe("the gallery", () => {
     expect(screen.getByText(/Not drawn in design/)).toBeVisible();
   });
 
+  it("shows the picture as the browser would have it", async () => {
+    render(<Gallery initial="playing" />);
+    const picture = screen.getByRole("combobox", { name: "The picture" });
+    expect(picture).toHaveDisplayValue("In the page");
+
+    await userEvent.selectOptions(picture, "In full screen");
+    expect(sources()).toEqual([
+      "scene.html?scene=playing&picture=fullScreen",
+      "scene.html?scene=playing&touch&picture=fullScreen",
+      "scene.html?scene=playing&touch&picture=fullScreen",
+      "scene.html?scene=playing&picture=fullScreen",
+      "scene.html?scene=playing&picture=fullScreen",
+    ]);
+    expect(
+      screen.getByRole("link", { name: "Open it by itself" }),
+    ).toHaveAttribute("href", "scene.html?scene=playing&picture=fullScreen");
+
+    // The address keeps the choice, and changing scene keeps it too.
+    expect(location.search).toBe("?scene=playing&picture=fullScreen");
+    await userEvent.click(screen.getByRole("link", { name: "No signal" }));
+    expect(location.search).toBe("?scene=noSignal&picture=fullScreen");
+    expect(sources()[0]).toBe("scene.html?scene=noSignal&picture=fullScreen");
+
+    await userEvent.selectOptions(picture, "In the page");
+    expect(sources()[0]).toBe("scene.html?scene=noSignal");
+    expect(location.search).toBe("?scene=noSignal");
+  });
+
+  it("opens on the picture the address names", () => {
+    render(<Gallery initial="playing" initialPicture="neither" />);
+    expect(
+      screen.getByRole("combobox", { name: "The picture" }),
+    ).toHaveDisplayValue("In a browser with neither");
+    expect(sources()[0]).toBe("scene.html?scene=playing&picture=neither");
+  });
+
   it("changes scene from the list and keeps the address in step", async () => {
     render(<Gallery />);
     await userEvent.click(screen.getByRole("link", { name: "Server offline" }));
@@ -139,6 +175,14 @@ describe("a scene by itself", () => {
       "data-layout",
       "phonePortrait",
     );
+  });
+
+  it("draws the picture as the address asks", () => {
+    openPhoneSizedWindow();
+    render(<ScenePage name="playing" picture="fullScreen" />);
+    expect(
+      screen.getByRole("button", { name: "Exit full screen" }),
+    ).toBeVisible();
   });
 
   it("points back to the gallery when there is no such scene", () => {
