@@ -14,7 +14,9 @@ export interface PlayerPageProps {
  * the keyboard each add their part to what `usePlayer` gives on the way.
  */
 export function PlayerPage({ touch }: PlayerPageProps) {
-  const { state, actions, engine } = useShortcuts(useTracks(usePlayer()));
+  const { state, actions, engine, video } = useShortcuts(
+    useTracks(usePlayer()),
+  );
   // Nothing to draw until the home server has answered, or failed to.
   if (!state) return null;
   return (
@@ -24,6 +26,7 @@ export function PlayerPage({ touch }: PlayerPageProps) {
       state={state}
       actions={actions}
       video={engine && <Picture engine={engine} />}
+      presentation={video ?? undefined}
     />
   );
 }

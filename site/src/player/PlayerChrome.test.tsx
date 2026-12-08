@@ -10,7 +10,9 @@ import {
 } from "./PlayerChrome";
 import styles from "./PlayerChrome.module.css";
 import css from "./PlayerChrome.module.css?raw";
+import { Icon, type IconName } from "../ui";
 import type { Panel } from "./PlayerScreen";
+import { IN_THE_PAGE, type PresentationState } from "./presentation";
 import { IDLE_MS } from "./useIdle";
 
 // Times are written by the browser's own formatter. Here the viewer is in
@@ -207,6 +209,77 @@ describe("each control calls its action and nothing else", () => {
     await userEvent.click(button(name));
     expect(actions.close).toHaveBeenCalledOnce();
     expect(actions.open).not.toHaveBeenCalled();
+  });
+});
+
+describe("full screen and picture in picture", () => {
+  const present = (change: Partial<PresentationState> = {}) =>
+    draw(scenes.playing, { presentation: { ...IN_THE_PAGE, ...change } });
+  const names = () =>
+    controls()
+      .getAllByRole("button")
+      .map((control) => control.getAttribute("aria-label"));
+  /** The drawing inside a control, to compare with an icon's own. */
+  const drawing = (control: HTMLElement) =>
+    control.querySelector("svg")?.innerHTML;
+  // Drawn apart from the page, so the screen holds only the chrome.
+  const icon = (name: IconName) =>
+    render(<Icon name={name} />, {
+      container: document.createElement("div"),
+    }).container.querySelector("svg")?.innerHTML;
+
+  it("offers both, unpressed, while the picture is in the page", () => {
+    present();
+    expect(names().slice(-2)).toEqual(["Picture in picture", "Full screen"]);
+    expect(button("Picture in picture")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(drawing(button("Full screen"))).toBe(icon("fullScreen"));
+  });
+
+  it("draws the artboards' controls when nobody says", () => {
+    draw(scenes.playing, { presentation: undefined });
+    expect(names().slice(-2)).toEqual(["Picture in picture", "Full screen"]);
+  });
+
+  it("offers to leave full screen while in it", async () => {
+    const { actions } = present({ fullScreen: true });
+    const leave = button("Exit full screen");
+    expect(screen.queryByRole("button", { name: "Full screen" })).toBeNull();
+    expect(drawing(leave)).toBe(icon("exitFullScreen"));
+    // A press is the same request either way: the engine knows which.
+    await userEvent.click(leave);
+    expect(actions.toggleFullScreen).toHaveBeenCalledOnce();
+  });
+
+  it("marks picture in picture as pressed while the picture is in its window", async () => {
+    const { actions } = present({ pictureInPicture: true });
+    const control = button("Picture in picture");
+    expect(control).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(control);
+    expect(actions.togglePictureInPicture).toHaveBeenCalledOnce();
+  });
+
+  it("does both at once", () => {
+    present({ fullScreen: true, pictureInPicture: true });
+    expect(names().slice(-2)).toEqual([
+      "Picture in picture",
+      "Exit full screen",
+    ]);
+    expect(button("Picture in picture")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it.each([
+    [{ canPictureInPicture: false }, ["Full screen"]],
+    [{ canFullScreen: false }, ["Picture in picture"]],
+    [{ canFullScreen: false, canPictureInPicture: false }, []],
+  ])("leaves out what the browser cannot do: %o", (change, left) => {
+    present(change);
+    expect(names()).toEqual(["Mute", "Captions", "Audio track", ...left]);
   });
 });
 

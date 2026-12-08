@@ -15,6 +15,7 @@ import {
 } from "../ui";
 import styles from "./PlayerChrome.module.css";
 import type { Controls, Panel, PlayerActions } from "./PlayerScreen";
+import { IN_THE_PAGE, type PresentationState } from "./presentation";
 import { untilLine } from "./programme";
 import { useIdle } from "./useIdle";
 import { VolumeSlider } from "./VolumeSlider";
@@ -40,6 +41,13 @@ export interface PlayerChromeProps {
    * a menu is marked while it is open (ticket 22).
    */
   open: Panel | null;
+  /**
+   * Whether the page is in full screen and the picture in a window of its
+   * own, and whether the browser can do each. A control the browser cannot
+   * work is not drawn. Left out, the picture is in the page and both are
+   * offered, as the artboards draw it.
+   */
+  presentation?: PresentationState;
   actions: Pick<
     PlayerActions,
     | "setMuted"
@@ -117,6 +125,7 @@ export function PlayerChrome({
   touch,
   controls,
   open,
+  presentation,
   actions,
 }: PlayerChromeProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -160,6 +169,7 @@ export function PlayerChrome({
               volume={volume}
               touch={touch}
               open={open}
+              presentation={presentation}
               actions={actions}
             />
           </div>
@@ -260,10 +270,17 @@ export function UnmutePill({ touch, ...button }: UnmutePillProps) {
 
 type ControlRowProps = Pick<
   PlayerChromeProps,
-  "muted" | "volume" | "touch" | "open" | "actions"
+  "muted" | "volume" | "touch" | "open" | "presentation" | "actions"
 >;
 
-function ControlRow({ muted, volume, touch, open, actions }: ControlRowProps) {
+function ControlRow({
+  muted,
+  volume,
+  touch,
+  open,
+  presentation = IN_THE_PAGE,
+  actions,
+}: ControlRowProps) {
   // "Mute" and the invitation to unmute take each other's place. Focus that
   // was on the one taken away would be left nowhere, so it moves to the other.
   const hadFocus = useRef(false);
@@ -302,16 +319,21 @@ function ControlRow({ muted, volume, touch, open, actions }: ControlRowProps) {
       )}
       <IconButton icon="captions" label="Captions" {...tracks} />
       <IconButton icon="audio" label="Audio track" mark={false} {...tracks} />
-      <IconButton
-        icon="pictureInPicture"
-        label="Picture in picture"
-        onClick={() => actions.togglePictureInPicture()}
-      />
-      <IconButton
-        icon="fullScreen"
-        label="Full screen"
-        onClick={() => actions.toggleFullScreen()}
-      />
+      {presentation.canPictureInPicture && (
+        <IconButton
+          icon="pictureInPicture"
+          label="Picture in picture"
+          aria-pressed={presentation.pictureInPicture}
+          onClick={() => actions.togglePictureInPicture()}
+        />
+      )}
+      {presentation.canFullScreen && (
+        <IconButton
+          icon={presentation.fullScreen ? "exitFullScreen" : "fullScreen"}
+          label={presentation.fullScreen ? "Exit full screen" : "Full screen"}
+          onClick={() => actions.toggleFullScreen()}
+        />
+      )}
     </div>
   );
 }

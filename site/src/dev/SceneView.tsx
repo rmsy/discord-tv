@@ -1,5 +1,6 @@
 import type { Scene } from "@discord-tv/shared/fixtures";
 import type { Layout, PlayerActions } from "../player/PlayerScreen";
+import type { PresentationState } from "../player/presentation";
 import { PlayerScreen } from "../player/PlayerScreen";
 import { CaptionBox } from "../video/Picture";
 import styles from "./SceneView.module.css";
@@ -37,10 +38,17 @@ export interface SceneViewProps {
   scene: Scene;
   layout: Layout;
   touch: boolean;
+  /** Left out, the picture is in the page, as the artboards draw it. */
+  presentation?: PresentationState;
 }
 
 /** One fixture scene drawn by `PlayerScreen`, with a still in place of the video. */
-export function SceneView({ scene, layout, touch }: SceneViewProps) {
+export function SceneView({
+  scene,
+  layout,
+  touch,
+  presentation,
+}: SceneViewProps) {
   const picture = scene.access === "granted" ? scene.picture : null;
   return (
     <PlayerScreen
@@ -48,6 +56,7 @@ export function SceneView({ scene, layout, touch }: SceneViewProps) {
       touch={touch}
       state={scene}
       actions={logged}
+      presentation={presentation}
       video={
         <div className={styles.still} data-on={picture !== null || undefined}>
           <CaptionBox

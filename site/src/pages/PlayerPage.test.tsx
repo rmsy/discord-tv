@@ -263,6 +263,10 @@ function fakeEngine() {
       act(() => set({ playback: "playing" }));
       await settle();
     },
+    /** The browser changes, or says, what it does with the picture. */
+    presents(change: Partial<VideoState>) {
+      act(() => set(change));
+    },
     /** The browser will not start the picture by itself. */
     holds() {
       act(() => set({ playback: "paused" }));
@@ -433,6 +437,17 @@ describe("sound", () => {
     await press("Picture in picture");
     expect(video.engine.toggleFullScreen).toHaveBeenCalledOnce();
     expect(video.engine.togglePictureInPicture).toHaveBeenCalledOnce();
+  });
+
+  it("tells the controls what the browser does with the picture", async () => {
+    await watching();
+    video.presents({ fullScreen: true, canPictureInPicture: false });
+    expect(
+      screen.getByRole("button", { name: "Exit full screen" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Picture in picture" }),
+    ).toBeNull();
   });
 });
 

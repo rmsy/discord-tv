@@ -1,6 +1,6 @@
 import { scenes } from "@discord-tv/shared/fixtures";
 import { useLayout, useTouch } from "../App";
-import { isSceneName } from "./sceneList";
+import { isSceneName, presentations, type PresentationName } from "./sceneList";
 import { SceneView } from "./SceneView";
 
 export interface ScenePageProps {
@@ -8,13 +8,19 @@ export interface ScenePageProps {
   name: string | null;
   /** Take the window for a touch screen, as the gallery's phone frames ask. */
   touch?: boolean;
+  /** What the browser is doing with the picture, as the address says. */
+  picture?: PresentationName;
 }
 
 /**
  * One scene filling the window, in the layout the rule in `App.tsx` gives a
  * window of that size. The gallery shows this page in each of its frames.
  */
-export function ScenePage({ name, touch: asked = false }: ScenePageProps) {
+export function ScenePage({
+  name,
+  touch: asked = false,
+  picture = "inThePage",
+}: ScenePageProps) {
   const real = useTouch();
   const touch = asked || real;
   const layout = useLayout(touch);
@@ -26,5 +32,12 @@ export function ScenePage({ name, touch: asked = false }: ScenePageProps) {
       </p>
     );
   }
-  return <SceneView scene={scenes[name]} layout={layout} touch={touch} />;
+  return (
+    <SceneView
+      scene={scenes[name]}
+      layout={layout}
+      touch={touch}
+      presentation={presentations[picture].presentation}
+    />
+  );
 }

@@ -156,6 +156,31 @@ describe("the desktop layout", () => {
     });
   });
 
+  it("tells the chrome what the browser does with the picture", () => {
+    const presentation = {
+      fullScreen: true,
+      pictureInPicture: false,
+      canFullScreen: true,
+      canPictureInPicture: false,
+    };
+    render(
+      <PlayerScreen
+        layout="desktop"
+        touch={false}
+        state={scenes.playing}
+        actions={actions}
+        video={null}
+        presentation={presentation}
+      />,
+    );
+    expect(given.PlayerChrome?.presentation).toBe(presentation);
+  });
+
+  it("leaves the chrome to draw the artboards' controls when nobody says", () => {
+    draw(scenes.playing);
+    expect(given.PlayerChrome?.presentation).toBeUndefined();
+  });
+
   it("starts muted and hides the chrome as the state says", () => {
     draw(scenes.muted);
     expect(given.PlayerChrome?.muted).toBe(true);
