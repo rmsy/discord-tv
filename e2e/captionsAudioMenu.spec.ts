@@ -102,13 +102,11 @@ async function addSceneWithoutProgramme(page: Page) {
   });
 }
 
-/** How far above the controls the menu ends in a scene, once it is still. */
-async function menuGap(page: Page, scene: string) {
+/** Opens a scene and waits for its menu to be still. */
+async function openMenu(page: Page, scene: string) {
   await page.goto(origin + sceneUrl(scene));
   const menu = page.getByRole("dialog", { name: "Captions and audio" });
-  const controls = page.getByRole("group", { name: "Controls" });
   await expect(menu).toBeVisible();
-  await expect(controls).toBeVisible();
 
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -118,6 +116,14 @@ async function menuGap(page: Page, scene: string) {
       .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
     await Promise.allSettled(ending.map((animation) => animation.finished));
   });
+  return menu;
+}
+
+/** How far above the controls the menu ends in a scene, once it is still. */
+async function menuGap(page: Page, scene: string) {
+  const menu = await openMenu(page, scene);
+  const controls = page.getByRole("group", { name: "Controls" });
+  await expect(controls).toBeVisible();
   const [menuBox, controlsBox] = await Promise.all([
     menu.boundingBox(),
     controls.boundingBox(),
@@ -148,5 +154,68 @@ for (const [width, height] of [
     await expect(page.getByText("55.12 EMLW")).toBeVisible();
     await expect(progressRow(page)).toHaveCount(0);
     expect(withoutProgramme).toBeCloseTo(withProgramme, 0);
+  });
+}
+
+// D30's longest audio label does not fit a column of the menu. It runs onto
+// a second line, whole, and every other entry keeps the row's own height.
+for (const [width, height] of [
+  [1280, 800],
+  [854, 480],
+] as const) {
+  test(`the longest audio label shows in full on two lines (${width} by ${height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const menu = await openMenu(page, "captionsAudioEveryLabel");
+
+    const entries = await menu.getByRole("button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const title = button.querySelector("[data-wrap]");
+        if (!title) throw new Error(`${button.textContent} cannot wrap`);
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        // An engine may add an empty box where a line breaks: skip it.
+        const lines = new Set(
+          [...range.getClientRects()]
+            .filter(({ width }) => width > 0)
+            .map(({ top }) => Math.round(top)),
+        );
+        const row = button.getBoundingClientRect();
+        const box = title.getBoundingClientRect();
+        return {
+          label: title.textContent,
+          height: row.height,
+          lines: lines.size,
+          whole:
+            title.scrollWidth <= title.clientWidth &&
+            title.scrollHeight <= title.clientHeight &&
+            box.top >= row.top &&
+            box.bottom <= row.bottom,
+        };
+      }),
+    );
+    const rowHeight = await menu.evaluate((element) =>
+      parseFloat(getComputedStyle(element).getPropertyValue("--row-option")),
+    );
+
+    expect(entries.map(({ label }) => label)).toEqual([
+      "Off",
+      "English",
+      "English",
+      "English 2",
+      "Audio",
+      "Descriptive audio (Spanish)",
+    ]);
+    for (const entry of entries) {
+      expect(entry.whole, entry.label).toBe(true);
+      if (entry.label === "Descriptive audio (Spanish)") {
+        expect(entry.lines, entry.label).toBe(2);
+        expect(entry.height, entry.label).toBeGreaterThan(rowHeight - 0.5);
+      } else {
+        expect(entry.lines, entry.label).toBe(1);
+        expect(entry.height, entry.label).toBeCloseTo(rowHeight, 0);
+      }
+    }
   });
 }

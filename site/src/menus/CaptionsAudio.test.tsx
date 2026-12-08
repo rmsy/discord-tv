@@ -149,6 +149,11 @@ describe("what the menu lists", () => {
     ]);
   });
 
+  it("lets every label run onto a second line, as D30's longest needs", () => {
+    draw({ tracks: streamTracks.everyAudioLabel, audioTrack: "audio-4" });
+    expect(wrapping()).toEqual(everyLabel);
+  });
+
   it("tells apart a caption track and an audio track with the same id", () => {
     const same = { id: "1", label: "English", language: "en" };
     draw({
@@ -163,6 +168,18 @@ describe("what the menu lists", () => {
     expect(entries("Audio")).toEqual([["English", true]]);
   });
 });
+
+/** The labels that may run onto a second line, in order. */
+const wrapping = () =>
+  [...document.querySelectorAll("[data-wrap]")].map(
+    (label) => label.textContent,
+  );
+
+const { captions, audio } = streamTracks.everyAudioLabel;
+const everyLabel = [
+  "Off",
+  ...[...captions, ...audio].map(({ label }) => label),
+];
 
 describe("choosing", () => {
   it("asks for the caption track and moves the check", async () => {
@@ -294,6 +311,18 @@ describe("the two columns on their own", () => {
       column("Captions").getByRole("button", { name: "English" }),
     );
     expect(setCaptionTrack).toHaveBeenCalledExactlyOnceWith("cc1");
+  });
+
+  it("let every label run onto a second line", () => {
+    render(
+      <TrackChoices
+        tracks={streamTracks.everyAudioLabel}
+        captionTrack={null}
+        audioTrack="audio-1"
+        actions={actions()}
+      />,
+    );
+    expect(wrapping()).toEqual(everyLabel);
   });
 });
 

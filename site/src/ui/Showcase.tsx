@@ -59,7 +59,14 @@ const drawerTabs = [
   { id: "favorites", label: "Favorites" },
 ] as const;
 
-const captionChoices = ["Off", "English", "Spanish"] as const;
+// The last is long enough to wrap in the popover, as a long audio label
+// does in the player's menu.
+const captionChoices = [
+  "Off",
+  "English",
+  "Spanish",
+  "Spanish, with descriptions of sounds and music",
+] as const;
 
 export interface ShowcaseProps {
   /** The overlays that start open. */
@@ -110,6 +117,7 @@ export function Showcase({ open = [] }: ShowcaseProps) {
           title={choice}
           selected={choice === captions}
           onClick={() => setCaptions(choice)}
+          wrap
         />
       ))}
     </div>

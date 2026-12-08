@@ -48,8 +48,3 @@
   font-size: var(--text-meta);
   font-weight: var(--weight-regular);
 }
-
-.label {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}

@@ -394,6 +394,19 @@ describe("ListRow", () => {
     );
   });
 
+  it("lets its title wrap only when asked to", () => {
+    render(
+      <>
+        <ListRow size="option" title="Descriptive audio (Spanish)" wrap />
+        <ListRow size="option" title="English" />
+      </>,
+    );
+    expect(screen.getByText("Descriptive audio (Spanish)")).toHaveAttribute(
+      "data-wrap",
+    );
+    expect(screen.getByText("English")).not.toHaveAttribute("data-wrap");
+  });
+
   it("keeps a trailing control beside the row, not inside its button", async () => {
     const user = userEvent.setup();
     const onRow = vi.fn();
