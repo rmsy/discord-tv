@@ -17,6 +17,13 @@ jobs:
     name: Lint, typecheck, unit tests, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # The Caddy that ops/validate.sh checks ops/Caddyfile with. Ubuntu's own
+      # is years old. To move to a newer one, change both: the release's page
+      # shows the digest beside caddy_VERSION_linux_amd64.tar.gz.
+      # https://github.com/caddyserver/caddy/releases
+      CADDY_VERSION: 2.11.9
+      CADDY_SHA256: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -39,6 +46,27 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # The archive is kept, not the program in it, so that its digest is
+      # checked on every run and not only on the run that downloads it.
+      - uses: actions/cache@v6
+        with:
+          path: ~/caddy
+          key: caddy-${{ env.CADDY_VERSION }}-linux-amd64
+      - name: Install Caddy
+        timeout-minutes: 3
+        run: |
+          mkdir -p ~/caddy && cd ~/caddy
+          archive=caddy_${CADDY_VERSION}_linux_amd64.tar.gz
+          [ -f "$archive" ] || curl --fail --silent --show-error --location --retry 3 --retry-all-errors --remote-name \
+            "https://github.com/caddyserver/caddy/releases/download/v$CADDY_VERSION/$archive"
+          echo "$CADDY_SHA256  $archive" | sha256sum --check
+          sudo tar -xzf "$archive" -C /usr/local/bin --no-same-owner caddy
+          caddy version
+      # Starts the home server, the fake device and Caddy on this runner only,
+      # and stops them again. Nothing is deployed.
+      - name: Check the deployment files
+        timeout-minutes: 5
+        run: ops/validate.sh
       - run: pnpm build
 
   e2e:
