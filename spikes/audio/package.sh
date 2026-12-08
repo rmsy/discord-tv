@@ -12,7 +12,7 @@
 #                    output Chrome would not play with captions on; see the
 #                    findings.
 #   A53CC=0|1        VideoToolbox only: carry the broadcast's captions (default 1)
-#   DESCRIPTIVE=2    tracks to label "Descriptive audio" beyond the ones ffmpeg
+#   DESCRIPTIVE=2    tracks to mark as descriptive audio beyond the ones ffmpeg
 #                    sees marked, counted from 0 in ffprobe's order ("2", "1,2").
 #                    13.1's third track is 2. probe-results.json says which.
 #   TONES=1          mix a different quiet tone into each track (440 Hz, 880 Hz,
@@ -96,7 +96,12 @@ for i in "${!tracks[@]}"; do
   # DESCRIPTIVE: tracks the PMT marks as descriptive where ffmpeg does not see
   # it (the AC-3 descriptor's bsmod; see probe.py).
   if [ "$visual_impaired" = "1" ] || [[ ",${DESCRIPTIVE:-}," == *",$i,"* ]]; then
-    name="Descriptive audio"
+    # D30 in docs/requirements.md: a descriptive track names its language
+    # only when it has one and it is not English.
+    case "$tag" in
+    en | und) name="Descriptive audio" ;;
+    *) name="Descriptive audio ($name)" ;;
+    esac
     characteristics=',CHARACTERISTICS="public.accessibility.describes-video"'
   fi
   # NAME must be unique within the group. A repeat gets a number.
