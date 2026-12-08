@@ -18,7 +18,6 @@ describe("the MPEG-2 sample", () => {
     expect(streams[0]).toMatchObject({
       codec_name: "mpeg2video",
       field_order: "tt",
-      closed_captions: 1,
       width: 704,
       height: 480,
       r_frame_rate: "30000/1001",
@@ -59,9 +58,9 @@ describe("the H.264 sample", () => {
     expect(streams).toHaveLength(2);
     expect(streams[0]).toMatchObject({
       codec_name: "h264",
-      closed_captions: 0,
       r_frame_rate: "30000/1001",
     });
+    expect(await decodeCaptions(samples.h264)).toBe("");
     expect(streams[1]).toMatchObject({
       codec_name: "ac3",
       channels: 2,

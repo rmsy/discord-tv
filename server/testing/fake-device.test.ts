@@ -64,11 +64,18 @@ const PLACEHOLDER = "http://hdhr-1234abcd.local";
 
 let fake: FakeDevice;
 let leave: AbortController;
+/**
+ * Node closes a reply's connection once nothing refers to the reply, which
+ * would free its tuner in the middle of a test. Every stream is kept here
+ * until the test ends.
+ */
+let streams: Response[];
 
 beforeAll(() => ensureSamples(), 120_000);
 beforeEach(async () => {
   fake = await startFakeDevice();
   leave = new AbortController();
+  streams = [];
 });
 afterEach(async () => {
   leave.abort();
@@ -76,8 +83,12 @@ afterEach(async () => {
 });
 
 /** Asks for a stream. The connection stays open until the test ends. */
-function tune(path: string): Promise<Response> {
-  return fetch(`${fake.streamUrl}${path}`, { signal: leave.signal });
+async function tune(path: string): Promise<Response> {
+  const response = await fetch(`${fake.streamUrl}${path}`, {
+    signal: leave.signal,
+  });
+  streams.push(response);
+  return response;
 }
 
 async function status(): Promise<TunerStatus[]> {
