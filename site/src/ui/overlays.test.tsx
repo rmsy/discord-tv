@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BottomSheet } from "./BottomSheet";
 import { Drawer } from "./Drawer";
 import { Popover } from "./Popover";
 import { Scrim } from "./Scrim";
 import { TabPanel, Tabs } from "./Tabs";
-import { addStyle, endAnimation, pageKeys } from "./testing";
+import { pageKeys, stubAnimations } from "./testing";
 
 type Render = (open: boolean, onClose: () => void) => ReactNode;
 
@@ -359,8 +359,11 @@ describe("leaving", () => {
     vi.useRealTimers();
   });
 
-  const animateOverlays = () =>
-    addStyle("[role=dialog] { animation-name: leave; }");
+  let animations: ReturnType<typeof stubAnimations>;
+  beforeEach(() => {
+    animations = stubAnimations();
+  });
+  const animateOverlays = () => animations.fadeOnLeaving(200);
 
   const popover = (open: boolean) => (
     <Popover open={open} label="Watching" onClose={() => undefined}>
@@ -371,6 +374,8 @@ describe("leaving", () => {
   it("stays in the page, out of reach, until its animation ends", () => {
     animateOverlays();
     const { rerender } = render(popover(true));
+    const join = screen.getByText("Join");
+    animations.fade(join, 200);
     rerender(popover(false));
 
     const dialog = screen.getByRole("dialog", { hidden: true });
@@ -378,9 +383,9 @@ describe("leaving", () => {
     expect(dialog).toHaveAttribute("data-leaving");
 
     // An animation ending inside it is not its own.
-    endAnimation(screen.getByText("Join"));
+    animations.end(join);
     expect(dialog).toBeInTheDocument();
-    endAnimation(dialog);
+    animations.end(dialog);
     expect(dialog).not.toBeInTheDocument();
   });
 
@@ -477,7 +482,7 @@ describe("leaving", () => {
       expect(dialog).toHaveAttribute("aria-label", "9.1");
       expect(within(dialog).getAllByText("9.1")).toHaveLength(copies);
 
-      endAnimation(dialog);
+      animations.end(dialog);
       expect(dialog).not.toBeInTheDocument();
       rerender(draw("7.1"));
       expect(screen.getByRole("dialog")).toHaveTextContent(

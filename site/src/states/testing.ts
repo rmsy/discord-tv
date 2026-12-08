@@ -1,72 +1,37 @@
-import { vi } from "vitest";
-
-/** What a test sees of an animation the handoff asked the browser for. */
-export interface PlayedAnimation {
-  element: HTMLElement;
-  keyframes: Keyframe[];
-  options: KeyframeAnimationOptions;
-  playState: AnimationPlayState;
-  /** At its start, and staying there until finished by hand. */
-  currentTime: number;
-  effect: { getComputedTiming: () => { endTime: number } };
-  addEventListener: (type: "finish" | "cancel", listener: () => void) => void;
-  cancel: () => void;
-  /** Ends it, as the browser does when its time is up. */
-  finish: () => void;
-}
+import { onTestFinished, vi } from "vitest";
+// A test helper, so it may use ui/'s test helpers as the tests do.
+// eslint-disable-next-line no-restricted-imports
+import { stubAnimations } from "../ui/testing";
 
 /**
  * jsdom cannot animate an element from script. This stands in for the
- * browser, `animate` and `getAnimations` both, and keeps every animation
- * asked for, to be finished by hand. Call the returned `restore` after the
- * test.
+ * browser, `animate` and `getAnimations` both, for one test, and keeps every
+ * animation asked for in `played`, to be finished by hand. `restore` takes
+ * both away before the test ends.
  */
 export function stubAnimate() {
-  const played: PlayedAnimation[] = [];
-  const animate = vi.fn(function (
+  const animations = stubAnimations();
+  function animate(
     this: HTMLElement,
     keyframes: Keyframe[],
     options: KeyframeAnimationOptions,
   ) {
-    const listeners = {
-      finish: [] as (() => void)[],
-      cancel: [] as (() => void)[],
-    };
-    const end = (state: "finished" | "idle", type: "finish" | "cancel") => {
-      animation.playState = state;
-      listeners[type].forEach((listener) => listener());
-    };
-    const animation: PlayedAnimation = {
-      element: this,
-      keyframes,
-      options,
-      playState: "running",
-      currentTime: 0,
-      effect: {
-        getComputedTiming: () => ({ endTime: Number(options.duration ?? 0) }),
-      },
-      addEventListener: (type, listener) => listeners[type].push(listener),
-      cancel: vi.fn(() => end("idle", "cancel")),
-      finish: () => end("finished", "finish"),
-    };
-    played.push(animation);
-    return animation;
+    return animations.play(this, keyframes, options);
+  }
+  Object.defineProperty(HTMLElement.prototype, "animate", {
+    value: animate,
+    configurable: true,
+    writable: true,
   });
-  function getAnimations(this: HTMLElement) {
-    return played.filter(({ element }) => element === this);
-  }
-  for (const [name, value] of Object.entries({ animate, getAnimations })) {
-    Object.defineProperty(HTMLElement.prototype, name, {
-      value,
-      configurable: true,
-      writable: true,
-    });
-  }
+  const unstub = () => {
+    Reflect.deleteProperty(HTMLElement.prototype, "animate");
+  };
+  onTestFinished(unstub);
   return {
-    played,
+    played: animations.played,
     restore: () => {
-      Reflect.deleteProperty(HTMLElement.prototype, "animate");
-      Reflect.deleteProperty(HTMLElement.prototype, "getAnimations");
+      unstub();
+      animations.restore();
     },
   };
 }

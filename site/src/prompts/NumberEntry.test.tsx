@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addStyle } from "../ui/testing";
+import { stubAnimations } from "../ui/testing";
 import { NumberEntry } from "./NumberEntry";
 import css from "./NumberEntry.module.css?raw";
 
@@ -8,8 +8,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const fadeOnLeaving = () =>
-  addStyle("[data-leaving] { transition-duration: 0.2s; }");
+/** Gives the entry the fade its stylesheet plays as it leaves. */
+function fadeOnLeaving() {
+  const animations = stubAnimations();
+  animations.fadeOnLeaving(200);
+  return animations;
+}
 
 describe("Channel number entry", () => {
   it("draws nothing while no number is being typed", () => {
@@ -33,7 +37,7 @@ describe("Channel number entry", () => {
   });
 
   it("fades the last digits when entry ends, then leaves the page", () => {
-    fadeOnLeaving();
+    const animations = fadeOnLeaving();
     const { rerender, container } = render(<NumberEntry digits="20" />);
     const entry = container.firstElementChild;
     expect(entry).not.toHaveAttribute("data-leaving");
@@ -42,7 +46,7 @@ describe("Channel number entry", () => {
     expect(screen.getByText("20")).toBeInTheDocument();
     expect(entry).toHaveAttribute("data-leaving");
 
-    fireEvent.transitionEnd(entry!);
+    animations.end(entry!);
     expect(container).toBeEmptyDOMElement();
   });
 

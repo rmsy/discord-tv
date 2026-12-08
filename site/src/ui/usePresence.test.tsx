@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addStyle, endAnimation } from "./testing";
+import { stubAnimations } from "./testing";
 import { useHeld, usePresence, type PresenceOptions } from "./usePresence";
 
 afterEach(() => {
@@ -25,71 +25,17 @@ function Note({ text, leave }: { text: string | null } & PresenceOptions) {
   );
 }
 
-const fade = (rule: string) => addStyle(`[data-leaving] { ${rule} }`);
-
-/** A fade as the browser lists it: one of `element.getAnimations()`. */
-class Fade {
-  playState: AnimationPlayState = "running";
-  effect: { getComputedTiming: () => ComputedEffectTiming };
-  cancel = vi.fn(() => this.end("idle", "cancel"));
-  private listeners: { type: string; listener: () => void }[] = [];
-
-  constructor(
-    readonly element: Element,
-    endTime: number,
-    public currentTime = 0,
-  ) {
-    this.effect = { getComputedTiming: () => ({ endTime }) };
-  }
-
-  addEventListener(type: string, listener: () => void) {
-    this.listeners.push({ type, listener });
-  }
-
-  finish() {
-    this.end("finished", "finish");
-  }
-
-  private end(state: AnimationPlayState, type: string) {
-    this.playState = state;
-    for (const each of this.listeners) if (each.type === type) each.listener();
-  }
-}
-
-describe("usePresence, where the page lists an element's animations", () => {
-  let fades: Fade[];
-  /** Gives each element that leaves these fades, as CSS would. */
-  let styled: (element: Element) => Fade[];
-  let styledPlayed: boolean;
-
+describe("usePresence", () => {
+  let animations: ReturnType<typeof stubAnimations>;
   beforeEach(() => {
-    fades = [];
-    styled = () => [];
-    styledPlayed = false;
-    Object.defineProperty(HTMLElement.prototype, "getAnimations", {
-      configurable: true,
-      value: function (this: HTMLElement) {
-        // The stylesheet's fades begin when it starts to leave.
-        if (this.hasAttribute("data-leaving") && !styledPlayed) {
-          styledPlayed = true;
-          fades.push(...styled(this));
-        }
-        return fades.filter(({ element }) => element === this);
-      },
-    });
-  });
-  afterEach(() => {
-    Reflect.deleteProperty(HTMLElement.prototype, "getAnimations");
+    animations = stubAnimations();
   });
 
   /** Plays a fade from script, as `Tuning` does. */
   const play =
-    (length: number) =>
-    (element: HTMLElement): Animation => {
-      const fade = new Fade(element, length);
-      fades.push(fade);
-      return fade as unknown as Animation;
-    };
+    (duration: number) =>
+    (element: HTMLElement): Animation =>
+      animations.fade(element, duration) as unknown as Animation;
 
   it("keeps an element faded by an animation played from script until it finishes", () => {
     const { rerender } = render(<Note text="Hello" leave={play(850)} />);
@@ -97,37 +43,55 @@ describe("usePresence, where the page lists an element's animations", () => {
 
     const note = screen.getByText("Hello");
     expect(note).toHaveAttribute("data-leaving");
-    expect(fades).toHaveLength(1);
+    expect(animations.played).toHaveLength(1);
     expect(note).toBeInTheDocument();
 
-    act(() => fades[0]?.finish());
+    act(() => animations.played[0]?.finish());
     expect(note).not.toBeInTheDocument();
+  });
+
+  it("keeps an element faded by its stylesheet until the fade ends", () => {
+    animations.fadeOnLeaving(200);
+    const { rerender } = render(<Note text="Hello" />);
+    rerender(<Note text={null} />);
+
+    const note = screen.getByText("Hello");
+    expect(note).toHaveAttribute("data-leaving");
+    animations.end(note);
+    expect(note).not.toBeInTheDocument();
+  });
+
+  it("does not wait for what plays inside it", () => {
+    const { rerender, container } = render(<Note text="Hello" />);
+    animations.fade(screen.getByText("inside"), 200);
+    rerender(<Note text={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("waits for every fade the element plays, not the first to end", () => {
     const leave = play(850);
-    styled = (element) => [new Fade(element, 250)];
+    animations.fadeOnLeaving(250);
     const { rerender } = render(<Note text="Hello" leave={leave} />);
     rerender(<Note text={null} leave={leave} />);
     const note = screen.getByText("Hello");
+    const [fromScript, fromStyle] = animations.played;
 
-    act(() => fades[1]?.finish());
+    act(() => fromStyle?.finish());
     expect(note).toBeInTheDocument();
-    act(() => fades[0]?.finish());
+    act(() => fromScript?.finish());
     expect(note).not.toBeInTheDocument();
   });
 
   it("waits for the fade that replaces one cut short", () => {
-    styled = (element) => [new Fade(element, 250)];
+    animations.fadeOnLeaving(250);
     const { rerender } = render(<Note text="Hello" />);
     rerender(<Note text={null} />);
     const note = screen.getByText("Hello");
 
     // As when a transition is retargeted: the old one is cancelled and a
     // new one takes over.
-    const retargeted = new Fade(note, 250);
-    fades.push(retargeted);
-    act(() => fades[0]?.cancel());
+    const retargeted = animations.fade(note, 250);
+    act(() => animations.played[0]?.cancel());
     expect(note).toBeInTheDocument();
     act(() => retargeted.finish());
     expect(note).not.toBeInTheDocument();
@@ -138,8 +102,8 @@ describe("usePresence, where the page lists an element's animations", () => {
     rerender(<Note text={null} leave={play(850)} />);
     rerender(<Note text={null} leave={play(850)} />);
 
-    expect(fades).toHaveLength(1);
-    expect(fades[0]?.cancel).not.toHaveBeenCalled();
+    expect(animations.played).toHaveLength(1);
+    expect(animations.played[0]?.cancel).not.toHaveBeenCalled();
   });
 
   it("lets it go at twice the length of a fade that never ends", () => {
@@ -158,10 +122,49 @@ describe("usePresence, where the page lists an element's animations", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("waits for the fade that replaces one cut short for as long as it plays", () => {
+    vi.useFakeTimers();
+    animations.fadeOnLeaving(100);
+    const { rerender, container } = render(<Note text="Hello" />);
+    rerender(<Note text={null} />);
+    const note = screen.getByText("Hello");
+
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    animations.fade(note, 400);
+    act(() => animations.played[0]?.cancel());
+    act(() => {
+      vi.advanceTimersByTime(799);
+    });
+    expect(note).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("counts a fade played slower as the longer time it takes", () => {
+    vi.useFakeTimers();
+    const { rerender, container } = render(<Note text="Hello" />);
+    animations.fade(screen.getByText("Hello"), 200).playbackRate = 0.25;
+    rerender(<Note text={null} />);
+
+    act(() => {
+      vi.advanceTimersByTime(1599);
+    });
+    expect(screen.getByText("Hello")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("counts only the time a fade has left", () => {
     vi.useFakeTimers();
-    styled = (element) => [new Fade(element, 250, 150)];
     const { rerender, container } = render(<Note text="Hello" />);
+    const fading = animations.fade(screen.getByText("Hello"), 250);
+    fading.currentTime = 150;
     rerender(<Note text={null} />);
 
     act(() => {
@@ -175,12 +178,10 @@ describe("usePresence, where the page lists an element's animations", () => {
   });
 
   it("lets it go at once with only fades that are over or never end", () => {
-    styled = (element) => {
-      const over = new Fade(element, 250);
-      over.finish();
-      return [over, new Fade(element, Infinity)];
-    };
     const { rerender, container } = render(<Note text="Hello" />);
+    const note = screen.getByText("Hello");
+    animations.fade(note, 250).finish();
+    animations.fade(note, Infinity);
     rerender(<Note text={null} />);
     expect(container).toBeEmptyDOMElement();
   });
@@ -193,6 +194,30 @@ describe("usePresence, where the page lists an element's animations", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("lets it go at once where the page cannot list animations", () => {
+    animations.restore();
+    animations.fadeOnLeaving(200);
+    const { rerender, container } = render(<Note text="Hello" />);
+    rerender(<Note text={null} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("brings back an element faded by its stylesheet when it opens again while leaving", () => {
+    vi.useFakeTimers();
+    animations.fadeOnLeaving(200);
+    const { rerender } = render(<Note text="Hello" />);
+    rerender(<Note text={null} />);
+    rerender(<Note text="Again" />);
+
+    const note = screen.getByText("Again");
+    expect(note).not.toHaveAttribute("data-leaving");
+    act(() => {
+      vi.runAllTimers();
+    });
+    act(() => animations.played[0]?.finish());
+    expect(note).toBeInTheDocument();
+  });
+
   it("cancels what it played and stays when it opens again while leaving", () => {
     vi.useFakeTimers();
     const leave = play(850);
@@ -201,85 +226,7 @@ describe("usePresence, where the page lists an element's animations", () => {
     rerender(<Note text="Again" leave={leave} />);
 
     const note = screen.getByText("Again");
-    expect(fades[0]?.cancel).toHaveBeenCalled();
-    expect(note).not.toHaveAttribute("data-leaving");
-    act(() => {
-      vi.runAllTimers();
-    });
-    expect(note).toBeInTheDocument();
-  });
-});
-
-describe("usePresence, where the page cannot list animations (jsdom)", () => {
-  it("keeps an element that is not a dialog until its transition ends", () => {
-    fade("transition-duration: 0.2s;");
-    const { rerender } = render(<Note text="Hello" />);
-    rerender(<Note text={null} />);
-
-    const note = screen.getByText("Hello");
-    expect(note).toHaveAttribute("data-leaving");
-    // A transition ending inside it is not its own.
-    fireEvent.transitionEnd(screen.getByText("inside"));
-    expect(note).toBeInTheDocument();
-    fireEvent.transitionEnd(note);
-    expect(note).not.toBeInTheDocument();
-  });
-
-  it("keeps it until its animation ends", () => {
-    fade("animation-name: leave;");
-    const { rerender } = render(<Note text="Hello" />);
-    rerender(<Note text={null} />);
-
-    const note = screen.getByText("Hello");
-    expect(note).toHaveAttribute("data-leaving");
-    endAnimation(note);
-    expect(note).not.toBeInTheDocument();
-  });
-
-  it("waits for its animation, not a transition that ends first", () => {
-    fade("animation-name: leave; transition-duration: 0.1s;");
-    const { rerender } = render(<Note text="Hello" />);
-    rerender(<Note text={null} />);
-
-    const note = screen.getByText("Hello");
-    fireEvent.transitionEnd(note);
-    expect(note).toBeInTheDocument();
-    endAnimation(note);
-    expect(note).not.toBeInTheDocument();
-  });
-
-  it("lets it go when no fade reports its end", () => {
-    fade("transition-duration: 0.2s;");
-    vi.useFakeTimers();
-    const { rerender, container } = render(<Note text="Hello" />);
-    rerender(<Note text={null} />);
-    expect(screen.getByText("Hello")).toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(399);
-    });
-    expect(screen.getByText("Hello")).toBeInTheDocument();
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("lets it go at once when it has no fade to play", () => {
-    fade("transition-duration: 0s, 0s;");
-    const { rerender, container } = render(<Note text="Hello" />);
-    rerender(<Note text={null} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("brings it straight back when it opens again while leaving", () => {
-    fade("transition-duration: 0.2s;");
-    vi.useFakeTimers();
-    const { rerender } = render(<Note text="Hello" />);
-    rerender(<Note text={null} />);
-    rerender(<Note text="Again" />);
-
-    const note = screen.getByText("Again");
+    expect(animations.played[0]?.cancel).toHaveBeenCalled();
     expect(note).not.toHaveAttribute("data-leaving");
     act(() => {
       vi.runAllTimers();
