@@ -16,14 +16,27 @@ const serverImportMessage =
 /**
  * Code outside site/src/ui/ reaches the primitives only through the folder's
  * index, which loads the font, the tokens and the page defaults first and so
- * keeps the `base` CSS layer under `ui`. Only the text of the import is seen,
- * so `up` matches how the linted files write the way to site/src/. `also`
- * names one more file in ui/ that they may import.
+ * keeps the `base` CSS layer under `ui`. Tests may also use ui/'s test
+ * helpers. `glob` names the linted files without their extension. Only the
+ * text of the import is seen, so `up` matches how they write the way to
+ * site/src/. `also` names more files in ui/ that they may import.
  */
-function primitivesOnlyFromIndex(up, also) {
-  const allowed = also ? `(index|${also})` : "index";
+function primitivesOnlyFromIndex({ glob, ignores = [], up, also = [] }) {
+  const tests = `${glob}.test.{ts,tsx}`;
+  return [
+    {
+      files: [`${glob}.{ts,tsx}`],
+      ignores: [...ignores, tests],
+      rules: importsFromUi(up, also),
+    },
+    { files: [tests], ignores, rules: importsFromUi(up, [...also, "testing"]) },
+  ];
+}
+
+function importsFromUi(up, also) {
+  const allowed = ["index", ...also].join("|");
   const pattern = new RegExp(
-    `^${up}(ui/(?!${allowed}(\\.[jt]sx?)?$).|styles(/|$))`,
+    `^${up}(ui/(?!(${allowed})(\\.[jt]sx?)?$).|styles(/|$))`,
     "u",
   );
   const message = "Import the design primitives from site/src/ui.";
@@ -64,20 +77,18 @@ export default defineConfig(
       "jsx-a11y/media-has-caption": "off",
     },
   },
-  {
-    files: ["site/src/*.{ts,tsx}"],
-    rules: primitivesOnlyFromIndex("\\./"),
-  },
-  {
-    files: ["site/src/*/**/*.{ts,tsx}"],
+  ...primitivesOnlyFromIndex({ glob: "site/src/*", up: "\\./" }),
+  ...primitivesOnlyFromIndex({
+    glob: "site/src/*/**/*",
     ignores: ["site/src/ui/**"],
-    rules: primitivesOnlyFromIndex("(\\.\\./)+"),
-  },
-  {
-    // The scene gallery shows the primitives' own showcase.
-    files: ["site/src/dev/**/*.{ts,tsx}"],
-    rules: primitivesOnlyFromIndex("(\\.\\./)+", "Showcase"),
-  },
+    up: "(\\.\\./)+",
+  }),
+  // The scene gallery shows the primitives' own showcase.
+  ...primitivesOnlyFromIndex({
+    glob: "site/src/dev/**/*",
+    up: "(\\.\\./)+",
+    also: ["Showcase"],
+  }),
   {
     // server/core/ stays pure: no I/O, no clock of its own, no environment.
     files: ["server/core/**/*.ts"],
