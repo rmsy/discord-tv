@@ -9,7 +9,7 @@ import {
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addStyle, endAnimation } from "../ui/testing";
+import { stubAnimations } from "../ui/testing";
 import { GUIDE_SHEET_ID, GuideSheet, type GuideSheetProps } from "./GuideSheet";
 
 // Times are written by the browser's own formatter. Here the viewer is in
@@ -99,7 +99,8 @@ it("draws nothing while it is closed", () => {
 
 describe("while it slides away", () => {
   it("still shows the day it was on, with its rows, until it has gone", () => {
-    addStyle("[role=dialog] { animation-name: leave; }");
+    const animations = stubAnimations();
+    animations.fadeOnLeaving(200);
     const { props, rerender } = sheet({ guide: tomorrow });
     const titles = programmes().map((button) => button.textContent);
     rerender(<GuideSheet {...props} guide={null} />);
@@ -124,7 +125,7 @@ describe("while it slides away", () => {
         .map((button) => button.textContent),
     ).toEqual(titles);
 
-    endAnimation(dialog);
+    animations.end(dialog);
     expect(dialog).not.toBeInTheDocument();
   });
 });
