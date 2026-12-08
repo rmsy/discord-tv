@@ -76,7 +76,7 @@ describe("Tuning", () => {
     expect(screen.getByText("Tuning KLKE")).toBeVisible();
   });
 
-  it("fades out with the handoff when the wait ends, then leaves", async () => {
+  it("fades out with the handoff when the wait ends, then leaves", () => {
     const { change } = draw({ tuning });
     const screenBefore = status();
     change({ tuning: null });
@@ -97,7 +97,7 @@ describe("Tuning", () => {
       }),
     ]);
 
-    await act(() => animate.played[0]?.finish());
+    act(() => animate.played[0]?.finish());
     expect(status()).not.toBeInTheDocument();
   });
 
@@ -111,17 +111,15 @@ describe("Tuning", () => {
     expect(screen.getByText("Tuning KLKE")).toBeVisible();
   });
 
-  it("fades out again when that channel is ready", async () => {
+  it("fades out again when that channel is ready", () => {
     const { change } = draw({ tuning });
     change({ tuning: null });
     change({ tuning: { number: "11.1", name: "KLKE", title: null } });
-    // The first fade, cut short, says so: that is not the second ending.
-    await act(() => Promise.resolve());
     change({ tuning: null });
 
     expect(status()).toHaveTextContent("Tuning KLKE");
     expect(animate.played).toHaveLength(2);
-    await act(() => animate.played[1]?.finish());
+    act(() => animate.played[1]?.finish());
     expect(status()).not.toBeInTheDocument();
   });
 

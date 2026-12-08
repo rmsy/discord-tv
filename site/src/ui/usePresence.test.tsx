@@ -30,14 +30,9 @@ const fade = (rule: string) => addStyle(`[data-leaving] { ${rule} }`);
 /** A fade as the browser lists it: one of `element.getAnimations()`. */
 class Fade {
   playState: AnimationPlayState = "running";
-  cancel = vi.fn(() => {
-    this.playState = "idle";
-    this.reject(new DOMException("Cancelled", "AbortError"));
-  });
-  finished: Promise<void>;
   effect: { getComputedTiming: () => ComputedEffectTiming };
-  private resolve = () => {};
-  private reject: (reason: unknown) => void = () => {};
+  cancel = vi.fn(() => this.end("idle", "cancel"));
+  private listeners: { type: string; listener: () => void }[] = [];
 
   constructor(
     readonly element: Element,
@@ -45,17 +40,19 @@ class Fade {
     public currentTime = 0,
   ) {
     this.effect = { getComputedTiming: () => ({ endTime }) };
-    this.finished = new Promise<void>((resolve, reject) => {
-      this.resolve = resolve;
-      this.reject = reject;
-    });
-    this.finished.catch(() => {});
+  }
+
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.push({ type, listener });
   }
 
   finish() {
-    this.playState = "finished";
-    this.resolve();
-    return this.finished;
+    this.end("finished", "finish");
+  }
+
+  private end(state: AnimationPlayState, type: string) {
+    this.playState = state;
+    for (const each of this.listeners) if (each.type === type) each.listener();
   }
 }
 
@@ -94,34 +91,33 @@ describe("usePresence, where the page lists an element's animations", () => {
       return fade as unknown as Animation;
     };
 
-  it("keeps an element faded by an animation played from script until it finishes", async () => {
+  it("keeps an element faded by an animation played from script until it finishes", () => {
     const { rerender } = render(<Note text="Hello" leave={play(850)} />);
     rerender(<Note text={null} leave={play(850)} />);
 
     const note = screen.getByText("Hello");
     expect(note).toHaveAttribute("data-leaving");
     expect(fades).toHaveLength(1);
-    await act(() => Promise.resolve());
     expect(note).toBeInTheDocument();
 
-    await act(() => fades[0]?.finish());
+    act(() => fades[0]?.finish());
     expect(note).not.toBeInTheDocument();
   });
 
-  it("waits for every fade the element plays, not the first to end", async () => {
+  it("waits for every fade the element plays, not the first to end", () => {
     const leave = play(850);
     styled = (element) => [new Fade(element, 250)];
     const { rerender } = render(<Note text="Hello" leave={leave} />);
     rerender(<Note text={null} leave={leave} />);
     const note = screen.getByText("Hello");
 
-    await act(() => fades[1]?.finish());
+    act(() => fades[1]?.finish());
     expect(note).toBeInTheDocument();
-    await act(() => fades[0]?.finish());
+    act(() => fades[0]?.finish());
     expect(note).not.toBeInTheDocument();
   });
 
-  it("waits for the fade that replaces one cut short", async () => {
+  it("waits for the fade that replaces one cut short", () => {
     styled = (element) => [new Fade(element, 250)];
     const { rerender } = render(<Note text="Hello" />);
     rerender(<Note text={null} />);
@@ -131,12 +127,9 @@ describe("usePresence, where the page lists an element's animations", () => {
     // new one takes over.
     const retargeted = new Fade(note, 250);
     fades.push(retargeted);
-    await act(() => {
-      fades[0]?.cancel();
-      return Promise.resolve();
-    });
+    act(() => fades[0]?.cancel());
     expect(note).toBeInTheDocument();
-    await act(() => retargeted.finish());
+    act(() => retargeted.finish());
     expect(note).not.toBeInTheDocument();
   });
 
@@ -184,7 +177,7 @@ describe("usePresence, where the page lists an element's animations", () => {
   it("lets it go at once with only fades that are over or never end", () => {
     styled = (element) => {
       const over = new Fade(element, 250);
-      void over.finish();
+      over.finish();
       return [over, new Fade(element, Infinity)];
     };
     const { rerender, container } = render(<Note text="Hello" />);
@@ -200,7 +193,7 @@ describe("usePresence, where the page lists an element's animations", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("cancels what it played and stays when it opens again while leaving", async () => {
+  it("cancels what it played and stays when it opens again while leaving", () => {
     vi.useFakeTimers();
     const leave = play(850);
     const { rerender } = render(<Note text="Hello" leave={leave} />);
@@ -210,8 +203,8 @@ describe("usePresence, where the page lists an element's animations", () => {
     const note = screen.getByText("Again");
     expect(fades[0]?.cancel).toHaveBeenCalled();
     expect(note).not.toHaveAttribute("data-leaving");
-    await act(async () => {
-      await vi.runAllTimersAsync();
+    act(() => {
+      vi.runAllTimers();
     });
     expect(note).toBeInTheDocument();
   });

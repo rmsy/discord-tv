@@ -66,15 +66,19 @@ export function usePresence(
       limit = 2 * Math.max(...fades.map(timeLeft));
       // Once these are over, whatever then plays: a fade cut short, as when
       // a transition is retargeted, has been replaced by the one to wait for.
-      const waitFor = (playing: Animation[]) =>
-        void Promise.allSettled(playing.map(({ finished }) => finished)).then(
-          () => {
-            if (!waiting) return;
+      const waitFor = (playing: Animation[]) => {
+        const left = new Set(playing);
+        for (const animation of playing) {
+          const over = () => {
+            if (!waiting || !left.delete(animation) || left.size > 0) return;
             const next = fadesOf(element);
             if (next.length === 0) go();
             else waitFor(next);
-          },
-        );
+          };
+          animation.addEventListener("finish", over);
+          animation.addEventListener("cancel", over);
+        }
+      };
       waitFor(fades);
     } else {
       styled.current = element && styledFade(element);
