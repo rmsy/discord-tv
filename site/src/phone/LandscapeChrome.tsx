@@ -15,26 +15,29 @@ import { PictureControls } from "./PictureControls";
 
 /**
  * The drawer and the guide take the room under the top bar, so what is
- * playing gives way to them. Without a channel there is nothing to describe
- * or control, so only the top bar shows.
+ * playing gives way to them: it stays drawn, unseen and out of reach, so
+ * that it fades as the panel arrives and leaves.
  */
-const playingIn = ({
-  channel,
-  open,
-}: Pick<PlayerChromeProps, "channel" | "open">) =>
-  open === "drawer" || open === "guide" ? null : channel;
+const underPanel = (open: PlayerChromeProps["open"]) =>
+  open === "drawer" || open === "guide" || undefined;
 
 /**
  * The shades behind the chrome. They are drawn under the drawer and the
  * guide, which the chrome is drawn over, so they are apart from it.
  */
-export function LandscapeShades(
-  props: Pick<PlayerChromeProps, "channel" | "open" | "controls">,
-) {
+export function LandscapeShades({
+  channel,
+  open,
+  controls,
+}: Pick<PlayerChromeProps, "channel" | "open" | "controls">) {
   return (
-    <div className={styles.layer} data-controls={props.controls}>
+    <div
+      className={styles.layer}
+      data-controls={controls}
+      data-under-panel={underPanel(open)}
+    >
       <div className={styles.shadeTop} />
-      {playingIn(props) && <div className={styles.shadeBottom} />}
+      {channel && <div className={styles.shadeBottom} />}
     </div>
   );
 }
@@ -74,10 +77,15 @@ export function LandscapeChrome({
   }, []);
 
   const opening = { open, actions };
-  const playing = playingIn({ channel, open });
+  const covered = underPanel(open);
 
   return (
-    <div ref={root} className={styles.layer} data-controls={controls}>
+    <div
+      ref={root}
+      className={styles.layer}
+      data-controls={controls}
+      data-under-panel={covered}
+    >
       <header className={styles.topBar}>
         <div className={styles.wordmark}>Discord TV</div>
         <div className={styles.cluster}>
@@ -104,11 +112,12 @@ export function LandscapeChrome({
         </div>
       </header>
 
-      {playing && (
-        <div className={styles.bottom}>
+      {/* Without a channel there is nothing to describe or control. */}
+      {channel && (
+        <div className={styles.bottom} inert={covered}>
           <div className={styles.row}>
             <div className={styles.playing}>
-              <NowPlaying channel={playing} />
+              <NowPlaying channel={channel} />
             </div>
             {/* No volume slider: a phone has its own buttons for that. */}
             <div className={styles.controls} role="group" aria-label="Controls">
@@ -133,8 +142,8 @@ export function LandscapeChrome({
               />
             </div>
           </div>
-          {playing.now && (
-            <ProgrammeProgress programme={playing.now} now={now} />
+          {channel.now && (
+            <ProgrammeProgress programme={channel.now} now={now} />
           )}
         </div>
       )}
