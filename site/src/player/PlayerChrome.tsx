@@ -1,5 +1,9 @@
 import type { ChannelNowNext, Programme, Timestamp } from "@discord-tv/shared";
 import { useCallback, useRef } from "react";
+import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
+import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
+import { captionsAudioId } from "../menus/CaptionsAudio";
+import { WATCHING_MENU_ID } from "../menus/Watching";
 import {
   IconButton,
   LiveBadge,
@@ -51,12 +55,22 @@ type Opening = Pick<PlayerChromeProps, "open"> & {
   actions: Pick<PlayerActions, "open" | "close">;
 };
 
+/** The `id` of each panel the chrome opens, from the panel's own file. */
+const PANEL_IDS = {
+  drawer: CHANNEL_DRAWER_ID,
+  guide: GUIDE_SHEET_ID,
+  "captions-audio": captionsAudioId,
+  watching: WATCHING_MENU_ID,
+} satisfies Partial<Record<Panel, string>>;
+
 /** The props of a control that opens `panel`, and closes it when it is open. */
-function opener(panel: Panel, { open, actions }: Opening) {
+function opener(panel: keyof typeof PANEL_IDS, { open, actions }: Opening) {
   const expanded = open === panel;
   return {
     "aria-haspopup": "dialog" as const,
     "aria-expanded": expanded,
+    // A closed panel is not in the page, so there is nothing to name.
+    "aria-controls": expanded ? PANEL_IDS[panel] : undefined,
     onClick: () => (expanded ? actions.close() : actions.open(panel)),
   };
 }
