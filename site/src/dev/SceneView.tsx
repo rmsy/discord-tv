@@ -1,6 +1,7 @@
 import type { Scene } from "@discord-tv/shared/fixtures";
 import type { Layout, PlayerActions } from "../player/PlayerScreen";
 import { PlayerScreen } from "../player/PlayerScreen";
+import { CaptionBox } from "../video/Picture";
 import styles from "./SceneView.module.css";
 
 const log =
@@ -49,9 +50,9 @@ export function SceneView({ scene, layout, touch }: SceneViewProps) {
       actions={logged}
       video={
         <div className={styles.still} data-on={picture !== null || undefined}>
-          {picture?.captionLine && (
-            <p className={styles.caption}>{picture.captionLine}</p>
-          )}
+          <CaptionBox
+            rows={picture?.captionLine ? [picture.captionLine] : []}
+          />
         </div>
       }
     />
