@@ -1,12 +1,21 @@
-// Stub left by ticket 9. Ticket 26 replaces the body of this file and keeps
-// the props, which are what PlayerScreen passes. If something is missing,
-// stop and raise it instead of editing PlayerScreen.
 import type { ReactNode } from "react";
-import type { ChannelDrawerProps } from "../channels/ChannelDrawer";
+import {
+  ChannelDrawer,
+  type ChannelDrawerProps,
+} from "../channels/ChannelDrawer";
 import type { GuideSheetProps } from "../guide/GuideSheet";
-import type { CaptionsAudioProps } from "../menus/CaptionsAudio";
-import type { PlayerChromeProps } from "../player/PlayerChrome";
+import {
+  captionsAudioId,
+  TrackChoices,
+  type CaptionsAudioProps,
+} from "../menus/CaptionsAudio";
+import { UnmutePill, type PlayerChromeProps } from "../player/PlayerChrome";
 import type { PhoneLayout } from "../player/PlayerScreen";
+import { BottomSheet, cx, PillButton } from "../ui";
+import { LandscapeChrome, LandscapeShades } from "./LandscapeChrome";
+import { PhoneGuide } from "./PhoneGuide";
+import styles from "./PhoneScreen.module.css";
+import { PortraitPlayer } from "./PortraitPlayer";
 
 export interface PhoneScreenProps {
   layout: PhoneLayout;
@@ -26,23 +35,74 @@ export interface PhoneScreenProps {
 /**
  * The phone's own arrangement of the player, upright and turned sideways.
  * The full page states and the prompts are drawn over it by PlayerScreen.
+ *
+ * Upright, the picture is at the top and everything else is on the page
+ * under it. Sideways, the picture fills the screen and the rest lies over
+ * it, as on a desktop. The picture, the guide and the menu of tracks keep
+ * their places in the tree, so turning the phone does not start them again.
  */
-export function PhoneScreen({ layout, picture, chrome }: PhoneScreenProps) {
+export function PhoneScreen({
+  layout,
+  picture,
+  chrome,
+  drawer,
+  guide,
+  captionsAudio,
+}: PhoneScreenProps) {
+  const sideways = layout === "phoneLandscape";
+  const { channel, muted, actions } = chrome;
+
   return (
-    <>
-      <div
-        style={
-          layout === "phonePortrait"
-            ? { aspectRatio: "16 / 9" }
-            : { position: "absolute", inset: 0 }
-        }
-      >
+    <div className={cx(styles.phone, sideways && styles.sideways)}>
+      <div className={styles.picture}>
         {picture}
+        {/* Sideways the invitation is among the controls. */}
+        {!sideways && channel && muted && (
+          <div className={styles.invitation}>
+            <UnmutePill touch onClick={() => actions.setMuted(false)} />
+          </div>
+        )}
       </div>
-      <p data-stub>
-        Phone layouts (ticket 26): {layout},{" "}
-        {chrome.channel?.number ?? "no channel"}
-      </p>
-    </>
+
+      {/* Sideways, from the back: the shades, the drawer, the guide, and the
+          chrome, whose top bar stays in reach over both. */}
+      <div className={styles.under}>
+        {sideways ? (
+          <LandscapeShades {...chrome} />
+        ) : (
+          // The guide covers the page under the picture while it is open.
+          <PortraitPlayer
+            chrome={chrome}
+            list={drawer}
+            covered={guide.guide !== null}
+          />
+        )}
+        {/* Upright the channels are on the page, so there is no drawer. */}
+        {sideways && <ChannelDrawer {...drawer} />}
+        <PhoneGuide sideways={sideways} {...guide} />
+        {sideways && <LandscapeChrome {...chrome} />}
+      </div>
+
+      {captionsAudio && <TracksSheet {...captionsAudio} />}
+    </div>
+  );
+}
+
+/** The captions and the audio tracks, in a sheet over the dimmed page. */
+function TracksSheet({ open, actions, ...choices }: CaptionsAudioProps) {
+  return (
+    <BottomSheet
+      variant="modal"
+      open={open}
+      label="Captions and audio"
+      id={captionsAudioId}
+      onClose={actions.close}
+      className={styles.tracks}
+    >
+      <TrackChoices {...choices} actions={actions} />
+      <PillButton variant="solid" size="lg" stretch onClick={actions.close}>
+        Done
+      </PillButton>
+    </BottomSheet>
   );
 }

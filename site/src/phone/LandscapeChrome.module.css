@@ -1,0 +1,114 @@
+/*
+ * The shades and the chrome each cover the screen, so nothing in them takes
+ * a press but the two groups of controls. The insets are the ones
+ * PhoneScreen sets for a phone turned sideways, clear of the notch and the
+ * home bar.
+ */
+.layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--duration-overlay) var(--ease-standard);
+}
+
+.cluster,
+.controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  pointer-events: auto;
+}
+
+/*
+ * Hidden, it is only unseen: a press goes through to the picture, and the
+ * controls can still take the keyboard's focus, which brings it back.
+ */
+.layer[data-controls="hidden"] {
+  opacity: 0;
+}
+
+.layer[data-controls="hidden"] :is(.cluster, .controls) {
+  pointer-events: none;
+}
+
+.shadeTop,
+.shadeBottom {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.shadeTop {
+  top: 0;
+  height: var(--shade-top-height);
+  background: var(--shade-top);
+}
+
+/*
+ * The artboard draws it 260px tall. It is taller here so that the first
+ * line over it can still be read above a title that takes two lines.
+ */
+.shadeBottom {
+  bottom: 0;
+  height: 300px;
+  background: var(--shade-bottom);
+}
+
+.topBar {
+  position: absolute;
+  inset: var(--inset-top) var(--inset-x) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-24);
+}
+
+.wordmark {
+  font-size: var(--text-wordmark);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-wordmark);
+  white-space: nowrap;
+}
+
+.cluster {
+  gap: var(--space-12);
+}
+
+.watching {
+  padding: 0 var(--space-6);
+  font-size: var(--text-ui);
+}
+
+.bottom {
+  position: absolute;
+  inset: auto var(--inset-x) var(--inset-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-24);
+}
+
+/* What is playing takes the room the controls leave. */
+.playing {
+  flex: 1;
+  min-width: 0;
+}
+
+.playing h1 {
+  font-size: var(--text-title-md);
+}
+
+.controls {
+  gap: var(--space-10);
+}
+
+/* "Audio track" opens the same sheet as "Captions", which carries the mark. */
+.unmarked[aria-expanded="true"] {
+  border-radius: var(--radius-round);
+  box-shadow: none;
+}
