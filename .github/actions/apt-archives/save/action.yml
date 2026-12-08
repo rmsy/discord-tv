@@ -2,7 +2,7 @@ name: Save downloaded system packages
 description: >
   Keeps the system packages this job has downloaded for later runs, when they
   differ from the set ../restore put back. Run it after the last step that
-  installs system packages, with `if: ${{ !cancelled() }}` so that an install
+  installs system packages, also when that step failed, so that an install
   stopped by its time limit still keeps what it had downloaded.
 
 runs:
