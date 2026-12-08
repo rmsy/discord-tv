@@ -13,6 +13,36 @@ const serverImport = /^([./]*\.\.\/|@discord-tv\/)server(\/|$)/iu;
 const serverImportMessage =
   "e2e/ never imports server code: start the home server and the fake device as separate processes. Rename a file or folder of e2e's own that is called server.";
 
+/**
+ * Code outside site/src/ui/ reaches the primitives only through the folder's
+ * index, which loads the font, the tokens and the page defaults first and so
+ * keeps the `base` CSS layer under `ui`. Only the text of the import is seen,
+ * so `up` matches how the linted files write the way to site/src/. `also`
+ * names one more file in ui/ that they may import.
+ */
+function primitivesOnlyFromIndex(up, also) {
+  const allowed = also ? `(index|${also})` : "index";
+  const pattern = new RegExp(
+    `^${up}(ui/(?!${allowed}(\\.[jt]sx?)?$).|styles(/|$))`,
+    "u",
+  );
+  const message = "Import the design primitives from site/src/ui.";
+  return {
+    "no-restricted-imports": [
+      "error",
+      { patterns: [{ regex: pattern.source, caseSensitive: true, message }] },
+    ],
+    // import("…") and typeof import("…"), which the rule above does not see.
+    "no-restricted-syntax": [
+      "error",
+      {
+        selector: `:matches(ImportExpression, TSImportType) > Literal[value=${pattern}]`,
+        message,
+      },
+    ],
+  };
+}
+
 export default defineConfig(
   // Lint skips exactly what git and the format check skip.
   includeIgnoreFile([
@@ -33,6 +63,20 @@ export default defineConfig(
       // Captions arrive inside the stream, so there is never a <track> child.
       "jsx-a11y/media-has-caption": "off",
     },
+  },
+  {
+    files: ["site/src/*.{ts,tsx}"],
+    rules: primitivesOnlyFromIndex("\\./"),
+  },
+  {
+    files: ["site/src/*/**/*.{ts,tsx}"],
+    ignores: ["site/src/ui/**"],
+    rules: primitivesOnlyFromIndex("(\\.\\./)+"),
+  },
+  {
+    // The scene gallery shows the primitives' own showcase.
+    files: ["site/src/dev/**/*.{ts,tsx}"],
+    rules: primitivesOnlyFromIndex("(\\.\\./)+", "Showcase"),
   },
   {
     // server/core/ stays pure: no I/O, no clock of its own, no environment.
