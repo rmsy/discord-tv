@@ -99,11 +99,11 @@ A module reaches another only through what its factory was given. Nothing import
 4. `poller.start()`, then `runtime.start()`, which starts the clock tick.
 5. The HTTP app listens on `config.host` and `config.port`, and `listening` is logged with the address.
 
-If any step fails, everything already started is stopped and `startServer` rejects. `pnpm start` then exits with status 1, and prints a wrong setting in plain words.
+If any step fails, everything already started is stopped and `startServer` rejects. `pnpm start` then logs `start_failed` and exits with status 1.
 
 `stop()` closes the HTTP server and its open connections first, because an open event stream or segment would keep it waiting. Then it stops the clock tick, the poller, the guide, the transcoder and the device. A part that fails to stop is logged and the rest still stop. Calling it twice is safe, and so is every module's `stop` when its `start` never ran.
 
-Until their tickets land, the stubs' `start` and `stop` do nothing, so that the server starts. A route's stub throws "not implemented", which the app answers as `server_error`.
+Until their tickets land, the modules' stubs do nothing in `start` and `stop`, so that the server starts, and say in a comment which ticket fills them. `device.discover()` is already real, because the server needs the number of tuners to start. A route's stub throws "not implemented", which the app answers as `server_error`.
 
 ### The runtime
 
@@ -122,7 +122,7 @@ Until their tickets land, the stubs' `start` and `stop` do nothing, so that the 
 - **`runtime.events.on(type, listener)`** hears every event of one type, in the order they happened, and returns the function that stops it. An event published by a listener waits its turn. A listener that throws is logged and the others still hear.
 - **The tick.** Once started, the runtime runs `tickSessions` every second (`TICK_INTERVAL_MS`) and applies the result. A route calls `runtime.tick()` itself when it must not act on a session the next tick would drop.
 
-`Clock` is `now()` and `setTimeout(task, delayMs)`, which returns its own cancel. It is the only clock the server reads: anything that waits uses `runtime.clock.setTimeout`, never the global one, so that a test can move time. `Logger` writes one line of JSON for each event. The passcode, a `DeviceAuth`, a query string and anything about a viewer are never passed to it. As a second guard it blanks a passcode or a `DeviceAuth` that reaches it inside an address or a header.
+`Clock` is `now()` and `setTimeout(task, delayMs)`, which returns its own cancel. It is the clock the server reads, so that a test can move time: whatever waits for a moment of the server's own, as the session tick does, uses `runtime.clock.setTimeout` and never the global one. One wait is on the real clock today: `device.discover()` gives the device 10 seconds to answer, with `AbortSignal.timeout`. `Logger` writes one line of JSON for each event. The passcode, a `DeviceAuth`, a query string and anything about a viewer are never passed to it. As a second guard it blanks a passcode or a `DeviceAuth` that reaches it inside an address or a header.
 
 ### The HTTP app
 
@@ -132,15 +132,15 @@ Until their tickets land, the stubs' `start` and `stop` do nothing, so that the 
 2. **CORS**, for the site's origin alone. It wraps everything after it, so a refusal, an error and an unknown address all carry its headers.
 3. **The access check**, `createAccessCheck` in `access.ts`. No route runs without the passcode.
 
-A route is a factory too: `RouteFactory` is `(server: ServerContext) => Handler`, and `ServerContext` is `{ config, runtime, log, device, guide, transcoder }`. `createApp` calls each factory once as the server starts, so a route sets itself up there, by listening to `runtime.events` for example, and not on its first request. `createWatchRoutes` returns `watch`, `heartbeat` and `leave` together, because the three share whatever starts and stops a channel.
+A route is a factory too: `RouteFactory` is `(server: ServerContext) => Handler`, and `ServerContext` is `{ config, runtime, log, device, guide, transcoder }`. `createApp` calls each factory once as the server starts, so a route sets itself up there, by listening to `runtime.events` for example, and not on its first request. That is before anything has started: the state still has no channels, no guide and no tuners. A factory can listen, but a route reads `runtime.state` when a request arrives. The first `availability` is published during the start, when the number of tuners is recorded. `createWatchRoutes` returns `watch`, `heartbeat` and `leave` together, because the three share whatever starts and stops a channel.
 
 An address or a method the contract does not have is answered `bad_request`. A route that throws is logged as `request_failed` and answered `server_error`.
 
 ### Settings
 
-`loadConfig` in `server/config.ts` is the only place the environment is read. It names every setting that is missing or wrong at once, in a `ConfigError`. `SETTINGS` there lists them all, and `docs/deploy.md` (ticket 37) lists them for Isaac. Two are not in the ticket plan:
+`loadConfig` in `server/config.ts` is the only place the environment is read. It names every setting it finds missing or wrong at once, in a `ConfigError`, and `pnpm start` prints that in plain words. `SETTINGS` there lists them all, and `docs/deploy.md` (ticket 37) lists them for Isaac. Two are not in the ticket plan:
 
-- `HOST`: the address to listen on. `127.0.0.1` unless set, which is where Caddy reaches it.
+- `HOST`: the address to listen on. `127.0.0.1` unless set, which is where Caddy reaches it. `loadConfig` takes it as given, so a wrong one fails only when the server tries to listen.
 - `DEVICE_STREAM_URL`: where the device's streams are. Port 5004 of the device unless set. The fake device's streams are on another port, so tests set it.
 
 ## One channel, one tuner, one transcode
@@ -220,7 +220,7 @@ The browser remembers the last channel, the volume, favorites and the last drawe
 
 Tickets are cut by files, not by features, so that agents in separate worktrees never edit the same file.
 
-- Wave 0 freezes the contract (ticket 6) and leaves a typed stub at the final path of every module: `server/core/*` from ticket 6, the server modules and routes from ticket 10, the screens and pages from ticket 9. A stub throws "not implemented" and names the ticket that replaces it.
+- Wave 0 freezes the contract (ticket 6) and leaves a typed stub at the final path of every module: `server/core/*` from ticket 6, the server modules and routes from ticket 10, the screens and pages from ticket 9. A stub names the ticket that replaces it and throws "not implemented". The `start` and `stop` of the server modules are the exception: they do nothing, so that the server starts ([How the server is wired](#how-the-server-is-wired)).
 - Later tickets fill their own files. Registration, wiring and barrels already exist, so nobody edits `server/http/app.ts`, `server/core/index.ts`, `PlayerScreen.tsx` or `PlayerPage.tsx` to plug themselves in.
 - Ticket 5 installs every dependency and owns CI. Nobody else edits a `package.json` or the lockfile.
 - `shared/` is frozen once ticket 6 merges.

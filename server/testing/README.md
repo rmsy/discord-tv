@@ -35,7 +35,7 @@ Both ports are free ports on `127.0.0.1`, so the stream port is not 5004. The re
 
 ```ts
 import { errorStatus, routes } from "@discord-tv/shared";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   startTestServer,
   TEST_PASSCODE,
@@ -50,22 +50,28 @@ afterAll(() => server.stop());
 
 test("each part, once", async () => {
   // As the page asks: from the site's origin, with the passcode.
-  await server.fetch(routes.channels);
-  // `passcode: null` sends none, and a string sends that one.
-  const refusal = await server.fetch(routes.channels, { passcode: null });
-  expect(refusal.status).toBe(errorStatus.unauthorized);
+  const asked = await server.fetch(routes.channels);
+  expect(asked.headers.get("Access-Control-Allow-Origin")).toBe(
+    server.config.siteOrigin,
+  );
 
   // The fake device's controls, as listed below.
   server.fake.useAtHome("5.1");
 
   // Two hours pass at once, and every session tick on the way runs.
   server.clock.advance(2 * 60 * 60 * 1000);
-  // What a tick started and has not finished is waited for.
-  await vi.waitFor(() => {
-    expect(server.runtime.state.sessions.sessions.size).toBe(0);
-  });
 
-  // Every line logged so far, as written.
+  // `passcode: null` sends none, and a string sends that one.
+  const refused = await server.fetch(routes.channels, { passcode: null });
+  expect(refused.status).toBe(errorStatus.unauthorized);
+
+  // Every line logged so far, as written. Their times are the fake clock's.
+  const last = JSON.parse(server.logs.at(-1) ?? "{}") as unknown;
+  expect(last).toMatchObject({
+    event: "request",
+    status: errorStatus.unauthorized,
+    time: new Date(server.clock.now()).toISOString(),
+  });
   expect(server.logs.join("\n")).not.toContain(TEST_PASSCODE);
 });
 ```
@@ -79,7 +85,7 @@ test("each part, once", async () => {
 | `runtime`           | The server's own runtime: `runtime.state`, `runtime.events`                                        |
 | `config`            | The settings it started with                                                                       |
 | `url`               | Where it listens, such as `http://127.0.0.1:51234`                                                 |
-| `stop()`            | Stops the server and the fake, and deletes the test's folders                                      |
+| `stop()`            | Stops the server and the fake, and deletes the temp folder it made                                 |
 
 The test settings are the fake's three addresses, a free port on `127.0.0.1`, the x264 encoder, a temp folder of its own for the HLS files and the guide cache, `http://site.test` as the site's origin and `TEST_PASSCODE` as the passcode. `startTestServer({ config })` replaces any of them. Its keys are those of `Config` in `server/config.ts`, not the names in the environment:
 
@@ -87,13 +93,15 @@ The test settings are the fake's three addresses, a free port on `127.0.0.1`, th
 server = await startTestServer({ config: { segmentSeconds: 1 } });
 ```
 
-Import the three from their own files, as above. `../testing` exports only the fake device, the samples and the probes.
+Each key given replaces the whole setting. `sessions` is one setting, so it is given with all four of its durations. A folder the test names itself, as `hlsDir` or `guideCacheDir`, is the test's to delete.
+
+`startTestServer`, `FakeClock` and `captureLog` are imported from their own files, `harness.ts`, `fake-clock.ts` and `capture-log.ts`. `../testing` exports only the fake device, the fixtures, the samples and the probes.
 
 ### The fake clock
 
 `FakeClock` in `fake-clock.ts` is the server's `Clock` (`server/runtime.ts`), and it moves only when a test calls `advance(ms)`. Every task that comes due on the way runs at its own moment and in order, a task set by one that ran included. `pending` is how many tasks still wait.
 
-- It moves only what the server set through `runtime.clock.setTimeout`, which is why server code never calls the global `setTimeout`. The session tick is one such task, so `advance` is also what makes sessions expire.
+- It moves only what the server set through `runtime.clock.setTimeout`. The session tick is one such task, so `advance` is what makes sessions expire. A wait on the real clock is not moved: `device.discover()` gives the device 10 real seconds to answer.
 - `advance` does not wait for what a task starts and does not finish, such as a request to the fake device. Use `vi.waitFor` for that.
 - ffmpeg and the fake device follow the real clock. The fake clock starts at the real time, unless `new FakeClock(startAt)` says otherwise, so their times still make sense beside it. `startTestServer({ clock })` takes one made that way.
 
@@ -102,6 +110,9 @@ Import the three from their own files, as above. `../testing` exports only the f
 `server.logs` holds the lines as the server wrote them. A test that needs a log and no server, of one module or of the runtime, makes its own with `captureLog(clock)` in `capture-log.ts`:
 
 ```ts
+import { captureLog } from "../testing/capture-log";
+import { FakeClock } from "../testing/fake-clock";
+
 const clock = new FakeClock();
 const { log, lines, entries } = captureLog(clock);
 ```
