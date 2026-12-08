@@ -1,5 +1,6 @@
-// Stub left by ticket 27. Ticket 35 replaces the body of `sync` and may add
-// to `SyncInput`'s uses, but keeps both shapes: the engine already calls it.
+// Keeps every viewer of a channel on the same moment (T5): each page holds
+// its picture one target delay behind the home server's clock, so two pages
+// that do are in step with each other. docs/architecture.md, "Sync".
 import type { Timestamp } from "@discord-tv/shared";
 
 /** What the engine knows each time the picture moves on. */
@@ -24,17 +25,84 @@ export interface SyncStep {
   jumpMs: number | null;
 }
 
+/** Closer to the target than this, a correction stops. */
+const ON_TARGET_MS = 25;
+
+/**
+ * Further from the target than this, a correction starts. Between the two
+ * the picture is left alone, so that the speed does not flutter.
+ */
+const DRIFTED_MS = 100;
+
+/** Up to this far off the speed changes a little, and beyond it by more. */
+const WELL_OFF_MS = 500;
+const SLIGHT_CHANGE = 0.05;
+/** The browser keeps the pitch of the sound. */
+const MOST_CHANGE = 0.1;
+
+/**
+ * Further behind than this is far off: speed alone would take half a minute
+ * or more, so the picture jumps.
+ */
+const FAR_OFF_MS = 3000;
+
+/**
+ * How much of the stream must be loaded past the target for the picture to
+ * be brought forward to it, by speed or by a jump. With less, the picture
+ * would arrive with next to nothing left to play and wait again, so it
+ * stays where it is until more has loaded.
+ */
+const KEEP_AHEAD_MS = 2000;
+
+/**
+ * Further behind than this, no wait for the stream explains it: the picture
+ * was held, as a browser holds one on a page out of sight. hls.js stops
+ * loading 30 seconds or more ahead of a held picture, short of the target,
+ * so waiting for the stream to reach it could wait for good. The picture
+ * jumps at once and the stream loads where it lands.
+ */
+const LEFT_BEHIND_MS = 20_000;
+
+const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
+
 /**
  * Decides how to bring the picture back to the target delay. It is pure:
  * everything it knows is in `input`.
  *
  * The engine calls it each time the video reports its position, a few times
  * a second while the picture moves and not at all while it waits for more of
- * the stream. Until ticket 35 it changes nothing, and the picture stays
- * where the engine started it: the target delay behind the newest part of
- * the stream.
+ * the stream. So a picture that waited is behind when it is next asked, and
+ * catches up from there.
+ *
+ * - Behind or ahead by a little: a small change of speed until it is back.
+ * - Far behind: one jump forward, once the stream is loaded where it lands.
+ * - Ahead, however far: slower, and never a jump back. Only the first viewer
+ *   of a channel that has just started is far ahead, and there the stream
+ *   has nothing further back to jump to.
  */
-export function sync(input: SyncInput): SyncStep {
-  void input;
-  return { playbackRate: 1, jumpMs: null };
+export function sync({
+  serverNow,
+  targetDelayMs,
+  playingAt,
+  bufferedAheadMs,
+  playbackRate,
+}: SyncInput): SyncStep {
+  const behindMs = serverNow - playingAt - targetDelayMs;
+  const offMs = Math.abs(behindMs);
+
+  const correcting = playbackRate !== 1;
+  if (offMs <= (correcting ? ON_TARGET_MS : DRIFTED_MS)) return STEADY;
+
+  if (behindMs > 0) {
+    const jump: SyncStep = { playbackRate: 1, jumpMs: behindMs };
+    if (behindMs >= LEFT_BEHIND_MS) return jump;
+    if (bufferedAheadMs - behindMs < KEEP_AHEAD_MS) return STEADY;
+    if (behindMs >= FAR_OFF_MS) return jump;
+  }
+
+  const change = offMs > WELL_OFF_MS ? MOST_CHANGE : SLIGHT_CHANGE;
+  return {
+    playbackRate: behindMs > 0 ? 1 + change : 1 - change,
+    jumpMs: null,
+  };
 }
