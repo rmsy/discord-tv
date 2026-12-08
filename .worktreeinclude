@@ -1,0 +1,5 @@
+# Gitignored files that Claude Code copies into each new worktree.
+# Anything gitignored but not listed here stays behind.
+.dev.vars
+.env
+.claude/settings.local.json

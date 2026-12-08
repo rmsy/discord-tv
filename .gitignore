@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+*.tsbuildinfo
+
+# Playwright
+test-results/
+playwright-report/
+
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json
+
+.DS_Store

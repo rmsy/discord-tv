@@ -1,0 +1,292 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-08T04:10:00Z"
+ },
+ "title": "Discord TV Whisper design",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 1280,
+   "h": 800,
+   "title": "Player, controls showing"
+  },
+  "Player-idle.dc.html": {
+   "x": 1360,
+   "y": 260,
+   "w": 1280,
+   "h": 800,
+   "title": "Player, controls hidden with captions"
+  },
+  "Muted-A.dc.html": {
+   "x": 2720,
+   "y": 260,
+   "w": 1280,
+   "h": 800,
+   "title": "Start muted A, quiet pill (chosen)"
+  },
+  "Muted-B.dc.html": {
+   "x": 4080,
+   "y": 260,
+   "w": 1280,
+   "h": 800,
+   "title": "Start muted B, click anywhere"
+  },
+  "Channels-strip.dc.html": {
+   "x": 0,
+   "y": 1480,
+   "w": 1280,
+   "h": 800,
+   "title": "Channels A, strip with favorites"
+  },
+  "Channels-drawer.dc.html": {
+   "x": 1360,
+   "y": 1480,
+   "w": 1280,
+   "h": 800,
+   "title": "Channels B, side drawer with what is next (chosen)"
+  },
+  "Channels-zap.dc.html": {
+   "x": 2720,
+   "y": 1480,
+   "w": 1280,
+   "h": 800,
+   "title": "Channels C, keyboard zapping"
+  },
+  "Guide-grid.dc.html": {
+   "x": 0,
+   "y": 2700,
+   "w": 1280,
+   "h": 800,
+   "title": "Guide A, full grid (full-screen backup, later)"
+  },
+  "Guide-list.dc.html": {
+   "x": 1360,
+   "y": 2700,
+   "w": 1280,
+   "h": 800,
+   "title": "Guide B, now, next and later list"
+  },
+  "Guide-peek.dc.html": {
+   "x": 2720,
+   "y": 2700,
+   "w": 1280,
+   "h": 800,
+   "title": "Guide C, peek sheet that keeps the picture (chosen)"
+  },
+  "Guide-agenda.dc.html": {
+   "x": 4080,
+   "y": 2700,
+   "w": 1280,
+   "h": 800,
+   "title": "Guide D, one channel at a time"
+  },
+  "Menu-captions-audio.dc.html": {
+   "x": 0,
+   "y": 3920,
+   "w": 1280,
+   "h": 800,
+   "title": "Captions and audio menu"
+  },
+  "Menu-watching.dc.html": {
+   "x": 1360,
+   "y": 3920,
+   "w": 1280,
+   "h": 800,
+   "title": "Who is watching"
+  },
+  "Prompt-still-watching.dc.html": {
+   "x": 2720,
+   "y": 3920,
+   "w": 1280,
+   "h": 800,
+   "title": "Still watching?"
+  },
+  "Prompt-channels-busy.dc.html": {
+   "x": 4080,
+   "y": 3920,
+   "w": 1280,
+   "h": 800,
+   "title": "Channel unavailable"
+  },
+  "Prompt-shortcuts.dc.html": {
+   "x": 5440,
+   "y": 3920,
+   "w": 1280,
+   "h": 800,
+   "title": "Keyboard shortcuts"
+  },
+  "State-unauthorized.dc.html": {
+   "x": 0,
+   "y": 5140,
+   "w": 1280,
+   "h": 800,
+   "title": "Unauthorized"
+  },
+  "State-offline.dc.html": {
+   "x": 1360,
+   "y": 5140,
+   "w": 1280,
+   "h": 800,
+   "title": "Server offline"
+  },
+  "State-tuning.dc.html": {
+   "x": 2720,
+   "y": 5140,
+   "w": 1280,
+   "h": 800,
+   "title": "Tuning A, the number rolls over (animated)"
+  },
+  "State-tuning-B.dc.html": {
+   "x": 0,
+   "y": 6360,
+   "w": 1280,
+   "h": 800,
+   "title": "Handoff 1, develops softly behind, then clears"
+  },
+  "State-tuning-2.dc.html": {
+   "x": 1360,
+   "y": 6360,
+   "w": 1280,
+   "h": 800,
+   "title": "Handoff 2, plain fade, text leaves at the end"
+  },
+  "State-tuning-3.dc.html": {
+   "x": 2720,
+   "y": 6360,
+   "w": 1280,
+   "h": 800,
+   "title": "Handoff 3, fade, then text lifts away"
+  },
+  "State-tuning-4.dc.html": {
+   "x": 4080,
+   "y": 6360,
+   "w": 1280,
+   "h": 800,
+   "title": "Handoff 4, picture settles into place"
+  },
+  "State-tuning-4b.dc.html": {
+   "x": 5440,
+   "y": 6360,
+   "w": 1280,
+   "h": 800,
+   "title": "Handoff 4b, text leaves while the picture settles (chosen)"
+  },
+  "Phone-player.dc.html": {
+   "x": 0,
+   "y": 7580,
+   "w": 390,
+   "h": 844,
+   "title": "Phone, player and favorites"
+  },
+  "Phone-guide.dc.html": {
+   "x": 470,
+   "y": 7580,
+   "w": 390,
+   "h": 844,
+   "title": "Phone, guide list under the picture"
+  },
+  "Phone-menu.dc.html": {
+   "x": 940,
+   "y": 7580,
+   "w": 390,
+   "h": 844,
+   "title": "Phone, captions and audio sheet"
+  },
+  "Phone-landscape.dc.html": {
+   "x": 1410,
+   "y": 7580,
+   "w": 844,
+   "h": 390,
+   "title": "Phone turned sideways"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Player-idle.dc.html",
+  "Muted-A.dc.html",
+  "Muted-B.dc.html",
+  "Channels-strip.dc.html",
+  "Channels-drawer.dc.html",
+  "Channels-zap.dc.html",
+  "Guide-grid.dc.html",
+  "Guide-list.dc.html",
+  "Guide-peek.dc.html",
+  "Guide-agenda.dc.html",
+  "Menu-captions-audio.dc.html",
+  "Menu-watching.dc.html",
+  "Prompt-still-watching.dc.html",
+  "Prompt-channels-busy.dc.html",
+  "Prompt-shortcuts.dc.html",
+  "State-unauthorized.dc.html",
+  "State-offline.dc.html",
+  "State-tuning.dc.html",
+  "State-tuning-B.dc.html",
+  "State-tuning-2.dc.html",
+  "State-tuning-3.dc.html",
+  "State-tuning-4.dc.html",
+  "State-tuning-4b.dc.html",
+  "Phone-player.dc.html",
+  "Phone-guide.dc.html",
+  "Phone-menu.dc.html",
+  "Phone-landscape.dc.html"
+ ],
+ "notes": {
+  "sec0": {
+   "x": 0,
+   "y": 0,
+   "text": "Player",
+   "kind": "title1",
+   "maxW": 2600
+  },
+  "sec1": {
+   "x": 0,
+   "y": 1220,
+   "text": "Channels",
+   "kind": "title1",
+   "maxW": 2600
+  },
+  "sec2": {
+   "x": 0,
+   "y": 2440,
+   "text": "Guide",
+   "kind": "title1",
+   "maxW": 2600
+  },
+  "sec3": {
+   "x": 0,
+   "y": 3660,
+   "text": "Menus and prompts",
+   "kind": "title1",
+   "maxW": 2600
+  },
+  "sec4": {
+   "x": 0,
+   "y": 4880,
+   "text": "Full-page states",
+   "kind": "title1",
+   "maxW": 2600
+  },
+  "sec5": {
+   "x": 0,
+   "y": 6100,
+   "text": "Tuning handoff, pick one",
+   "kind": "title1",
+   "maxW": 2600
+  },
+  "sec6": {
+   "x": 0,
+   "y": 7320,
+   "text": "Phone",
+   "kind": "title1",
+   "maxW": 2600
+  }
+ },
+ "designSystems": []
+}

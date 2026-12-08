@@ -1,0 +1,97 @@
+# Discord TV
+
+A website where a few friends watch over-the-air TV from Isaac's HDHomeRun at home. A home server on a Mac pulls each tuned channel from the device, transcodes it once with ffmpeg, and serves it as HLS straight from home to everyone on that channel. The site is a React app on Cloudflare Workers. Both live in one pnpm workspace with a shared types package.
+
+- `docs/requirements.md`: what v1 does. Its "Decisions since" section overrides anything above it.
+- `docs/architecture.md`: how the code is laid out and why. Read it before your first ticket.
+- `docs/findings/`: what the checks on the real device and network found. Tickets blocked by a check build on its findings.
+- `design/`: the picked screens from the Whisper design. Reference only; never import from it. To view a screen, run `python3 -m http.server` inside `design/` and open a `.dc.html` file. Where a screen and a decision differ, the decision wins (see `design/README.md`).
+
+## Personal setup only
+
+On Isaac's Mac this project uses only his personal Claude setup, `~/.claude-personal`. If a session finds it has loaded settings from `~/.claude`, a work email, or work plugins or connectors, it stops at once, acts on nothing, and tells Isaac. Commits are authored as `rmsy@me.com`.
+
+## Way of working
+
+Work is tracked as GitHub issues on the [Discord TV board](https://github.com/users/rmsy/projects/11). Each session works one issue, as "ticket 12". Any issue whose blockers are all closed can be worked.
+
+**The ticket is the plan.** Each issue lists the requirements it covers, its acceptance criteria, the files it owns and what it must not touch. Implement straight from it. Stop and ask only if the ticket is ambiguous, contradicts the requirements, or you believe it is wrong.
+
+For every ticket, in order:
+
+1. **Read it**: `gh issue view <n>`. If any issue under "Blocked by" is still open, stop and say which.
+2. **Set up**: `pnpm install --frozen-lockfile`, then `pnpm issue:start <n>` to mark the issue In Progress on the board. Before ticket 5 has merged there is no `package.json`: skip the install and run `scripts/issue-start.sh <n>` directly.
+3. **Implement** only inside the ticket's "Owns" paths. Tests ship with the change.
+4. **Verify**: `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm test:e2e` when the ticket says so. For anything visible, also look at it in `pnpm dev` and compare it with its screen in `design/`.
+5. **Simplify**: run `/simplify` on the diff, then verify again.
+6. **Review**: run `/code-review high` on the diff. Sort each finding into one of three:
+   - a real defect in your change: fix it, then verify again;
+   - a real defect you cannot fix here (outside your "Owns" paths, or too large): it becomes a follow-up issue in step 8;
+   - uncertain, or you believe it is wrong: do not act on it and do not file it. List it in the pull request description with one line on why, for Isaac to rule on.
+
+   Do not skip this step because the change looks small.
+7. **Commit and rebase**: commit, `git fetch --prune origin`, `git rebase origin/main`, then verify again. If a conflict's resolution is not obvious, `git rebase --abort` and stop.
+8. **File follow-ups**: anything you found and did not fix gets its own issue (`gh issue list --search` first, then `gh issue create`). A `TODO` comment or a line in the summary is not enough.
+9. **Open the pull request**: push the branch and `gh pr create` with `Fixes #<n>` in the description. The description says what `/code-review` found and what you did about each finding: fixed, filed as an issue (with its number), or left for Isaac to rule on.
+10. **Get CI green**: `gh pr checks --watch`. If a check fails, read its log, fix the cause, verify locally, push, and watch again. Repeat until every check passes. Never weaken or skip a test to get there. If a failure is not caused by your change, or you cannot fix it inside your "Owns" paths, stop and say so: that pull request is not ready for review.
+11. **Answer comments**: if a review comment arrives, fix what it asks or reply saying why not, then verify, push, and get CI green again.
+12. **Notify Isaac**: only once every check has passed, send one notification with the PushNotification tool, for example "Ticket 12: PR #57 is green and ready for review". Then stop. Isaac reviews and merges. If you stopped early at any step, notify him of that instead, leading with what is blocking.
+
+In your final message, list the pull request, what the code review found, the follow-up issues you filed (or say there were none), and anything Isaac needs to do by hand.
+
+### Check tickets
+
+Tickets labelled `check` (1 to 4) answer questions on the real device, the server Mac or the home network. Their acceptance criteria are questions. They end by writing `docs/findings/<name>.md` with each answer and the list of later tickets the findings change. They need the home network, so they cannot run from a cloud session. A step marked "Isaac's step" is his to do: stop and ask him for it.
+
+### In a cloud session
+
+A session running in the cloud reaches GitHub only through `gh api repos/rmsy/discord-tv/...`. `gh issue`, `gh pr` and `gh project` do not work there.
+
+- Read the issue and open the pull request with the REST equivalents.
+- Skip `pnpm issue:start`: the board cannot be reached. Say so in the pull request description.
+- Follow the pull request's checks and comments through the session's own pull request subscription instead of `gh pr checks --watch`.
+- If PushNotification is not available, the notification is the reply in the session's thread.
+
+### Rules that keep parallel agents apart
+
+Several agents work at the same time, each in its own worktree.
+
+- **Stay inside "Owns".** If the ticket cannot be done without editing a file outside it, stop and say so.
+- **`shared/` is frozen** once ticket 6 has merged. If the contract is missing something, stop and raise it. Do not patch it locally or work around it with a cast.
+- **Do not edit any `package.json`, the lockfile or CI.** Ticket 5 installs everything. If a dependency is missing, stop and say so.
+- **`server/core/` stays pure**: no I/O, no `Date.now()`, no environment. The clock is passed in.
+- **`PlayerScreen` and the screen components stay pure**: props and actions in, no fetching, no storage. Live data arrives only through `site/src/pages/`.
+- Stubs left by wave 0 throw "not implemented" and name the ticket that replaces them. Replace your own; leave the others.
+- **Nothing private goes in the repo**: no passcode, no `DeviceAuth`, no home IP address, no broadcast recording.
+
+### UI copy
+
+Say only what will happen or what the viewer can do, in as few words as possible. Never explain how the system works or why, and never mention tuners.
+
+### Commits
+
+Subject in the imperative, no prefix, saying what changed. Body in plain prose saying why, wrapped at about 72 columns. Reference the issue with `Refs #<n>` (the pull request carries `Fixes #<n>`).
+
+### Hooks
+
+`.claude/settings.json` formats and lints each file you edit, and runs typecheck and tests when you stop. They act on the worktree you are editing, not the main checkout, and do nothing until ticket 5 has merged. If a hook reports a failure, fix it; do not work around it.
+
+## Remote and mutating actions
+
+Never run anything that changes state outside your worktree, except what is listed under "Allowed". That includes:
+
+- pushing to `main`, plain `--force` pushing, or merging a pull request
+- `pnpm deploy` / `wrangler deploy`
+- `wrangler secret put`, or creating, changing or deleting any Cloudflare resource or DNS record
+- changing anything on the router, the HDHomeRun or the server Mac's system settings
+- any write to the project board other than `pnpm issue:start`
+- closing, relabelling or editing issues other than creating follow-ups
+
+Allowed:
+
+- Pushing your feature branch and opening or updating its pull request. After a rebase of an already-pushed branch, `git push --force-with-lease origin <branch>` (never plain `--force`).
+- `gh issue create` for follow-ups.
+- `pnpm issue:start <n>` for the issue you are working on.
+- In a check ticket, reading from the HDHomeRun and tuning its channels.
+
+When one of the forbidden actions is needed, stop and give Isaac the exact command or step.
