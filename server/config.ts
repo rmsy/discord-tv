@@ -1,5 +1,6 @@
 // Every setting of the home server. `loadConfig` is the only place the
 // environment is read, and later tickets add no keys.
+import { isIP } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Encoder, SessionSettings } from "./core";
@@ -51,7 +52,7 @@ export const SETTINGS = {
     'how long nobody touches the page before "Still watching?", in milliseconds',
   IDLE_GRACE_MS: 'how long "Still watching?" waits, in milliseconds',
   PORT: "the port to listen on",
-  HOST: "the address to listen on",
+  HOST: "the address to listen on, such as 127.0.0.1",
 } as const;
 export type Setting = keyof typeof SETTINGS;
 
@@ -176,9 +177,15 @@ export function loadConfig(
     );
   }
 
+  // An address and not a name, so it cannot fail to resolve once started.
+  const host = read("HOST") ?? "127.0.0.1";
+  if (!isIP(host)) {
+    problem("HOST", `must be an IPv4 or IPv6 address, not ${quoted("HOST")}`);
+  }
+
   const config: Config = {
     port: wholeNumber("PORT", 8080, 1, 65535),
-    host: read("HOST") ?? "127.0.0.1",
+    host,
     passcode,
     siteOrigin: site?.origin ?? "",
     deviceUrl: withoutTrailingSlash(device),

@@ -104,10 +104,26 @@ test("the encoder is VideoToolbox on a Mac and x264 elsewhere, unless set", () =
 });
 
 test("a setting left empty counts as not set", () => {
-  expect(loadConfig({ ...REQUIRED, PORT: "", SITE_ORIGIN: "" })).toMatchObject({
+  expect(
+    loadConfig({ ...REQUIRED, PORT: "", SITE_ORIGIN: "", HOST: "" }),
+  ).toMatchObject({
     port: 8080,
     siteOrigin: "https://tv.isaacmoore.me",
+    host: "127.0.0.1",
   });
+});
+
+test.each(["192.168.1.20", "::1", "::", "fd00::20"])(
+  "the server can listen on %s",
+  (HOST) => {
+    expect(loadConfig({ ...REQUIRED, HOST }).host).toBe(HOST);
+  },
+);
+
+test("a name is refused, with an address to give instead", () => {
+  expect(problems({ ...REQUIRED, HOST: "localhost" })).toEqual([
+    'HOST must be an IPv4 or IPv6 address, not "localhost". It is the address to listen on, such as 127.0.0.1.',
+  ]);
 });
 
 test("the streams of a device with an IPv6 address are on its port 5004", () => {
@@ -175,6 +191,11 @@ describe("a value that is wrong is named, with what it must be", () => {
     ["IDLE_TIMEOUT_MS", "2h", "must be a whole number, at least 1"],
     ["IDLE_TIMEOUT_MS", "0", "must be a whole number, at least 1"],
     ["IDLE_GRACE_MS", "-60", "must be a whole number, at least 1"],
+    ["HOST", "localhost", "must be an IPv4 or IPv6 address"],
+    ["HOST", "tv-home.isaacmoore.me", "must be an IPv4 or IPv6 address"],
+    ["HOST", "127.0.0.1:8080", "must be an IPv4 or IPv6 address"],
+    ["HOST", "[::1]", "must be an IPv4 or IPv6 address"],
+    ["HOST", "256.0.0.1", "must be an IPv4 or IPv6 address"],
   ])("%s=%s", (name, value, what) => {
     expect(problems({ ...REQUIRED, [name]: value })).toEqual([
       `${name} ${what}, not ${JSON.stringify(value)}. It is ${SETTINGS[name]}.`,
@@ -208,11 +229,13 @@ test("everything wrong is said at once, and the passcode is never repeated", () 
     DEVICE_URL: "hdhomerun",
     PORT: "eighty",
     ENCODER: "fast",
+    HOST: "localhost",
   };
   const { problems: found, message } = refusal(env);
   expect(found.map((line) => line.split(" ")[0])).toEqual([
     "DEVICE_URL",
     "ENCODER",
+    "HOST",
     "PORT",
   ]);
   expect(message).toContain("The home server's settings are not right:");
