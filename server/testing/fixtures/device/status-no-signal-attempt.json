@@ -1,0 +1,1 @@
+[{"Resource":"tuner0"},{"Resource":"tuner1"},{"Resource":"tuner2","VctNumber":"8.1","VctName":"WFAA","Frequency":183000000,"SignalStrengthPercent":54,"SignalQualityPercent":0,"SymbolQualityPercent":0,"TargetIP":"192.0.2.10","NetworkRate":0},{"Resource":"tuner3"}]

@@ -1,0 +1,1 @@
+[{"Resource":"tuner0","Frequency":479000000,"SignalStrengthPercent":17,"SignalQualityPercent":0,"SymbolQualityPercent":0,"TargetIP":"192.0.2.10","NetworkRate":0},{"Resource":"tuner1"},{"Resource":"tuner2"},{"Resource":"tuner3"}]
