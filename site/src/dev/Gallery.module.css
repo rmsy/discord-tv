@@ -1,0 +1,79 @@
+/* The gallery is a tool for building screens, not a screen: plain and dark. */
+.gallery {
+  display: flex;
+  height: 100dvh;
+}
+
+.gallery a {
+  color: inherit;
+}
+
+.scenes {
+  flex: none;
+  width: 300px;
+  overflow-y: auto;
+  border-right: var(--line-width) solid var(--hairline);
+}
+
+.scenes ol {
+  margin: 0;
+  padding: var(--space-12) 0;
+  list-style: none;
+}
+
+.scenes a {
+  display: block;
+  padding: var(--space-6) var(--space-16);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.scenes a:hover {
+  color: var(--color-text);
+}
+
+.scenes a[aria-current] {
+  background: var(--tint);
+  color: var(--color-text);
+}
+
+.selected {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-24) var(--inset-x);
+  overflow: auto;
+}
+
+.selected h1 {
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-light);
+}
+
+.source {
+  margin-top: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-28);
+  align-items: flex-start;
+  margin-top: var(--space-24);
+}
+
+.frames figure {
+  margin: 0;
+}
+
+.frames figcaption {
+  margin-bottom: var(--space-8);
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+}
+
+.frames iframe {
+  display: block;
+  border: 0;
+  outline: var(--line-width) solid var(--hairline);
+}

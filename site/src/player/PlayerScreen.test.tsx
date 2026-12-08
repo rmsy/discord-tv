@@ -1,0 +1,421 @@
+import { scenes, type Scene } from "@discord-tv/shared/fixtures";
+import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChannelDrawerProps } from "../channels/ChannelDrawer";
+import type { GuideSheetProps } from "../guide/GuideSheet";
+import type { CaptionsAudioProps } from "../menus/CaptionsAudio";
+import type { WatchingProps } from "../menus/Watching";
+import type { PhoneScreenProps } from "../phone/PhoneScreen";
+import type { ChannelUnavailableProps } from "../prompts/ChannelUnavailable";
+import type { NumberEntryProps } from "../prompts/NumberEntry";
+import type { ShortcutsProps } from "../prompts/Shortcuts";
+import type { StillWatchingProps } from "../prompts/StillWatching";
+import type { HandoffProps } from "../states/Handoff";
+import type { NoSignalProps } from "../states/NoSignal";
+import type { OfflineProps } from "../states/Offline";
+import type { TuneFailedProps } from "../states/TuneFailed";
+import type { TuningProps } from "../states/Tuning";
+import type { PlayerChromeProps } from "./PlayerChrome";
+import { PlayerScreen, type Layout, type PlayerActions } from "./PlayerScreen";
+
+/** What PlayerScreen gave each screen component the last time it drew. */
+interface Given {
+  PlayerChrome: PlayerChromeProps;
+  ChannelDrawer: ChannelDrawerProps;
+  GuideSheet: GuideSheetProps;
+  CaptionsAudio: CaptionsAudioProps;
+  Watching: WatchingProps;
+  PhoneScreen: PhoneScreenProps;
+  StillWatching: StillWatchingProps;
+  ChannelUnavailable: ChannelUnavailableProps;
+  Shortcuts: ShortcutsProps;
+  NumberEntry: NumberEntryProps;
+  Private: object;
+  Offline: OfflineProps;
+  Tuning: TuningProps;
+  Handoff: HandoffProps;
+  NoSignal: NoSignalProps;
+  TuneFailed: TuneFailedProps;
+}
+
+// Each screen component is replaced by one that only notes its props, so
+// these tests hold whatever tickets 19 to 26 put in those files. The two
+// that are handed the picture pass it on.
+const { given, noting } = vi.hoisted(() => {
+  const given: Partial<Given> = {};
+  const noting = <Name extends keyof Given>(name: Name) => ({
+    [name]: (
+      props: Given[Name] & { children?: ReactNode; picture?: ReactNode },
+    ) => {
+      given[name] = props;
+      return props.children ?? props.picture ?? null;
+    },
+  });
+  return { given, noting };
+});
+
+vi.mock("./PlayerChrome", () => noting("PlayerChrome"));
+vi.mock("../channels/ChannelDrawer", () => noting("ChannelDrawer"));
+vi.mock("../guide/GuideSheet", () => noting("GuideSheet"));
+vi.mock("../menus/CaptionsAudio", () => noting("CaptionsAudio"));
+vi.mock("../menus/Watching", () => noting("Watching"));
+vi.mock("../phone/PhoneScreen", () => noting("PhoneScreen"));
+vi.mock("../prompts/StillWatching", () => noting("StillWatching"));
+vi.mock("../prompts/ChannelUnavailable", () => noting("ChannelUnavailable"));
+vi.mock("../prompts/Shortcuts", () => noting("Shortcuts"));
+vi.mock("../prompts/NumberEntry", () => noting("NumberEntry"));
+vi.mock("../states/Private", () => noting("Private"));
+vi.mock("../states/Offline", () => noting("Offline"));
+vi.mock("../states/Tuning", () => noting("Tuning"));
+vi.mock("../states/Handoff", () => noting("Handoff"));
+vi.mock("../states/NoSignal", () => noting("NoSignal"));
+vi.mock("../states/TuneFailed", () => noting("TuneFailed"));
+
+const actions = {} as PlayerActions;
+
+const page = (scene: Scene, layout: Layout = "desktop") => (
+  <PlayerScreen
+    layout={layout}
+    touch={layout !== "desktop"}
+    state={scene}
+    actions={actions}
+    video={<video data-testid="video" />}
+  />
+);
+
+const draw = (scene: Scene, layout?: Layout) => render(page(scene, layout));
+
+const drawn = () => Object.keys(given).sort();
+
+beforeEach(() => {
+  for (const name of drawn()) delete given[name as keyof Given];
+});
+
+describe("without a way in", () => {
+  it("draws the private screen and nothing else", () => {
+    draw(scenes.private);
+    expect(drawn()).toEqual(["Private"]);
+    expect(screen.queryByTestId("video")).not.toBeInTheDocument();
+  });
+
+  it("draws the offline screen with who to reach and when it last tried", () => {
+    draw(scenes.offline);
+    expect(drawn()).toEqual(["Offline"]);
+    expect(given.Offline).toEqual({
+      contactName: "Isaac",
+      lastCheckedAt: scenes.offline.lastCheckedAt,
+      actions,
+    });
+  });
+});
+
+describe("the desktop layout", () => {
+  it("draws every part but the phone's", () => {
+    draw(scenes.playing);
+    expect(drawn()).toEqual(
+      [
+        "PlayerChrome",
+        "ChannelDrawer",
+        "GuideSheet",
+        "CaptionsAudio",
+        "Watching",
+        "StillWatching",
+        "ChannelUnavailable",
+        "Shortcuts",
+        "NumberEntry",
+        "Tuning",
+        "Handoff",
+        "NoSignal",
+        "TuneFailed",
+      ].sort(),
+    );
+  });
+
+  it("gives the chrome the channel on screen and the total watching", () => {
+    draw(scenes.playing);
+    expect(given.PlayerChrome).toMatchObject({
+      channel: { number: "7.1", name: "WDTV" },
+      now: scenes.playing.now,
+      watching: 5,
+      muted: false,
+      volume: 0.7,
+      touch: false,
+      controls: "shown",
+      open: null,
+      actions,
+    });
+  });
+
+  it("starts muted and hides the chrome as the state says", () => {
+    draw(scenes.muted);
+    expect(given.PlayerChrome?.muted).toBe(true);
+    draw(scenes.idleCaptions);
+    expect(given.PlayerChrome?.controls).toBe("hidden");
+  });
+
+  it("keeps everything closed until the viewer opens it", () => {
+    draw(scenes.playing);
+    expect(given.ChannelDrawer?.open).toBe(false);
+    expect(given.GuideSheet?.guide).toBeNull();
+    expect(given.CaptionsAudio?.open).toBe(false);
+    expect(given.Watching?.open).toBe(false);
+    expect(given.Shortcuts?.open).toBe(false);
+    expect(given.StillWatching?.asking).toBeNull();
+    expect(given.ChannelUnavailable?.failure).toBeNull();
+    expect(given.NumberEntry?.digits).toBeNull();
+    expect(given.Tuning?.tuning).toBeNull();
+    expect(given.NoSignal?.channel).toBeNull();
+    expect(given.TuneFailed?.channel).toBeNull();
+  });
+
+  it("opens the drawer on the tab the state names", () => {
+    draw(scenes.drawerFavorites);
+    expect(given.ChannelDrawer).toMatchObject({
+      open: true,
+      tab: "favorites",
+      current: "7.1",
+      favorites: ["5.1", "7.1", "11.1"],
+      viewers: scenes.drawerFavorites.viewers,
+      availability: { anyChannel: true },
+      actions,
+    });
+    expect(given.ChannelDrawer?.channels).toBe(scenes.drawerFavorites.channels);
+    expect(given.PlayerChrome?.open).toBe("drawer");
+  });
+
+  it("opens the guide on the day the state names", () => {
+    draw(scenes.guideTomorrow);
+    expect(given.GuideSheet).toMatchObject({
+      guide: { day: 1 },
+      current: "7.1",
+      now: scenes.guideTomorrow.now,
+      actions,
+    });
+    expect(given.GuideSheet?.guide).toBe(scenes.guideTomorrow.open);
+    expect(given.PlayerChrome?.open).toBe("guide");
+  });
+
+  it("opens the captions and audio menu with what the picture carries", () => {
+    draw(scenes.captionsAudio);
+    expect(given.CaptionsAudio).toEqual({
+      open: true,
+      tracks: scenes.captionsAudio.picture?.tracks,
+      captionTrack: "cc1",
+      audioTrack: "audio-1",
+      actions,
+    });
+  });
+
+  it("opens the who is watching menu", () => {
+    draw(scenes.watching);
+    expect(given.Watching).toMatchObject({
+      open: true,
+      viewers: { "5.1": 1, "7.1": 3, "11.1": 1 },
+      current: "7.1",
+      actions,
+    });
+  });
+
+  it("opens the keyboard shortcuts", () => {
+    draw(scenes.shortcuts);
+    expect(given.Shortcuts).toEqual({ open: true, actions });
+  });
+
+  it("asks whether the viewer is still watching once the time has come", () => {
+    draw(scenes.stillWatching);
+    expect(given.StillWatching).toEqual({
+      asking: scenes.stillWatching.stillWatching,
+      now: scenes.stillWatching.now,
+      actions,
+    });
+  });
+
+  it("shows the channel being tuned, and tells the handoff", () => {
+    draw(scenes.tuning);
+    expect(given.Tuning?.tuning).toEqual({
+      number: "9.1",
+      name: "WCGO",
+      title: "Trivia Night Live",
+    });
+    expect(given.Handoff).toMatchObject({ tuning: true, failed: false });
+
+    draw(scenes.playing);
+    expect(given.Handoff).toMatchObject({ tuning: false, failed: false });
+  });
+
+  it("tells the handoff when the wait ended without a picture", () => {
+    draw(scenes.noSignal);
+    expect(given.Handoff).toMatchObject({ tuning: false, failed: true });
+  });
+
+  it("does not tell the chrome of a menu that has no picture to list", () => {
+    draw({
+      ...scenes.firstVisit,
+      tuning: null,
+      open: { panel: "captions-audio" },
+    });
+    expect(given.CaptionsAudio).toBeUndefined();
+    expect(given.PlayerChrome?.open).toBeNull();
+  });
+
+  it("offers the channels that are on when the one asked for cannot be had", () => {
+    draw(scenes.channelUnavailable);
+    expect(given.ChannelUnavailable).toMatchObject({
+      failure: { channel: "9.1", joinable: ["5.1", "7.1", "11.1", "20.1"] },
+      viewers: scenes.channelUnavailable.viewers,
+      current: "7.1",
+      actions,
+    });
+    expect(given.NoSignal?.channel).toBeNull();
+    expect(given.TuneFailed?.channel).toBeNull();
+  });
+});
+
+describe("the states the design does not draw", () => {
+  it("no signal", () => {
+    draw(scenes.noSignal);
+    expect(given.NoSignal).toEqual({ channel: "9.1", stayOn: "7.1", actions });
+    expect(given.TuneFailed?.channel).toBeNull();
+    expect(given.ChannelUnavailable?.failure).toBeNull();
+  });
+
+  it("a failed tune", () => {
+    draw(scenes.tuneFailed);
+    expect(given.TuneFailed).toEqual({
+      channel: "9.1",
+      stayOn: "7.1",
+      actions,
+    });
+    expect(given.NoSignal?.channel).toBeNull();
+  });
+
+  it("a failed tune with no channel to stay on", () => {
+    draw(scenes.tuneFailedNothingToStayOn);
+    expect(given.TuneFailed).toEqual({ channel: "5.1", stayOn: null, actions });
+  });
+
+  it("an unavailable drawer row", () => {
+    draw(scenes.drawerUnavailable);
+    expect(given.ChannelDrawer).toMatchObject({
+      open: true,
+      availability: {
+        anyChannel: false,
+        joinable: ["5.1", "7.1", "11.1", "20.1"],
+      },
+    });
+  });
+
+  it("empty favorites", () => {
+    draw(scenes.drawerEmptyFavorites);
+    expect(given.ChannelDrawer).toMatchObject({
+      open: true,
+      tab: "favorites",
+      favorites: [],
+    });
+  });
+
+  it("a channel with no captions", () => {
+    draw(scenes.captionsAudioNoCaptions);
+    expect(given.CaptionsAudio).toMatchObject({
+      open: true,
+      tracks: { captions: [] },
+      captionTrack: null,
+    });
+  });
+
+  it("a channel with one audio track", () => {
+    draw(scenes.captionsAudioOneAudioTrack);
+    expect(given.CaptionsAudio?.open).toBe(true);
+    expect(given.CaptionsAudio?.tracks.audio).toHaveLength(1);
+  });
+
+  it("channel number entry", () => {
+    draw(scenes.numberEntry);
+    expect(given.NumberEntry).toEqual({ digits: "20" });
+  });
+
+  it("a first visit with no last channel", () => {
+    draw(scenes.firstVisit);
+    expect(given.Tuning?.tuning).toEqual({
+      number: "5.1",
+      name: "WKLB",
+      title: "City Desk Tonight",
+    });
+    expect(given.PlayerChrome).toMatchObject({ channel: null, watching: 0 });
+    expect(given.ChannelDrawer?.current).toBeNull();
+    // Nothing is playing, so there are no tracks to list.
+    expect(given.CaptionsAudio).toBeUndefined();
+  });
+});
+
+describe.each(["phonePortrait", "phoneLandscape"] as const)(
+  "the %s layout",
+  (layout) => {
+    it("hands the phone what the desktop parts are given", () => {
+      draw(scenes.captionsAudio, layout);
+      const phone = given.PhoneScreen;
+      expect(phone?.layout).toBe(layout);
+      expect(phone?.chrome).toMatchObject({
+        channel: { number: "7.1" },
+        watching: 5,
+        touch: true,
+        open: "captions-audio",
+      });
+      expect(phone?.drawer).toMatchObject({ open: false, current: "7.1" });
+      expect(phone?.guide.guide).toBeNull();
+      expect(phone?.captionsAudio).toMatchObject({
+        open: true,
+        captionTrack: "cc1",
+      });
+    });
+
+    it("leaves the desktop parts out, and the who is watching menu (D15)", () => {
+      draw(scenes.watching, layout);
+      expect(given.PhoneScreen?.chrome.open).toBeNull();
+      for (const part of [
+        "PlayerChrome",
+        "ChannelDrawer",
+        "GuideSheet",
+        "CaptionsAudio",
+        "Watching",
+      ]) {
+        expect(drawn()).not.toContain(part);
+      }
+    });
+
+    it("draws the full page states and the prompts over the phone", () => {
+      draw(scenes.noSignal, layout);
+      expect(given.NoSignal?.channel).toBe("9.1");
+      draw(scenes.stillWatching, layout);
+      expect(given.StillWatching?.asking).not.toBeNull();
+      draw(scenes.tuning, layout);
+      expect(given.Tuning?.tuning?.number).toBe("9.1");
+    });
+  },
+);
+
+describe("the picture", () => {
+  it.each(["desktop", "phonePortrait", "phoneLandscape"] as const)(
+    "is in the page once in the %s layout",
+    (layout) => {
+      draw(scenes.playing, layout);
+      expect(screen.getAllByTestId("video")).toHaveLength(1);
+    },
+  );
+
+  it("stays mounted when the phone is turned", () => {
+    const { rerender } = draw(scenes.playing, "phonePortrait");
+    const video = screen.getByTestId("video");
+    rerender(page(scenes.playing, "phoneLandscape"));
+    expect(screen.getByTestId("video")).toBe(video);
+  });
+});
+
+it("says which layout it is drawing", () => {
+  const { container } = draw(scenes.playing, "phoneLandscape");
+  expect(container.firstElementChild).toHaveAttribute(
+    "data-layout",
+    "phoneLandscape",
+  );
+});
