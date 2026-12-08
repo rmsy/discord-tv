@@ -624,11 +624,17 @@ export const createTranscoder: CreateTranscoder = ({
     };
   };
 
+  /** The channel's run while it is starting or on: what a start joins. */
+  const current = (channel: ChannelNumber): ChannelRun | null => {
+    const last = runs.get(channel);
+    return last && !last.over() ? last.run : null;
+  };
+
   return {
     start(channel) {
       if (stopped) return endedRun(channel, stoppedReason(channel));
-      const last = runs.get(channel);
-      if (last && !last.over()) return last.run;
+      const joined = current(channel);
+      if (joined) return joined;
       // Only a channel of the registry is started, and by its entry there.
       const lineupChannel = device.channel(channel);
       if (!lineupChannel) {
@@ -643,7 +649,8 @@ export const createTranscoder: CreateTranscoder = ({
         });
         return endedRun(channel, reason);
       }
-      const next = begin(lineupChannel, last?.run.ended ?? Promise.resolve());
+      const after = runs.get(channel)?.run.ended ?? Promise.resolve();
+      const next = begin(lineupChannel, after);
       runs.set(channel, next);
       void next.run.ended.then(() => {
         if (runs.get(channel) === next) runs.delete(channel);
@@ -651,10 +658,7 @@ export const createTranscoder: CreateTranscoder = ({
       return next.run;
     },
 
-    run(channel) {
-      const last = runs.get(channel);
-      return last && !last.over() ? last.run : null;
-    },
+    run: current,
 
     async stop() {
       stopped = true;
