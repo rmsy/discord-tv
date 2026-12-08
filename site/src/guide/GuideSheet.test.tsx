@@ -8,7 +8,7 @@ import {
 } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { GUIDE_SHEET_ID, GuideSheet, type GuideSheetProps } from "./GuideSheet";
 
 // The sheet writes times on the viewer's own clock. Here the viewer is in
@@ -94,6 +94,51 @@ function press(key: string, modifiers: { altKey?: boolean } = {}) {
 it("draws nothing while it is closed", () => {
   const { container } = sheet({ guide: null });
   expect(container).toBeEmptyDOMElement();
+});
+
+describe("while it slides away", () => {
+  // The page's stylesheets are not loaded here, so by default the sheet has
+  // no animation and leaves at once. This gives it one to wait for.
+  function animateLeaving() {
+    const style = document.createElement("style");
+    style.textContent = "[role=dialog] { animation-name: leave; }";
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+  }
+
+  // jsdom has no AnimationEvent, so React listens there under the old name.
+  const endAnimation = (element: Element) =>
+    fireEvent(element, new Event("webkitAnimationEnd", { bubbles: true }));
+
+  it("still shows the day it was on, with its rows, until it has gone", () => {
+    animateLeaving();
+    const { props, rerender } = sheet({ guide: tomorrow });
+    const titles = programmes().map((button) => button.textContent);
+    rerender(<GuideSheet {...props} guide={null} />);
+
+    // It is out of reach while it leaves, so it is asked for as hidden.
+    const dialog = screen.getByRole("dialog", { name: "Guide", hidden: true });
+    expect(dialog).toHaveAttribute("data-leaving");
+    const leaving = within(dialog);
+    expect(
+      leaving.getByRole("heading", { name: "Guide", hidden: true }),
+    ).toBeInTheDocument();
+    expect(
+      leaving.getByRole("tab", { name: "Tomorrow", hidden: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    const day = within(
+      leaving.getByRole("grid", { name: "Tomorrow", hidden: true }),
+    );
+    expect(day.getAllByRole("rowheader", { hidden: true })).toHaveLength(7);
+    expect(
+      day
+        .getAllByRole("button", { hidden: true })
+        .map((button) => button.textContent),
+    ).toEqual(titles);
+
+    endAnimation(dialog);
+    expect(dialog).not.toBeInTheDocument();
+  });
 });
 
 describe("the heading", () => {

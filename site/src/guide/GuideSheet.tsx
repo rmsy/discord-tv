@@ -4,7 +4,6 @@ import type {
   GuideResponse,
   Timestamp,
 } from "@discord-tv/shared";
-import { useState } from "react";
 import type { PlayerActions } from "../player/PlayerScreen";
 import { BottomSheet, IconButton, TabPanel, Tabs } from "../ui";
 import { clock } from "./clock";
@@ -45,11 +44,7 @@ export function GuideSheet({
   now,
   actions,
 }: GuideSheetProps) {
-  // The sheet stays in the page while it leaves, so what it last showed
-  // stays drawn until it has gone.
-  const [shown, setShown] = useState(guide);
-  if (guide && guide !== shown) setShown(guide);
-  const day = (shown && DAYS[shown.day]) ?? DAYS[0];
+  const day = (guide && DAYS[guide.day]) ?? DAYS[0];
 
   return (
     <BottomSheet
@@ -60,7 +55,8 @@ export function GuideSheet({
       onClose={actions.close}
       className={styles.sheet}
     >
-      {shown && (
+      {/* The sheet keeps this drawn while it leaves, though `guide` is null. */}
+      {guide && (
         <>
           <div className={styles.header}>
             <div className={styles.lead}>
@@ -89,7 +85,7 @@ export function GuideSheet({
               // A day opens at its own start, not where the last one was left.
               key={day.id}
               label={day.label}
-              window={shown.window}
+              window={guide.window}
               channels={channels}
               current={current}
               now={now}
