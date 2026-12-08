@@ -16,7 +16,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { formatTime, halfOfDay } from "../ui";
+import { dayPeriod, formatTime } from "../ui";
 import styles from "./GuideGrid.module.css";
 import {
   firstCell,
@@ -68,7 +68,7 @@ function programmeAt(target: EventTarget) {
  * say AM or PM only when the window has both, as a whole day does.
  */
 function axisTimes(from: Timestamp, to: Timestamp) {
-  const amPm = halfOfDay(from) !== halfOfDay(to - 1);
+  const amPm = dayPeriod(from) !== dayPeriod(to - 1);
   return halfHours(from, to).map((mark) => ({
     mark,
     time: formatTime(mark, { amPm }),

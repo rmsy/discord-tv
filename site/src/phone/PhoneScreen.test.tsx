@@ -7,16 +7,7 @@ import {
   type GrantedScene,
 } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { chooseLayout } from "../App";
 import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
 import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
@@ -28,16 +19,19 @@ import { PortraitPlayer } from "./PortraitPlayer";
 // These draw the phone layouts the way the page does: through PlayerScreen,
 // from a fixture scene, at the size of an iPhone 14 held each way.
 
-// Times show on the viewer's own clock. The scenes are set in Chicago.
-beforeAll(() => {
-  vi.stubEnv("TZ", "America/Chicago");
-});
-afterAll(() => {
-  vi.unstubAllEnvs();
-});
 afterEach(() => {
   vi.useRealTimers();
 });
+
+// Times are written by the browser's own formatter. Here the viewer is in
+// Chicago, where the fixtures are set, and reads them the American way.
+vi.mock("../ui/clock", () => ({
+  clock: new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+  }),
+}));
 
 type Size = readonly [width: number, height: number];
 const UPRIGHT: Size = [390, 844];
