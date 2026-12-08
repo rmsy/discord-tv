@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captions check (ticket 2)</title>
+<!-- Throwaway test page from a check ticket. hls.js is pinned and loaded
+     from a CDN because the spike may not add dependencies. -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js"></script>
+<style>
+  body { margin: 0; background: #111; color: #eee; font: 15px/1.4 system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 12px; }
+  .stage { position: relative; background: #000; }
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  /* The look ticket 27 aims for: one centred line on a 75% black box. */
+  #overlay { position: absolute; left: 0; right: 0; bottom: 8%; display: flex; justify-content: center; pointer-events: none; }
+  #overlay span { background: rgba(0, 0, 0, .75); font-size: clamp(14px, 2.6vw, 26px); padding: 6px 14px; border-radius: 4px; white-space: pre-line; text-align: center; }
+  #overlay span:empty { display: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+  button, select { font: inherit; padding: 8px 12px; border-radius: 6px; border: 1px solid #555; background: #222; color: #eee; }
+  button[aria-pressed="true"] { background: #eee; color: #111; }
+  pre { background: #1b1b1b; padding: 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; }
+  h1 { font-size: 18px; font-weight: 500; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Captions check</h1>
+  <div class="row">
+    <label>Stream <select id="stream"></select></label>
+    <label>Player
+      <select id="engine">
+        <option value="hlsjs">hls.js, captions drawn by the browser</option>
+        <option value="custom">hls.js, captions drawn by the page</option>
+        <option value="native">the browser's own HLS (Safari only)</option>
+      </select>
+    </label>
+  </div>
+  <div class="stage">
+    <video id="video" muted playsinline controls></video>
+    <div id="overlay"><span></span></div>
+  </div>
+  <div class="row">
+    <button id="captions" aria-pressed="true">Captions: on</button>
+    <button id="edge">Jump to live</button>
+  </div>
+  <pre id="status">Loading…</pre>
+</main>
+<script>
+const video = document.getElementById('video');
+const overlayText = document.querySelector('#overlay span');
+const streamSelect = document.getElementById('stream');
+const engineSelect = document.getElementById('engine');
+const captionsButton = document.getElementById('captions');
+const statusBox = document.getElementById('status');
+const params = new URLSearchParams(location.search);
+const hlsSupported = Boolean(window.Hls && Hls.isSupported());
+
+let hls = null;
+let captionsOn = true;
+let customCues = []; // cues handed over by hls.js when the page draws them
+let lastCue = '';
+let cueCount = 0;
+let firstCueAt = null;
+let startedAt = 0;
+let firstFrameAt = null;
+let stalls = 0;
+let notice = ''; // shown in place of the status while nothing can play
+
+function captionTracks() {
+  return [...video.textTracks].filter((track) => track.kind === 'captions' || track.kind === 'subtitles');
+}
+
+// The caption text on screen right now, whoever draws it.
+function activeCaptionText() {
+  if (!captionsOn) return '';
+  if (engineSelect.value === 'custom') {
+    const now = video.currentTime;
+    return customCues.filter((cue) => cue.startTime <= now && now < cue.endTime).map((cue) => cue.text).join('\n');
+  }
+  return captionTracks().filter((track) => track.mode === 'showing')
+    .flatMap((track) => [...(track.activeCues ?? [])].map((cue) => cue.text)).join('\n');
+}
+
+function applyCaptions() {
+  captionsButton.textContent = `Captions: ${captionsOn ? 'on' : 'off'}`;
+  captionsButton.setAttribute('aria-pressed', String(captionsOn));
+  // A channel can carry more than one caption channel (23.5 has two). Show
+  // hls.js's first one, which it labels "English" and gives no other handle
+  // to, and keep the rest loaded but hidden.
+  const tracks = captionTracks();
+  const chosen = tracks.find((track) => track.label === 'English') ?? tracks[0];
+  for (const track of tracks) {
+    const mode = captionsOn && track === chosen ? 'showing' : 'hidden';
+    if (track.mode !== mode) track.mode = mode;
+  }
+}
+
+function setCaptions(on) {
+  captionsOn = on;
+  applyCaptions();
+}
+
+function noteCue(text) {
+  cueCount += 1;
+  lastCue = text;
+  firstCueAt ??= performance.now();
+}
+
+function start() {
+  if (hls) { hls.destroy(); hls = null; }
+  video.removeAttribute('src');
+  video.load();
+  customCues = [];
+  lastCue = '';
+  cueCount = 0;
+  firstCueAt = null;
+  firstFrameAt = null;
+  stalls = 0;
+  overlayText.textContent = '';
+  startedAt = performance.now();
+
+  const name = streamSelect.value;
+  const engine = engineSelect.value;
+  notice = '';
+  if (!name) {
+    notice = 'No streams yet. Start one with spikes/captions/live.sh.';
+    return;
+  }
+  const url = `out/${encodeURIComponent(name)}/index.m3u8`;
+  history.replaceState(null, '', `?s=${encodeURIComponent(name)}&engine=${engine}${params.get('auto') ? '&auto=1' : ''}`);
+
+  if (engine === 'native') {
+    video.src = url;
+  } else if (hlsSupported) {
+    // The channel may still be tuning: keep asking for the playlist for up
+    // to 30 seconds. hls.js does not retry a 404 unless told to.
+    const tuning = { maxNumRetry: 120, retryDelayMs: 250, maxRetryDelayMs: 250, shouldRetry: (retry, count) => count < retry.maxNumRetry };
+    hls = new Hls({
+      enableCEA708Captions: true,
+      renderTextTracksNatively: engine !== 'custom',
+      liveSyncDurationCount: 3,
+      backBufferLength: 30, // the default keeps everything already played
+      manifestLoadPolicy: { default: { ...Hls.DefaultConfig.manifestLoadPolicy.default, errorRetry: tuning } },
+    });
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      console.warn('hls error', data.type, data.details, data.fatal);
+      if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) stalls += 1;
+    });
+    hls.on(Hls.Events.CUES_PARSED, (event, data) => {
+      if (data.type === 'captions' && data.track === 'textTrack1') customCues.push(...data.cues);
+    });
+    hls.loadSource(url);
+    hls.attachMedia(video);
+  } else {
+    notice = 'hls.js cannot run in this browser.';
+    return;
+  }
+  video.play().catch(() => {});
+}
+
+video.textTracks.addEventListener('addtrack', (event) => {
+  const track = event.track;
+  // Hidden tracks keep loading and firing; count only what is shown.
+  track.addEventListener('cuechange', () => {
+    if (track.mode !== 'showing') return;
+    const active = [...(track.activeCues ?? [])].map((cue) => cue.text).join('\n');
+    if (active) noteCue(active);
+  });
+  applyCaptions();
+});
+// Chrome turns a second caption track on by itself just after hls.js adds
+// it, so the choice is applied again whenever any track's mode changes.
+video.textTracks.addEventListener('change', applyCaptions);
+// "playing" fires once the first picture is on screen and moving.
+video.addEventListener('playing', () => { firstFrameAt ??= performance.now(); });
+
+captionsButton.addEventListener('click', () => setCaptions(!captionsOn));
+document.getElementById('edge').addEventListener('click', () => {
+  if (hls && hls.liveSyncPosition) video.currentTime = hls.liveSyncPosition;
+  else if (video.seekable.length) video.currentTime = video.seekable.end(video.seekable.length - 1) - 6;
+});
+streamSelect.addEventListener('change', start);
+engineSelect.addEventListener('change', start);
+
+// How far the picture is behind the clock ffmpeg stamped on the playlist.
+function behindLive() {
+  if (hls && hls.playingDate) return (Date.now() - hls.playingDate.getTime()) / 1000;
+  if (typeof video.getStartDate === 'function') {
+    const startDate = video.getStartDate().getTime();
+    if (Number.isFinite(startDate)) return (Date.now() - (startDate + video.currentTime * 1000)) / 1000;
+  }
+  return NaN;
+}
+
+// Everything the status box shows and the report sends.
+function snapshot() {
+  const behind = behindLive();
+  return {
+    stream: streamSelect.value,
+    engine: engineSelect.value,
+    hlsSupported,
+    managedMediaSource: 'ManagedMediaSource' in window,
+    playing: !video.paused && video.readyState > 2,
+    size: `${video.videoWidth}x${video.videoHeight}`,
+    behindLive: Number.isFinite(behind) ? Number(behind.toFixed(1)) : null,
+    hlsLatency: hls ? Number(hls.latency.toFixed(1)) : null,
+    firstPicture: firstFrameAt ? Number(((firstFrameAt - startedAt) / 1000).toFixed(1)) : null,
+    // Wall clock at the first picture, to compare with live.sh's clock.
+    firstPictureClock: firstFrameAt ? (performance.timeOrigin + firstFrameAt) / 1000 : null,
+    firstCaption: firstCueAt ? Number(((firstCueAt - startedAt) / 1000).toFixed(1)) : null,
+    stalls,
+    captionsOn,
+    tracks: [...video.textTracks].map((track) => `${track.kind}:${track.label}:${track.language || '-'}:${track.mode}`),
+    cueChanges: cueCount,
+    onScreen: activeCaptionText(),
+    latestCaption: lastCue,
+    fullscreen: Boolean(document.fullscreenElement || video.webkitDisplayingFullscreen),
+    userAgent: navigator.userAgent,
+  };
+}
+
+// Both timers stop while the page is hidden or the screen is locked, so
+// keep the page in front while checking.
+setInterval(() => {
+  if (notice) {
+    statusBox.textContent = notice;
+    return;
+  }
+  const state = snapshot();
+  if (state.engine === 'custom') {
+    customCues = customCues.filter((cue) => cue.endTime > video.currentTime - 30);
+    if (state.onScreen && state.onScreen !== overlayText.textContent) noteCue(state.onScreen);
+    overlayText.textContent = state.onScreen;
+  }
+  const show = (value) => (value === null ? 'n/a' : `${value} s`);
+  statusBox.textContent = [
+    `Player: ${engineSelect.selectedOptions[0].textContent}`,
+    `hls.js ${window.Hls ? Hls.version : 'not loaded'}, supported here: ${state.hlsSupported}, ManagedMediaSource: ${state.managedMediaSource}`,
+    `Behind live: ${show(state.behindLive)} (hls.js latency ${show(state.hlsLatency)})`,
+    `First picture after: ${show(state.firstPicture)}, stalls since: ${state.stalls}`,
+    `Picture: ${state.size}, playing: ${state.playing}, full screen: ${state.fullscreen}`,
+    `Tracks (${state.tracks.length}): ${state.tracks.join(', ') || 'none yet'}`,
+    `Caption changes seen: ${state.cueChanges}, first after ${show(state.firstCaption)}`,
+    `Latest caption: ${state.latestCaption ? JSON.stringify(state.latestCaption) : 'none yet'}`,
+    state.userAgent,
+  ].join('\n');
+}, 250);
+
+// Tell the spike server what this browser sees, so a run on a phone or in
+// another browser leaves a record in out/reports.log.
+setInterval(() => navigator.sendBeacon('report', JSON.stringify(snapshot())), 2000);
+
+// ?auto=1 turns captions off after 25 seconds and on again after 40, for
+// browsers that are checked without anyone clicking.
+if (params.get('auto')) {
+  setTimeout(() => setCaptions(false), 25000);
+  setTimeout(() => setCaptions(true), 40000);
+}
+
+fetch('streams.json').then((response) => response.json()).then((names) => {
+  // A stream named in the address may not exist yet (still tuning).
+  const wanted = params.get('s');
+  if (wanted && /^[\w.-]+$/.test(wanted) && !names.includes(wanted)) names.push(wanted);
+  streamSelect.innerHTML = names.map((name) => `<option>${name}</option>`).join('');
+  if (wanted && names.includes(wanted)) streamSelect.value = wanted;
+  const engine = params.get('engine');
+  if ([...engineSelect.options].some((option) => option.value === engine)) engineSelect.value = engine;
+  start();
+});
+</script>
+</body>
+</html>
