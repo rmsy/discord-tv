@@ -30,10 +30,10 @@ Both ports are free ports on `127.0.0.1`, so the stream port is not 5004. The re
 The end to end tests cannot import server code, so they run the fake as a process:
 
 ```sh
-pnpm --filter @discord-tv/server exec tsx testing/main.ts
+cd server && node --import tsx testing/main.ts
 ```
 
-It prints one line of JSON with the four addresses above and stops on SIGINT or SIGTERM. `--port` and `--stream-port` fix the ports.
+It prints one line of JSON with the four addresses above and stops on SIGINT or SIGTERM. Start it with `node` as shown: behind `pnpm exec` the signal may never reach it. `--port` and `--stream-port` fix the ports.
 
 Every control below is also a `POST` to `controlUrl`, with the control's name and arguments as JSON:
 
@@ -53,7 +53,7 @@ await fetch(controlUrl, {
 | `setReception(channel, reception)`               | What the channel does when asked for: see below                                                      |
 | `setTiming({ tuneMs, noSignalMs, protectedMs })` | How long replies take. A long `tuneMs` is a slow tune                                                |
 | `removeChannel(channel)`                         | Takes a channel out of the lineup                                                                    |
-| `setUnresponsive(true)`                          | The device accepts connections and answers none of them. The guide and the controls still answer     |
+| `setUnresponsive(true)`                          | The device accepts connections and answers no new request. The guide and the controls still answer   |
 | `rotateDeviceAuth()`                             | Changes `DeviceAuth` and returns the new one. The guide refuses the old one                          |
 | `setGuideFailing(true)`                          | The guide answers 500                                                                                |
 | `setGuideTime(time)`                             | Moves the guide's four hours so they read as if downloaded at `time`                                 |
