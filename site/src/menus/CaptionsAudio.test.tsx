@@ -1,5 +1,4 @@
 import {
-  fullChannels,
   scenes,
   streamTracks,
   type GrantedScene,
@@ -327,13 +326,6 @@ describe("the two columns on their own", () => {
 });
 
 describe("where it sits", () => {
-  /** The menu open on 55.12, the one channel with no guide data. */
-  const noProgramme: GrantedScene = {
-    ...scenes.captionsAudio,
-    channels: fullChannels.channels,
-    picture: { ...scenes.captionsAudio.picture!, channel: "55.12" },
-  };
-
   const menuOver = (scene: GrantedScene) => {
     render(<SceneView scene={scene} layout="desktop" touch={false} />);
     return screen.getByRole("dialog", { name: "Captions and audio" });
@@ -343,7 +335,11 @@ describe("where it sits", () => {
   // stylesheet moves the menu down when it comes after a chrome marked as
   // having no programme, so this holds the screen to drawing it there.
   it("comes after the chrome's mark on a channel with no programme", () => {
-    expect(menuOver(noProgramme).matches("[data-no-programme] ~ *")).toBe(true);
+    expect(
+      menuOver(scenes.fullLineupCaptionsAudio).matches(
+        "[data-no-programme] ~ *",
+      ),
+    ).toBe(true);
   });
 
   it("comes after no mark over a programme", () => {
