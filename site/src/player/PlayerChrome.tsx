@@ -30,6 +30,12 @@ export interface PlayerChromeProps {
   muted: boolean;
   /** From 0 to 1. */
   volume: number;
+  /**
+   * False where the browser keeps the volume to itself, as an iPad before
+   * iPadOS 26 does. "Mute" is then drawn without the slider. Left out, the
+   * page can set it.
+   */
+  canSetVolume?: boolean;
   /** True on a touch screen, where the invitation reads "Tap to unmute". */
   touch: boolean;
   controls: Controls;
@@ -122,6 +128,7 @@ export function PlayerChrome({
   watching,
   muted,
   volume,
+  canSetVolume,
   touch,
   controls,
   open,
@@ -167,6 +174,7 @@ export function PlayerChrome({
             <ControlRow
               muted={muted}
               volume={volume}
+              canSetVolume={canSetVolume}
               touch={touch}
               open={open}
               presentation={presentation}
@@ -270,12 +278,19 @@ export function UnmutePill({ touch, ...button }: UnmutePillProps) {
 
 type ControlRowProps = Pick<
   PlayerChromeProps,
-  "muted" | "volume" | "touch" | "open" | "presentation" | "actions"
+  | "muted"
+  | "volume"
+  | "canSetVolume"
+  | "touch"
+  | "open"
+  | "presentation"
+  | "actions"
 >;
 
 function ControlRow({
   muted,
   volume,
+  canSetVolume = true,
   touch,
   open,
   presentation = IN_THE_PAGE,
@@ -314,7 +329,9 @@ function ControlRow({
             label="Mute"
             onClick={() => actions.setMuted(true)}
           />
-          <VolumeSlider volume={volume} onChange={actions.setVolume} />
+          {canSetVolume && (
+            <VolumeSlider volume={volume} onChange={actions.setVolume} />
+          )}
         </>
       )}
       <IconButton icon="captions" label="Captions" {...tracks} />

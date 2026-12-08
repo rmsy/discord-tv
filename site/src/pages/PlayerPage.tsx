@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { PlayerScreen } from "../player/PlayerScreen";
 import { Picture } from "../video";
 import { usePlayer } from "./usePlayer";
 import { useShortcuts } from "./useShortcuts";
 import { useTracks } from "./useTracks";
+import { canSetVolume } from "./volume";
 
 export interface PlayerPageProps {
   /** True on a touch screen, such as a tablet. It is `PlayerScreen`'s `touch`. */
@@ -17,6 +19,7 @@ export function PlayerPage({ touch }: PlayerPageProps) {
   const { state, actions, engine, video } = useShortcuts(
     useTracks(usePlayer()),
   );
+  const [volumeSettable] = useState(canSetVolume);
   // Nothing to draw until the home server has answered, or failed to.
   if (!state) return null;
   return (
@@ -27,6 +30,7 @@ export function PlayerPage({ touch }: PlayerPageProps) {
       actions={actions}
       video={engine && <Picture engine={engine} />}
       presentation={video ?? undefined}
+      canSetVolume={volumeSettable}
     />
   );
 }
