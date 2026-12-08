@@ -12,6 +12,7 @@ import { IconButton, PillButton, ViewerBadge } from "../ui";
 import styles from "./LandscapeChrome.module.css";
 import { opener } from "./opener";
 import { PictureControls } from "./PictureControls";
+import { at } from "./useKeepPlace";
 
 /**
  * The drawer and the guide take the room under the top bar, so what is
@@ -97,6 +98,7 @@ export function LandscapeChrome({
             variant="outline"
             size="sm"
             icon="channels"
+            {...at("channels")}
             {...opener("drawer", CHANNEL_DRAWER_ID, opening)}
           >
             Channels
@@ -105,6 +107,7 @@ export function LandscapeChrome({
             variant="outline"
             size="sm"
             icon="guide"
+            {...at("guide")}
             {...opener("guide", GUIDE_SHEET_ID, opening)}
           >
             Guide
@@ -124,12 +127,14 @@ export function LandscapeChrome({
               {muted ? (
                 <UnmutePill
                   ref={sound}
+                  {...at("sound")}
                   touch
                   onClick={() => actions.setMuted(false)}
                 />
               ) : (
                 <IconButton
                   ref={sound}
+                  {...at("sound")}
                   icon="volume"
                   label="Mute"
                   onClick={() => actions.setMuted(true)}
