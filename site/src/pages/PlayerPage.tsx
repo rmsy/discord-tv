@@ -1,15 +1,29 @@
-// Stub left by ticket 9. Ticket 32 replaces the body of this file and keeps
-// the props, which are what App passes.
-import type { ReactNode } from "react";
+import { PlayerScreen } from "../player/PlayerScreen";
+import { Picture } from "../video";
+import { usePlayer } from "./usePlayer";
+import { useShortcuts } from "./useShortcuts";
+import { useTracks } from "./useTracks";
 
 export interface PlayerPageProps {
   /** True on a touch screen, such as a tablet. It is `PlayerScreen`'s `touch`. */
   touch: boolean;
 }
 
-/** The live page for desktop: `usePlayer` into `PlayerScreen`. */
-export function PlayerPage(props: PlayerPageProps): ReactNode {
-  throw new Error(
-    `not implemented: ticket 32 replaces PlayerPage (touch: ${props.touch})`,
+/**
+ * The live page for desktop: `usePlayer` into `PlayerScreen`. The tracks and
+ * the keyboard each add their part to what `usePlayer` gives on the way.
+ */
+export function PlayerPage({ touch }: PlayerPageProps) {
+  const { state, actions, engine } = useShortcuts(useTracks(usePlayer()));
+  // Nothing to draw until the home server has answered, or failed to.
+  if (!state) return null;
+  return (
+    <PlayerScreen
+      layout="desktop"
+      touch={touch}
+      state={state}
+      actions={actions}
+      video={engine && <Picture engine={engine} />}
+    />
   );
 }
