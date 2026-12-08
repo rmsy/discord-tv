@@ -379,7 +379,11 @@ function Granted({
         actions={actions}
       />
       <StillWatching asking={asking} now={now} actions={actions} />
-      <Shortcuts open={panel === "shortcuts"} actions={actions} />
+      <Shortcuts
+        open={panel === "shortcuts"}
+        actions={actions}
+        canSetVolume={canSetVolume}
+      />
       <NumberEntry digits={state.numberEntry} />
     </Screen>
   );

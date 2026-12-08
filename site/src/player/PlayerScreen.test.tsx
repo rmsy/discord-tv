@@ -286,6 +286,21 @@ describe("the desktop layout", () => {
     expect(given.Shortcuts).toEqual({ open: true, actions });
   });
 
+  it("tells the keyboard shortcuts and the chrome the page cannot set the volume", () => {
+    render(
+      <PlayerScreen
+        layout="desktop"
+        touch={false}
+        state={scenes.shortcuts}
+        actions={actions}
+        video={null}
+        canSetVolume={false}
+      />,
+    );
+    expect(given.Shortcuts?.canSetVolume).toBe(false);
+    expect(given.PlayerChrome?.canSetVolume).toBe(false);
+  });
+
   it("asks whether the viewer is still watching once the time has come", () => {
     draw(scenes.stillWatching);
     expect(given.StillWatching).toEqual({
