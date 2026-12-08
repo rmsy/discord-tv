@@ -329,13 +329,13 @@ test("a picture that waited for the stream catches up once it is back", async ({
     // first try is gone by the time it is let go.
     await route.continue().catch(() => {});
   });
-  // The picture plays out what it had loaded, then waits until it is far
-  // behind. Held much longer than this takes, the part of the stream it
-  // waits for would be gone from the playlist.
-  await expect.poll(() => playback(page), { timeout: 15_000 }).toBe("waiting");
+  // The picture plays out what it had loaded and then stands still, until it
+  // is far behind. Not every browser says that it is waiting, so the delay
+  // is what tells. Held much longer than this takes, the part of the stream
+  // it waits for would be gone from the playlist.
   await expect
     .poll(() => picture(page).then(({ delayMs }) => delayMs), {
-      timeout: 15_000,
+      timeout: 30_000,
       intervals: [250],
     })
     .toBeGreaterThan(targetDelayMs + 4000);
