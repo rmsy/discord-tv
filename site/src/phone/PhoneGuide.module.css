@@ -1,0 +1,96 @@
+/*
+ * The sheet from `ui/`, given the whole of the box it is in: upright, the
+ * page under the picture. It is solid black, as that page is.
+ */
+.sheet {
+  gap: var(--space-4);
+  height: 100%;
+  padding: var(--space-10) max(var(--inset-phone), env(safe-area-inset-right)) 0
+    max(var(--inset-phone), env(safe-area-inset-left));
+  background: var(--color-black);
+}
+
+/* "Guide" and the way out, and the day tabs beneath them. */
+.head {
+  display: grid;
+  flex: none;
+  grid-template:
+    "heading close" auto
+    "days days" auto / 1fr auto;
+  align-items: center;
+  row-gap: var(--space-4);
+}
+
+.heading {
+  grid-area: heading;
+  font-size: var(--text-title-sm);
+  font-weight: var(--weight-light);
+}
+
+.days {
+  grid-area: days;
+}
+
+.close {
+  grid-area: close;
+}
+
+/* The list, or the timeline, takes what is left and scrolls inside it. */
+.panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.rows {
+  flex: 1;
+  min-width: 0;
+  /* A scroller cuts off what is drawn outside it. This is room for the
+     focus ring, taken back by the margins so nothing moves. */
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-6) var(--space-4)
+    calc(var(--space-18) + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The channel's number over its name. */
+.station {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * Sideways: everything under the top bar, over the picture. One line holds
+ * the heading, the tabs and the way out, and the rows go two abreast.
+ */
+.sideways {
+  height: calc(100% - var(--drawer-top));
+  padding: 0 var(--inset-x);
+  background: var(--surface-sheet);
+  -webkit-backdrop-filter: blur(var(--blur-surface));
+  backdrop-filter: blur(var(--blur-surface));
+}
+
+.sideways .head {
+  grid-template: "heading days close" auto / auto 1fr auto;
+  column-gap: var(--space-28);
+}
+
+.sideways .rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  column-gap: var(--space-24);
+  padding-bottom: var(--inset-bottom);
+}
