@@ -16,6 +16,8 @@ afterAll(() => fake.stop());
 
 The first start on a machine makes the sample streams with ffmpeg, which takes a few seconds, hence the timeout. `stop()` closes every connection, so a stream that is still playing does not keep a test open.
 
+Keep hold of a stream's `Response` for as long as the stream should stay open. Node closes the connection of a reply that nothing refers to any more, whenever it next collects garbage, and that frees the tuner in the middle of a test.
+
 | Address           | What it is                                                                                |
 | ----------------- | ----------------------------------------------------------------------------------------- |
 | `fake.url`        | `discover.json`, `lineup.json`, `status.json`, `lineup_status.json`: the device's port 80 |

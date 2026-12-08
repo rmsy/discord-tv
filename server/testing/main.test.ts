@@ -34,8 +34,16 @@ test("the fake runs as a process of its own, takes every control over HTTP and s
       return ((await response.json()) as { result?: unknown }).result;
     };
     const leave = new AbortController();
-    const tune = (channel: string) =>
-      fetch(`${streamUrl}/auto/v${channel}`, { signal: leave.signal });
+    // Node closes a reply's connection once nothing refers to the reply, so
+    // every stream is kept until the test leaves it.
+    const streams: Response[] = [];
+    const tune = async (channel: string) => {
+      const response = await fetch(`${streamUrl}/auto/v${channel}`, {
+        signal: leave.signal,
+      });
+      streams.push(response);
+      return response;
+    };
     const errorOf = async (channel: string) =>
       (await tune(channel)).headers.get("X-HDHomeRun-Error");
 

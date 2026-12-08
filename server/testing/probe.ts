@@ -8,8 +8,6 @@ export interface ProbedStream {
   codec_type: "video" | "audio";
   codec_name: string;
   field_order?: string;
-  /** 1 when the pictures carry closed captions. */
-  closed_captions?: number;
   width?: number;
   height?: number;
   r_frame_rate: string;
@@ -37,8 +35,7 @@ async function ffprobe<T>(path: string, show: string[]): Promise<T> {
 
 /** The streams ffprobe finds in a transport stream file. */
 export async function probeStreams(path: string): Promise<ProbedStream[]> {
-  // Captions only show once the pictures have been decoded.
-  const show = ["-count_frames", "-count_packets", "-show_streams"];
+  const show = ["-count_packets", "-show_streams"];
   return (await ffprobe<{ streams: ProbedStream[] }>(path, show)).streams;
 }
 
@@ -48,7 +45,12 @@ export async function probePackets(path: string): Promise<ProbedPacket[]> {
     .packets;
 }
 
-/** The caption text ffmpeg decodes from a file's pictures, as SubRip. */
+/**
+ * The caption text ffmpeg decodes from a file's pictures, as SubRip. It is
+ * empty when the pictures carry no captions. This is the check that works on
+ * every ffmpeg: ffprobe's own `closed_captions` field needs a different
+ * option from version 8 on.
+ */
 export async function decodeCaptions(path: string): Promise<string> {
   // Run beside the file, so that its folder's name needs no escaping.
   const { stdout } = await run(
