@@ -1,8 +1,9 @@
-// Stub left by ticket 9. Ticket 25 replaces the body of this file and keeps
-// the props, which are what PlayerScreen passes. If something is missing,
-// stop and raise it instead of editing PlayerScreen.
 import type { Timestamp } from "@discord-tv/shared";
 import type { PlayerActions } from "../player/PlayerScreen";
+import prompt from "../prompts/prompt.module.css";
+import { cx, formatTime, PillButton } from "../ui";
+import { FullPage } from "./FullPage";
+import page from "./page.module.css";
 
 export interface OfflineProps {
   /** Who to reach out to. */
@@ -12,7 +13,21 @@ export interface OfflineProps {
   actions: Pick<PlayerActions, "checkNow">;
 }
 
-/** The whole page when the home server does not answer. */
-export function Offline({ contactName }: OfflineProps) {
-  return <p data-stub>Offline (ticket 25): reach out to {contactName}</p>;
+/** The whole page when the home server does not answer (A4, D12). */
+export function Offline({ contactName, lastCheckedAt, actions }: OfflineProps) {
+  return (
+    <FullPage heading="The TV is off right now">
+      <p className={prompt.body}>
+        {`It should be back soon. Feel free to reach out to ${contactName}.`}
+      </p>
+      <div className={cx(prompt.actions, page.check)}>
+        <PillButton variant="outline" onClick={() => actions.checkNow()}>
+          Check now
+        </PillButton>
+        <span className={page.checked}>
+          {`Last checked ${formatTime(lastCheckedAt)}`}
+        </span>
+      </div>
+    </FullPage>
+  );
 }

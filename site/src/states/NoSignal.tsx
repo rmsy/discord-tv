@@ -1,23 +1,6 @@
-// Stub left by ticket 9. Ticket 25 replaces the body of this file and keeps
-// the props, which are what PlayerScreen passes. If something is missing,
-// stop and raise it instead of editing PlayerScreen.
-import type { ChannelNumber } from "@discord-tv/shared";
-import type { PlayerActions } from "../player/PlayerScreen";
+import { Unavailable, type UnavailableProps } from "./Unavailable";
 
-export interface NoSignalProps {
-  /** The channel that could not be watched. Null while this is not showing. */
-  channel: ChannelNumber | null;
-  /** The channel to stay on. Null when the viewer is not on one (D11). */
-  stayOn: ChannelNumber | null;
-  actions: Pick<PlayerActions, "tune" | "stay">;
-}
+export type NoSignalProps = UnavailableProps;
 
-/** The whole page when a channel has no signal. */
-export function NoSignal({ channel, stayOn }: NoSignalProps) {
-  if (channel === null) return null;
-  return (
-    <p data-stub>
-      No signal (ticket 25): {channel}, stay on {stayOn ?? "nothing"}
-    </p>
-  );
-}
+/** The whole page when a channel has no signal (T7, D11). */
+export const NoSignal = Unavailable;

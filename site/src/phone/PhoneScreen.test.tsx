@@ -14,6 +14,7 @@ import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
 import { PlayerScreen, type PlayerActions } from "../player/PlayerScreen";
 import { IDLE_MS } from "../player/useIdle";
+import phone from "./PhoneScreen.module.css";
 import { PortraitPlayer } from "./PortraitPlayer";
 
 // These draw the phone layouts the way the page does: through PlayerScreen,
@@ -113,8 +114,10 @@ const guideRows = () => within(dialog("Guide")).queryAllByRole("listitem");
 describe("upright: the player", () => {
   it("has the picture at the top, with the invitation to unmute over it", () => {
     const { actions } = draw(scenes.muted, UPRIGHT);
-    // The picture's own box holds it, so it lies over the picture.
-    const invitation = within(picture().parentElement!).getByRole("button", {
+    // The picture's own box holds it, so it lies over the picture. The
+    // picture is wrapped by the handoff, so the box is further up.
+    const box = picture().closest(`.${phone.picture}`);
+    const invitation = within(box as HTMLElement).getByRole("button", {
       name: "Tap to unmute",
     });
     fireEvent.click(invitation);

@@ -1,0 +1,52 @@
+/* Text with nothing behind it but the picture, once that starts to settle. */
+.tuning {
+  text-shadow: var(--shadow-text);
+}
+
+.column {
+  font-weight: var(--weight-light);
+}
+
+.number {
+  height: var(--text-display);
+  font-size: var(--text-display);
+  line-height: var(--leading-none);
+  letter-spacing: var(--tracking-display);
+}
+
+.line {
+  font-size: var(--text-number-lg);
+  text-wrap: balance;
+}
+
+.bar {
+  width: 240px;
+  max-width: 100%;
+}
+
+.wait {
+  color: var(--color-text-muted);
+  font-size: var(--text-ui);
+}
+
+/*
+ * Exactly where the top bar has it on a desktop and sideways on a phone, so
+ * that as the screen fades out over the player there is one wordmark, not
+ * two. Sideways the top bar is nearer the edges: these are the values of
+ * `.sideways` in `phone/PhoneScreen.module.css`. Upright there is no top bar
+ * over the picture, so the wordmark stays where the other states have it.
+ */
+:global([data-layout="desktop"]) > .tuning .wordmark,
+:global([data-layout="phoneLandscape"]) > .tuning .wordmark {
+  top: max(var(--inset-top), env(safe-area-inset-top));
+  left: max(var(--inset-x), env(safe-area-inset-left));
+}
+
+:global([data-layout="phoneLandscape"]) > .tuning {
+  --inset-x: max(
+    var(--space-24),
+    env(safe-area-inset-left),
+    env(safe-area-inset-right)
+  );
+  --inset-top: max(var(--space-12), env(safe-area-inset-top));
+}
