@@ -229,7 +229,7 @@ describe("the design's channels read as the screens draw them", () => {
 });
 
 // That these are the channels ticket 1 captured from the real device is
-// checked where the capture is, in server/core/state.test.ts.
+// checked where the capture is, in server/core/lineup.test.ts.
 describe("the full lineup", () => {
   test("has the 85 channels friends are shown", () => {
     expect(fullChannels.channels).toHaveLength(85);
