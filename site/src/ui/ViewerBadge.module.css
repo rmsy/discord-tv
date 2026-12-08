@@ -1,0 +1,32 @@
+@layer ui {
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6);
+    flex: none;
+    font-size: var(--text-meta);
+    white-space: nowrap;
+  }
+
+  .button {
+    gap: var(--space-8);
+    min-width: var(--target);
+    height: var(--target);
+    padding: 0 var(--space-6);
+    font-size: var(--text-ui);
+  }
+
+  .compact {
+    display: inline-flex;
+  }
+
+  /* Read aloud, not shown. */
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

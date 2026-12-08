@@ -1,0 +1,34 @@
+@layer ui {
+  .tabs {
+    display: flex;
+    gap: var(--space-22);
+    font-size: var(--text-ui);
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: var(--target);
+    height: var(--target);
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+    white-space: nowrap;
+    transition:
+      color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard);
+  }
+
+  .tab[aria-selected="true"] {
+    color: var(--color-text);
+    font-weight: var(--weight-medium);
+    box-shadow: inset 0 calc(-1 * var(--line-width-tab)) 0 var(--line-strong);
+  }
+
+  @media (hover: hover) {
+    .tab:hover {
+      color: var(--color-text);
+    }
+  }
+}

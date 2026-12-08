@@ -1,0 +1,437 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState, type ReactNode } from "react";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { BottomSheet } from "./BottomSheet";
+import { Drawer } from "./Drawer";
+import { Popover } from "./Popover";
+import { Scrim } from "./Scrim";
+import { TabPanel, Tabs } from "./Tabs";
+
+type Render = (open: boolean, onClose: () => void) => ReactNode;
+
+const content = (
+  <>
+    <button>First</button>
+    <button>Last</button>
+  </>
+);
+
+const overlays = {
+  Drawer: (open, onClose) => (
+    <Drawer open={open} label="Channels" onClose={onClose}>
+      {content}
+    </Drawer>
+  ),
+  "BottomSheet, peek": (open, onClose) => (
+    <BottomSheet variant="peek" open={open} label="Guide" onClose={onClose}>
+      {content}
+    </BottomSheet>
+  ),
+  "BottomSheet, modal": (open, onClose) => (
+    <BottomSheet variant="modal" open={open} label="Captions" onClose={onClose}>
+      {content}
+    </BottomSheet>
+  ),
+  Popover: (open, onClose) => (
+    <Popover open={open} label="Watching" onClose={onClose}>
+      {content}
+    </Popover>
+  ),
+  Scrim: (open, onClose) => (
+    <Scrim open={open} label="Still watching?" onClose={onClose}>
+      {content}
+    </Scrim>
+  ),
+} satisfies Record<string, Render>;
+
+/** A page with a control that opens the overlay and something else beside it. */
+function Page({
+  overlay,
+  startOpen = false,
+}: {
+  overlay: Render;
+  startOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <>
+      <button aria-expanded={open} onClick={() => setOpen(!open)}>
+        Opener
+      </button>
+      <button>Elsewhere</button>
+      {overlay(open, () => setOpen(false))}
+    </>
+  );
+}
+
+const opener = () => screen.getByRole("button", { name: "Opener" });
+const elsewhere = () => screen.getByRole("button", { name: "Elsewhere" });
+
+/** Listens as a page shortcut would, until the test is over. */
+function pageKeys() {
+  const onKey = vi.fn();
+  document.addEventListener("keydown", onKey);
+  onTestFinished(() => document.removeEventListener("keydown", onKey));
+  return onKey;
+}
+
+describe.each(Object.entries(overlays))("%s", (_name, overlay) => {
+  it("is not in the page while it is closed", () => {
+    render(<Page overlay={overlay} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("is a named dialog that takes focus when it opens", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} />);
+
+    await user.click(opener());
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAccessibleName();
+    expect(dialog).toHaveFocus();
+  });
+
+  it("closes on Esc and hands focus back to what opened it", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} />);
+    await user.click(opener());
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener()).toHaveFocus();
+  });
+
+  it("keeps the Esc that closed it from the page", async () => {
+    const user = userEvent.setup();
+    const onPageKey = pageKeys();
+    render(<Page overlay={overlay} />);
+
+    await user.click(opener());
+    await user.keyboard("{Escape}");
+    expect(onPageKey).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(onPageKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be reached and used by keyboard", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} startOpen />);
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
+  });
+});
+
+describe.each(["BottomSheet, modal", "Scrim"] as const)("%s", (name) => {
+  const overlay = overlays[name];
+
+  it("says it is modal and keeps Tab inside", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} startOpen />);
+    const first = screen.getByRole("button", { name: "First" });
+    const last = screen.getByRole("button", { name: "Last" });
+
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
+    await user.tab();
+    await user.tab();
+    expect(last).toHaveFocus();
+    await user.tab();
+    expect(first).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(last).toHaveFocus();
+  });
+
+  it("takes focus back when it lands outside", () => {
+    render(<Page overlay={overlay} startOpen />);
+    act(() => elsewhere().focus());
+    expect(screen.getByRole("dialog")).toHaveFocus();
+  });
+});
+
+describe.each(["Drawer", "BottomSheet, peek", "Popover"] as const)(
+  "%s",
+  (name) => {
+    it("leaves the rest of the page reachable", async () => {
+      const user = userEvent.setup();
+      render(<Page overlay={overlays[name]} startOpen />);
+
+      expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-modal");
+      act(() => elsewhere().focus());
+      expect(elsewhere()).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+  },
+);
+
+describe.each(["Popover", "BottomSheet, modal"] as const)("%s", (name) => {
+  const overlay = overlays[name];
+
+  it("closes on a press outside, and leaves focus where the press put it", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} />);
+    await user.click(opener());
+
+    await user.click(elsewhere());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(elsewhere()).toHaveFocus();
+  });
+
+  it("stays open on a press inside", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} startOpen />);
+
+    await user.click(screen.getByRole("button", { name: "First" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("lets the control that opened it close it", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} />);
+
+    await user.click(opener());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.click(opener());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe.each(["Drawer", "BottomSheet, peek", "Scrim"] as const)(
+  "%s",
+  (name) => {
+    it("stays open on a press outside", async () => {
+      const user = userEvent.setup();
+      render(<Page overlay={overlays[name]} startOpen />);
+
+      await user.click(document.body);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+  },
+);
+
+describe("Scrim", () => {
+  it("stays open on Esc when it has to be answered", async () => {
+    const user = userEvent.setup();
+    const onPageKey = pageKeys();
+    render(
+      <Scrim open label="Still watching?">
+        <button>Keep watching</button>
+      </Scrim>,
+    );
+
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onPageKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Tab to the controls that are tab stops", async () => {
+    const user = userEvent.setup();
+    const days = [
+      { id: "tonight", label: "Tonight" },
+      { id: "tomorrow", label: "Tue 8" },
+    ];
+    render(
+      <Scrim open label="Guide">
+        <button>Close</button>
+        <Tabs
+          id="days"
+          label="Day"
+          tabs={days}
+          selected="tonight"
+          onSelect={() => undefined}
+        />
+        <TabPanel tabsId="days" tab="tonight">
+          Tonight
+        </TabPanel>
+      </Scrim>,
+    );
+
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole("tab", { name: "Tonight" })).toHaveFocus();
+    // "Tue 8" is reached with the arrow keys, so Tab wraps from here.
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("tab", { name: "Tonight" })).toHaveFocus();
+  });
+
+  it("starts on the control marked for it", () => {
+    render(
+      <Scrim open label="Still watching?">
+        <button>Stop</button>
+        <button data-autofocus>Keep watching</button>
+      </Scrim>,
+    );
+    expect(screen.getByRole("button", { name: "Keep watching" })).toHaveFocus();
+  });
+
+  it("holds focus on itself when it has nothing to focus", async () => {
+    const user = userEvent.setup();
+    render(
+      <Scrim open label="Tuning">
+        <p>This might take a few seconds.</p>
+      </Scrim>,
+    );
+    await user.tab();
+    expect(screen.getByRole("dialog")).toHaveFocus();
+  });
+});
+
+describe("Popover", () => {
+  function TwoOpeners() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button aria-expanded={open} aria-controls="watching">
+          Watching
+        </button>
+        <button aria-expanded aria-controls="drawer">
+          Channels
+        </button>
+        <Popover
+          open={open}
+          label="Watching"
+          id="watching"
+          onClose={() => setOpen(false)}
+        >
+          {content}
+        </Popover>
+      </>
+    );
+  }
+
+  it("leaves a press on its own control to that control", async () => {
+    const user = userEvent.setup();
+    render(<TwoOpeners />);
+
+    await user.click(screen.getByRole("button", { name: "Watching" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes on a press on a control that opens something else", async () => {
+    const user = userEvent.setup();
+    render(<TwoOpeners />);
+
+    await user.click(screen.getByRole("button", { name: "Channels" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("overlays on top of each other", () => {
+  function Stack() {
+    const [drawer, setDrawer] = useState(true);
+    const [popover, setPopover] = useState(false);
+    return (
+      <>
+        <Drawer open={drawer} label="Channels" onClose={() => setDrawer(false)}>
+          <button onClick={() => setPopover(true)}>Open menu</button>
+        </Drawer>
+        <Popover
+          open={popover}
+          label="Watching"
+          onClose={() => setPopover(false)}
+        >
+          <button>Join</button>
+        </Popover>
+      </>
+    );
+  }
+
+  it("closes one for each Esc, the newest first", async () => {
+    const user = userEvent.setup();
+    render(<Stack />);
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(2);
+
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Channels");
+    expect(screen.getByRole("button", { name: "Open menu" })).toHaveFocus();
+
+    // Holding the key down does not go on to close the next one.
+    const onPageKey = pageKeys();
+    fireEvent.keyDown(document.body, { key: "Escape", repeat: true });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onPageKey).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("leaving", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The page's stylesheets are not loaded here, so by default an overlay has
+  // no animation and leaves at once. This gives it one to wait for.
+  function animateOverlays() {
+    const sheet = document.createElement("style");
+    sheet.textContent = "[role=dialog] { animation-name: leave; }";
+    document.head.append(sheet);
+    onTestFinished(() => sheet.remove());
+  }
+
+  // jsdom has no AnimationEvent, so React listens there under the old WebKit
+  // name. Browsers send the standard one.
+  const endAnimation = (element: Element) =>
+    fireEvent(element, new Event("webkitAnimationEnd", { bubbles: true }));
+
+  const popover = (open: boolean) => (
+    <Popover open={open} label="Watching" onClose={() => undefined}>
+      <button>Join</button>
+    </Popover>
+  );
+
+  it("stays in the page, out of reach, until its animation ends", () => {
+    animateOverlays();
+    const { rerender } = render(popover(true));
+    rerender(popover(false));
+
+    const dialog = screen.getByRole("dialog", { hidden: true });
+    expect(dialog).toHaveAttribute("inert");
+    expect(dialog).toHaveAttribute("data-leaving");
+
+    // An animation ending inside it is not its own.
+    endAnimation(screen.getByText("Join"));
+    expect(dialog).toBeInTheDocument();
+    endAnimation(dialog);
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it("leaves anyway if the animation never reports its end", () => {
+    animateOverlays();
+    vi.useFakeTimers();
+    const { rerender } = render(popover(true));
+    rerender(popover(false));
+    expect(screen.getByRole("dialog", { hidden: true })).toBeInTheDocument();
+
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(
+      screen.queryByRole("dialog", { hidden: true }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("comes back whole when it is opened again while leaving", () => {
+    animateOverlays();
+    const { rerender } = render(popover(true));
+    rerender(popover(false));
+    rerender(popover(true));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).not.toHaveAttribute("inert");
+    expect(dialog).not.toHaveAttribute("data-leaving");
+  });
+
+  it("leaves at once when it has no animation to play", () => {
+    const { rerender } = render(popover(true));
+    rerender(popover(false));
+    expect(
+      screen.queryByRole("dialog", { hidden: true }),
+    ).not.toBeInTheDocument();
+  });
+});

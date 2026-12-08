@@ -1,0 +1,116 @@
+@layer ui {
+  .row {
+    --row-height: var(--row-lg);
+    --row-gap: var(--space-14);
+    --lead-size: var(--text-number-lg);
+    --lead-width: 58px;
+    --title-size: var(--text-body);
+
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: var(--row-height);
+    box-shadow: inset 0 var(--line-width) 0 var(--hairline);
+    color: var(--color-text);
+  }
+
+  .xl {
+    --row-height: var(--row-xl);
+    --row-gap: var(--space-12);
+    --lead-size: var(--text-number-md);
+    --lead-width: 56px;
+  }
+
+  .md {
+    --row-height: var(--row-md);
+    --row-gap: var(--space-12);
+    --lead-size: var(--text-number-md);
+    --lead-width: 52px;
+  }
+
+  .sm {
+    --row-height: var(--row-sm);
+    --row-gap: var(--space-12);
+    --lead-size: var(--text-number-sm);
+    --lead-width: 46px;
+    --title-size: var(--text-ui);
+  }
+
+  .option {
+    --row-height: var(--row-option);
+    --row-gap: var(--space-10);
+
+    box-shadow: none;
+  }
+
+  .current {
+    box-shadow: inset 0 var(--line-width-current) 0 var(--line-strong);
+  }
+
+  .dimmed {
+    color: var(--color-text-dim);
+  }
+
+  .main {
+    display: flex;
+    align-items: center;
+    gap: var(--row-gap);
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .check {
+    display: flex;
+    flex: none;
+    width: 20px;
+  }
+
+  .lead {
+    flex: none;
+    width: var(--lead-width);
+    font-size: var(--lead-size);
+    font-weight: var(--weight-medium);
+  }
+
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .title,
+  .sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .title {
+    font-size: var(--title-size);
+  }
+
+  .current .title,
+  .selected .title {
+    font-weight: var(--weight-medium);
+  }
+
+  .sub {
+    color: var(--color-text-muted);
+    font-size: var(--text-caption);
+  }
+
+  .dimmed .sub {
+    color: inherit;
+  }
+
+  .meta {
+    display: flex;
+    flex: none;
+    align-items: center;
+    font-size: var(--text-meta);
+  }
+}

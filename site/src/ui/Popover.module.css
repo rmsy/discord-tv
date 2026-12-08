@@ -1,0 +1,13 @@
+@layer ui {
+  .popover {
+    --overlay-from: translateY(var(--space-6));
+
+    position: absolute;
+    padding: var(--space-16) var(--space-18);
+    border-radius: var(--radius-panel);
+    background: var(--surface-popover);
+    -webkit-backdrop-filter: blur(var(--blur-surface));
+    backdrop-filter: blur(var(--blur-surface));
+    color: var(--color-text);
+  }
+}
