@@ -1,6 +1,7 @@
-// Stub left by ticket 9. Ticket 24 replaces the body of this file and keeps
-// the props, which are what PlayerScreen passes. If something is missing,
-// stop and raise it instead of editing PlayerScreen.
+import { useEffect, useState } from "react";
+// For the tokens and the font, which the primitives bring with them.
+import "../ui";
+import styles from "./NumberEntry.module.css";
 
 export interface NumberEntryProps {
   /**
@@ -10,8 +11,36 @@ export interface NumberEntryProps {
   digits: string | null;
 }
 
-/** The channel number as the viewer types it. */
+/** How long to wait for a fade that never reports its end. */
+const LEAVE_LIMIT_MS = 400;
+
+/**
+ * The channel number as the viewer types it. When entry ends, the last
+ * digits stay while they fade.
+ */
 export function NumberEntry({ digits }: NumberEntryProps) {
-  if (digits === null) return null;
-  return <p data-stub>Channel number entry (ticket 24): {digits}</p>;
+  // No digits is no entry, however it is said.
+  const typed = digits || null;
+  const [shown, setShown] = useState(typed);
+  if (typed !== null && typed !== shown) setShown(typed);
+  const leaving = typed === null && shown !== null;
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setShown(null), LEAVE_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+
+  if (shown === null) return null;
+  return (
+    <div
+      className={styles.entry}
+      data-leaving={leaving || undefined}
+      onTransitionEnd={() => {
+        if (leaving) setShown(null);
+      }}
+    >
+      <p className={styles.digits}>{shown}</p>
+    </div>
+  );
 }

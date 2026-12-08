@@ -1,0 +1,95 @@
+/*
+ * What the prompts share. Each is a `Scrim` from `ui/`, which dims the
+ * picture, centres its one child and scrolls when that child is taller than
+ * the screen.
+ *
+ * They are sized by the window and not by the layout, so a small window on a
+ * computer gets what a phone of that size gets.
+ */
+.scrim {
+  --pad-x: var(--inset-x);
+
+  padding: max(var(--inset-top), env(safe-area-inset-top))
+    max(var(--pad-x), env(safe-area-inset-right))
+    max(var(--inset-top), env(safe-area-inset-bottom))
+    max(var(--pad-x), env(safe-area-inset-left));
+}
+
+/*
+ * `PlayerScreen` draws the prompts in one fixed order, and the keyboard goes
+ * to the one that opened last. A prompt the page raises by itself can open
+ * while the shortcut sheet is up, so it goes in front of the sheet, and the
+ * one that has to be answered goes in front of everything but the digits.
+ */
+.raised {
+  z-index: 1;
+}
+
+.asked {
+  z-index: 2;
+}
+
+/* A heading, a line under it, and the buttons that answer it. */
+.column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-18);
+  width: min(560px, 100%);
+  text-align: center;
+}
+
+.heading {
+  font-size: var(--text-title-xl);
+  font-weight: var(--weight-light);
+  /* When it wraps, into lines of about the same length. */
+  text-wrap: balance;
+}
+
+.body {
+  color: var(--color-text-muted);
+  font-size: var(--text-body-lg);
+  line-height: var(--leading-body);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-12);
+  padding-top: var(--space-6);
+}
+
+/* A phone held upright, or a window as narrow. */
+@media (max-width: 600px) {
+  .scrim {
+    --pad-x: var(--inset-phone);
+  }
+
+  .heading {
+    font-size: var(--text-title-md);
+    line-height: var(--leading-tight);
+  }
+}
+
+/* A phone turned sideways, or a window as short. */
+@media (max-height: 500px) {
+  .scrim {
+    --pad-x: var(--inset-phone);
+
+    padding-block: var(--space-16);
+  }
+
+  .column {
+    gap: var(--space-10);
+  }
+
+  .heading {
+    font-size: var(--text-title-sm);
+    line-height: var(--leading-tight);
+  }
+
+  .actions {
+    padding-top: var(--space-2);
+  }
+}
