@@ -116,3 +116,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **Layouts**
 
 - **D31. A small window on a computer keeps the desktop layout.** The phone layouts are only for a phone: a touch screen whose shorter side is at most 500 pixels. A friend watching in a small window beside Discord gets the desktop screens, and they have to look right and stay usable there. Going full screen from a small window changes nothing under the picture.
+
+**Streaming**
+
+- **D32. A channel whose picture stops is stopped after about 20 seconds** (decided 8 Dec, issue 150). Once a channel is on, if its picture gains no new segment for 20 seconds, the home server stops it and frees its tuner, and everyone on it gets the no signal message (D11). They tune again when reception is back. A frozen picture is never left holding a tuner.

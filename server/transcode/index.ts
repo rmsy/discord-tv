@@ -1,9 +1,9 @@
 // The transcode supervisor: one ffmpeg for each channel that is on, however
 // many watch it (T1). It opens the channel's stream on the device, reads the
 // audio tracks from its first bytes, pipes it into ffmpeg, says when the
-// picture is ready to play, notices when it is not coming (T7), and leaves
-// no process and no folder behind. Who may start a channel, and when one
-// stops, is the watch route's to decide (ticket 30).
+// picture is ready to play, notices when it is not coming or stops coming
+// (T7, D32), and leaves no process and no folder behind. Who may start a
+// channel, and when one stops, is the watch route's to decide (ticket 30).
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -35,12 +35,21 @@ export interface TranscodeTimeouts {
    * (docs/findings/captions.md). A good start takes 5 to 6 seconds.
    */
   readyMs: number;
+  /**
+   * From the picture's last new segment to giving up on a channel that is
+   * on (D32). Reception lost while a channel plays can leave the device's
+   * connection open with nothing coming, or ffmpeg can hang without
+   * exiting: either way the picture is frozen for everyone on it and its
+   * tuner is held, so the run ends as no signal and the tuner is freed.
+   */
+  stalledMs: number;
   /** From asking ffmpeg to stop to ending it by force. */
   stopMs: number;
 }
 
 export const TRANSCODE_TIMEOUTS: TranscodeTimeouts = {
   readyMs: 20_000,
+  stalledMs: 20_000,
   stopMs: 2_000,
 };
 
@@ -54,6 +63,9 @@ export const READY_SEGMENTS = 2;
 
 /** How often a starting channel's folder is looked at. */
 const READY_POLL_MS = 100;
+
+/** How often the picture's playlist of a channel that is on is looked at. */
+const STALLED_POLL_MS = 1_000;
 
 /**
  * How much of a stream is read for its program map table before giving up.
@@ -108,8 +120,9 @@ export interface ChannelRun {
    * Resolves once the run is over and nothing is left of it: no ffmpeg, no
    * folder, and its tuner free on the device. With the `TuneError` when it
    * ended by itself, while starting or once on: the device refused it, no
-   * picture came in time, ffmpeg died or the device's stream ended. With
-   * null when it was stopped. Never rejects.
+   * picture came in time, ffmpeg died or the device's stream ended, or,
+   * once on, the picture stopped coming for `TRANSCODE_TIMEOUTS.stalledMs`
+   * ("no_signal", D32). With null when it was stopped. Never rejects.
    */
   readonly ended: Promise<TuneError | null>;
   /**
@@ -184,6 +197,16 @@ const segmentCount = (playlist: string): number =>
   playlist.split("\n").filter((line) => line.startsWith("#EXTINF:")).length;
 
 /**
+ * The newest segment a playlist lists, or null when it lists none. ffmpeg
+ * deletes old segments as it adds new ones, so how many it lists stops
+ * growing; the newest one's name is what changes.
+ */
+const newestSegment = (playlist: string | null): string | null =>
+  playlist
+    ?.split("\n")
+    .findLast((line) => line !== "" && !line.startsWith("#")) ?? null;
+
+/**
  * Waits until ffmpeg has written enough to play: its own master playlist,
  * and `READY_SEGMENTS` segments of the picture and of every audio track.
  *
@@ -214,6 +237,35 @@ async function ffmpegMasterWhenReady(
       return master;
     }
     await sleep(READY_POLL_MS, undefined, { signal });
+  }
+}
+
+/**
+ * Watches the picture's playlist of a channel that is on, as long as it is
+ * on, and says when it first finds a segment and each time it gains one.
+ *
+ * @param pollMs How often it is read.
+ * @throws An `AbortError` once the run is over: it never returns.
+ */
+async function watchPicture(
+  dir: string,
+  pollMs: number,
+  onNewSegment: () => void,
+  signal: AbortSignal,
+): Promise<never> {
+  const playlist = join(dir, VIDEO_PLAYLIST);
+  let newest: string | null = null;
+  for (;;) {
+    try {
+      const now = newestSegment(await readIfThere(playlist));
+      if (now !== newest) {
+        newest = now;
+        onNewSegment();
+      }
+    } catch {
+      // A read that fails says nothing either way: the limit decides.
+    }
+    await sleep(pollMs, undefined, { signal });
   }
 }
 
@@ -253,6 +305,7 @@ export const createTranscoder: CreateTranscoder = ({
 }) => {
   const timeouts: TranscodeTimeouts = {
     readyMs: shorter?.readyMs ?? TRANSCODE_TIMEOUTS.readyMs,
+    stalledMs: shorter?.stalledMs ?? TRANSCODE_TIMEOUTS.stalledMs,
     stopMs: shorter?.stopMs ?? TRANSCODE_TIMEOUTS.stopMs,
   };
   /** The last run of each channel, until nothing is left of it. */
@@ -490,7 +543,26 @@ export const createTranscoder: CreateTranscoder = ({
           channel,
           ms: Math.round(performance.now() - asked),
         });
-        await once(signal, "abort");
+        // A picture that stops coming cannot be watched, and nothing shows
+        // whether it will come back, so the tuner is let go of (D32).
+        held.deadline = setTimeout(
+          () =>
+            ending.abort(
+              new TuneError(
+                "no_signal",
+                `No new picture for ${timeouts.stalledMs} ms`,
+              ),
+            ),
+          timeouts.stalledMs,
+        );
+        const { deadline } = held;
+        await watchPicture(
+          dir,
+          // Often enough that a new segment is seen well before the limit.
+          Math.min(STALLED_POLL_MS, timeouts.stalledMs / 4),
+          () => deadline.refresh(),
+          signal,
+        );
       } catch (error) {
         if (signal.aborted) {
           // Its end already says why.
