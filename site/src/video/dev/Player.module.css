@@ -1,0 +1,30 @@
+.page {
+  position: relative;
+  height: 100dvh;
+}
+
+.controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+  padding: var(--space-8);
+  background: var(--scrim);
+  font-size: var(--text-meta);
+}
+
+.controls button {
+  padding: var(--space-4) var(--space-10);
+  border: var(--line-width) solid var(--outline);
+  border-radius: var(--radius-cell);
+  color: inherit;
+}
+
+.controls button[aria-pressed="true"] {
+  background: var(--color-text);
+  color: var(--color-black);
+}

@@ -1,0 +1,909 @@
+import { ErrorDetails, ErrorTypes, Events, type HlsConfig } from "hls.js";
+import { afterEach, beforeEach, expect, test, vi, type Mock } from "vitest";
+import {
+  createVideoEngine,
+  type VideoEngine,
+  type VideoSource,
+} from "./engine";
+import type { VideoError } from "./errors";
+import { sync, type SyncStep } from "./sync";
+import {
+  fakeVideoElements,
+  FakeTextTrack,
+  hlsError,
+  textTracksOf,
+} from "./testing";
+
+// hls.js is replaced by a stand-in that records what the engine asks of it
+// and says what a test tells it to. Real playing is e2e/videoEngine.spec.ts.
+
+const { FakeHls } = vi.hoisted(() => {
+  interface Track {
+    name: string;
+    lang?: string;
+  }
+  type Listener = (event: string, data: unknown) => void;
+
+  class FakeHls {
+    static made: FakeHls[] = [];
+    static supported = true;
+    static isSupported = () => FakeHls.supported;
+
+    listeners = new Map<string, Listener[]>();
+    audioTracks: Track[] = [];
+    chosen = -1;
+    playingDate: Date | null = null;
+    mainForwardBufferInfo: { len: number } | null = null;
+    targetLatency: number | null = null;
+    destroyed = false;
+    source: string | null = null;
+    media: HTMLMediaElement | null = null;
+    recoveries = 0;
+
+    constructor(readonly config: Record<string, unknown>) {
+      FakeHls.made.push(this);
+    }
+
+    on(event: string, listener: Listener) {
+      this.listeners.set(event, [
+        ...(this.listeners.get(event) ?? []),
+        listener,
+      ]);
+    }
+    emit(event: string, data?: unknown) {
+      for (const listener of this.listeners.get(event) ?? []) {
+        listener(event, data);
+      }
+    }
+    loadSource(url: string) {
+      this.source = url;
+    }
+    attachMedia(media: HTMLMediaElement) {
+      this.media = media;
+    }
+    recoverMediaError() {
+      this.recoveries += 1;
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+
+    get audioTrack() {
+      return this.chosen;
+    }
+    set audioTrack(index: number) {
+      this.chosen = index;
+      this.emit("hlsAudioTrackSwitching");
+    }
+
+    /** The stream says what it carries. */
+    carry(...tracks: Track[]) {
+      this.audioTracks = tracks;
+      this.chosen = 0;
+      this.emit("hlsAudioTracksUpdated");
+    }
+  }
+  return { FakeHls };
+});
+
+vi.mock("hls.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("hls.js")>()),
+  default: FakeHls,
+}));
+vi.mock("./sync", () => ({ sync: vi.fn() }));
+
+const SOURCE: VideoSource = {
+  url: "https://home.test/hls/7.1/index.m3u8",
+  serverTime: 1_800_000_000_000,
+  targetDelayMs: 8000,
+};
+const ENGLISH = { name: "English", lang: "en" };
+const SPANISH = { name: "Spanish", lang: "es" };
+
+let play: Mock<() => Promise<void>>;
+let engines: VideoEngine[] = [];
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  play = fakeVideoElements();
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: null });
+  FakeHls.made = [];
+  FakeHls.supported = true;
+});
+
+afterEach(() => {
+  for (const engine of engines) engine.destroy();
+  engines = [];
+  vi.useRealTimers();
+});
+
+function start(passcode = "open sesame") {
+  const engine = createVideoEngine({ passcode });
+  engines.push(engine);
+  const errors: VideoError[] = [];
+  engine.onError((error) => errors.push(error));
+  const changes = vi.fn();
+  engine.state.subscribe(changes);
+  return { engine, errors, changes, tracks: textTracksOf(engine.video) };
+}
+
+/** An engine with a stream loaded, and the hls.js made for it. */
+function playing() {
+  const started = start();
+  started.engine.load(SOURCE);
+  return { ...started, hls: latestHls() };
+}
+
+function latestHls() {
+  const hls = FakeHls.made.at(-1);
+  if (!hls) throw new Error("The engine made no hls.js");
+  return hls;
+}
+
+const tell = (target: EventTarget, type: string) =>
+  target.dispatchEvent(new Event(type));
+
+/** jsdom changes `paused` for nobody, and the engine only reads it. */
+function setPaused(video: HTMLVideoElement, paused: boolean) {
+  Object.defineProperty(video, "paused", { value: paused, configurable: true });
+}
+
+// ---------------------------------------------------------------------------
+// Starting
+// ---------------------------------------------------------------------------
+
+test("it starts muted and inline, so the picture may start without a click", () => {
+  const { engine } = start();
+  expect(engine.video.muted).toBe(true);
+  expect(engine.video.autoplay).toBe(true);
+  expect(engine.video.playsInline).toBe(true);
+  expect(engine.state.get()).toMatchObject({
+    playback: "idle",
+    muted: true,
+    stream: null,
+    captionTrack: null,
+  });
+  expect(FakeHls.made).toHaveLength(0);
+});
+
+test("load plays the stream on the engine's own video element", () => {
+  const { engine, hls } = playing();
+  expect(hls.source).toBe(SOURCE.url);
+  expect(hls.media).toBe(engine.video);
+  expect(play).toHaveBeenCalledOnce();
+  expect(engine.state.get().playback).toBe("loading");
+
+  tell(engine.video, "playing");
+  expect(engine.state.get().playback).toBe("playing");
+  tell(engine.video, "waiting");
+  expect(engine.state.get().playback).toBe("waiting");
+  tell(engine.video, "playing");
+  expect(engine.state.get().playback).toBe("playing");
+});
+
+test("waiting before the first picture is still loading", () => {
+  const { engine } = playing();
+  tell(engine.video, "waiting");
+  expect(engine.state.get().playback).toBe("loading");
+});
+
+test("a second stream replaces the first on the same video element", () => {
+  const { engine, hls: first } = playing();
+  const video = engine.video;
+  first.carry(ENGLISH, SPANISH);
+
+  engine.load({ ...SOURCE, url: "https://home.test/hls/9.1/index.m3u8" });
+  const second = latestHls();
+  expect(first.destroyed).toBe(true);
+  expect(second).not.toBe(first);
+  expect(second.media).toBe(video);
+  // The first stream's tracks are not the second's.
+  expect(engine.state.get()).toMatchObject({
+    playback: "loading",
+    stream: null,
+  });
+});
+
+test("stop lets go of the stream and keeps the viewer's choices", () => {
+  const { engine, hls } = playing();
+  engine.setMuted(false);
+  engine.setCaptionTrack("cc1");
+
+  engine.stop();
+  expect(hls.destroyed).toBe(true);
+  expect(engine.state.get()).toMatchObject({
+    playback: "idle",
+    stream: null,
+    captionTrack: "cc1",
+  });
+  expect(engine.video.muted).toBe(false);
+});
+
+// ---------------------------------------------------------------------------
+// The passcode
+// ---------------------------------------------------------------------------
+
+/** What the engine does to one of hls.js's requests. */
+function opened(hls: InstanceType<typeof FakeHls>, url: string) {
+  const open = vi.fn();
+  const { xhrSetup } = hls.config as Partial<HlsConfig>;
+  // The engine reads the address alone.
+  void xhrSetup?.({ open } as unknown as XMLHttpRequest, url, {} as never);
+  return open.mock.calls;
+}
+
+test("every playlist and segment request carries the passcode in its query", () => {
+  const { hls } = playing();
+  for (const url of [
+    "https://home.test/hls/7.1/index.m3u8",
+    "https://home.test/hls/7.1/0/index.m3u8",
+    "https://home.test/hls/7.1/2/seg_00012.ts",
+  ]) {
+    expect(opened(hls, url)).toEqual([
+      ["GET", `${url}?passcode=open%20sesame`, true],
+    ]);
+  }
+});
+
+test("the passcode is written the way the contract writes it", () => {
+  start("a&b=c/d é+");
+  engines.at(-1)?.load(SOURCE);
+  expect(opened(latestHls(), "https://home.test/hls/7.1/a.ts?x=1")).toEqual([
+    [
+      "GET",
+      "https://home.test/hls/7.1/a.ts?x=1&passcode=a%26b%3Dc%2Fd%20%C3%A9%2B",
+      true,
+    ],
+  ]);
+});
+
+// ---------------------------------------------------------------------------
+// Tracks
+// ---------------------------------------------------------------------------
+
+test("the audio tracks are listed as the stream names them", () => {
+  const { engine, hls } = playing();
+  expect(engine.state.get().stream).toBeNull();
+
+  hls.carry(ENGLISH, SPANISH, { name: "Audio" });
+  expect(engine.state.get().stream).toEqual({
+    tracks: {
+      captions: [],
+      audio: [
+        { id: "0", label: "English", language: "en" },
+        { id: "1", label: "Spanish", language: "es" },
+        { id: "2", label: "Audio", language: null },
+      ],
+    },
+    audioTrack: "0",
+  });
+});
+
+test("changing the audio track asks hls.js, and the state follows", () => {
+  const { engine, hls } = playing();
+  hls.carry(ENGLISH, SPANISH);
+
+  engine.setAudioTrack("1");
+  expect(hls.audioTrack).toBe(1);
+  expect(engine.state.get().stream?.audioTrack).toBe("1");
+});
+
+test("an audio track the stream does not have is not asked for", () => {
+  const { engine, hls } = playing();
+  hls.carry(ENGLISH, SPANISH);
+  engine.setAudioTrack("7");
+  engine.setAudioTrack("cc1");
+  expect(hls.audioTrack).toBe(0);
+  expect(engine.state.get().stream?.audioTrack).toBe("0");
+});
+
+test("a caption track is listed once its first words arrive", () => {
+  const { engine, hls, tracks } = playing();
+  hls.carry(ENGLISH);
+  expect(engine.state.get().stream?.tracks.captions).toEqual([]);
+
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  expect(engine.state.get().stream?.tracks.captions).toEqual([
+    { id: "cc1", label: "CC1", language: null },
+  ]);
+  tracks.add(new FakeTextTrack("CC3"));
+  expect(
+    engine.state.get().stream?.tracks.captions.map(({ id }) => id),
+  ).toEqual(["cc1", "cc3"]);
+
+  tracks.remove(cc1);
+  expect(
+    engine.state.get().stream?.tracks.captions.map(({ id }) => id),
+  ).toEqual(["cc3"]);
+});
+
+test("hls.js is told to call the caption slots what a television does", () => {
+  const { hls } = playing();
+  expect(hls.config).toMatchObject({
+    captionsTextTrack1Label: "CC1",
+    captionsTextTrack1LanguageCode: "",
+    captionsTextTrack2Label: "CC2",
+    captionsTextTrack3Label: "CC3",
+    captionsTextTrack4Label: "CC4",
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Captions
+// ---------------------------------------------------------------------------
+
+test("captions are off until chosen, and the page then draws the chosen track's rows", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  cc1.show({ text: "THIRD AND LONG", line: 15 });
+  expect(engine.captions.get().rows).toEqual([]);
+
+  engine.setCaptionTrack("cc1");
+  expect(engine.state.get().captionTrack).toBe("cc1");
+  expect(engine.captions.get().rows).toEqual(["THIRD AND LONG"]);
+  // The browser is not asked to draw them as well.
+  expect(cc1.mode).toBe("hidden");
+
+  cc1.show(
+    { text: "AND HE TAKES IT", line: 15 },
+    { text: "THIRD AND LONG", line: 14 },
+  );
+  expect(engine.captions.get().rows).toEqual([
+    "THIRD AND LONG",
+    "AND HE TAKES IT",
+  ]);
+
+  engine.setCaptionTrack(null);
+  expect(engine.captions.get().rows).toEqual([]);
+  expect(engine.state.get().captionTrack).toBeNull();
+});
+
+test("only the chosen track is drawn", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  const cc3 = tracks.add(new FakeTextTrack("CC3"));
+  engine.setCaptionTrack("cc3");
+  cc1.show({ text: "ENGLISH", line: 15 });
+  expect(engine.captions.get().rows).toEqual([]);
+  cc3.show({ text: "ESPAÑOL", line: 15 });
+  expect(engine.captions.get().rows).toEqual(["ESPAÑOL"]);
+});
+
+test("a track the browser turns on by itself is turned back", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  const cc3 = tracks.add(new FakeTextTrack("CC3"));
+  engine.setCaptionTrack("cc1");
+
+  tracks.setMode(cc3, "showing");
+  expect(cc3.mode).toBe("hidden");
+  tracks.setMode(cc1, "showing");
+  expect(cc1.mode).toBe("hidden");
+  // A track that is added already showing, too.
+  const cc2 = new FakeTextTrack("CC2");
+  cc2.mode = "showing";
+  tracks.add(cc2);
+  expect(cc2.mode).toBe("hidden");
+});
+
+test("the choice of captions outlasts a change of stream", () => {
+  const { engine, hls, tracks } = playing();
+  const before = tracks.add(new FakeTextTrack("CC1"));
+  engine.setCaptionTrack("cc1");
+  before.show({ text: "ON THE OLD CHANNEL", line: 15 });
+
+  engine.load(SOURCE);
+  // hls.js takes its tracks away with the stream.
+  expect(hls.destroyed).toBe(true);
+  tracks.remove(before);
+  expect(engine.captions.get().rows).toEqual([]);
+  expect(engine.state.get().captionTrack).toBe("cc1");
+
+  const after = tracks.add(new FakeTextTrack("CC1"));
+  after.show({ text: "ON THE NEW CHANNEL", line: 15 });
+  expect(engine.captions.get().rows).toEqual(["ON THE NEW CHANNEL"]);
+});
+
+test("while Safari shows the video on its own, the browser draws the captions", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  const cc3 = tracks.add(new FakeTextTrack("CC3"));
+  engine.setCaptionTrack("cc1");
+  cc1.show({ text: "THIRD AND LONG", line: 15 });
+
+  const present = (mode: string) => {
+    Object.defineProperty(engine.video, "webkitPresentationMode", {
+      value: mode,
+      configurable: true,
+    });
+    tell(engine.video, "webkitpresentationmodechanged");
+  };
+
+  present("fullscreen");
+  expect(engine.state.get().fullScreen).toBe(true);
+  expect(cc1.mode).toBe("showing");
+  expect(cc3.mode).toBe("hidden");
+  expect(engine.captions.get().rows).toEqual([]);
+
+  present("inline");
+  expect(engine.state.get().fullScreen).toBe(false);
+  expect(cc1.mode).toBe("hidden");
+  expect(engine.captions.get().rows).toEqual(["THIRD AND LONG"]);
+
+  // With captions off, nothing shows there either.
+  engine.setCaptionTrack(null);
+  present("picture-in-picture");
+  expect(engine.state.get().pictureInPicture).toBe(true);
+  expect(cc1.mode).toBe("hidden");
+});
+
+// ---------------------------------------------------------------------------
+// Sound
+// ---------------------------------------------------------------------------
+
+test("mute and volume reach the video, and the state follows what it reports", () => {
+  const { engine } = playing();
+  engine.setMuted(false);
+  expect(engine.video.muted).toBe(false);
+  engine.setVolume(0.4);
+  expect(engine.video.volume).toBeCloseTo(0.4);
+  tell(engine.video, "volumechange");
+  expect(engine.state.get()).toMatchObject({ muted: false, volume: 0.4 });
+
+  engine.setMuted(true);
+  tell(engine.video, "volumechange");
+  expect(engine.state.get().muted).toBe(true);
+});
+
+test("a volume outside 0 to 1 is brought inside", () => {
+  const { engine } = playing();
+  engine.setVolume(3);
+  expect(engine.video.volume).toBe(1);
+  engine.setVolume(-1);
+  expect(engine.video.volume).toBe(0);
+});
+
+test("when the browser will not start with sound, the picture starts muted", async () => {
+  const { engine } = start();
+  engine.setMuted(false);
+  play.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
+
+  engine.load(SOURCE);
+  await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(engine.video.muted).toBe(true);
+});
+
+test("a start that was interrupted is not a reason to mute", async () => {
+  const { engine } = start();
+  engine.setMuted(false);
+  play.mockRejectedValueOnce(new DOMException("moved on", "AbortError"));
+
+  engine.load(SOURCE);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(play).toHaveBeenCalledOnce();
+  expect(engine.video.muted).toBe(false);
+});
+
+// ---------------------------------------------------------------------------
+// Staying on
+// ---------------------------------------------------------------------------
+
+test("a picture that something paused starts again", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  setPaused(engine.video, true);
+
+  tell(engine.video, "pause");
+  expect(engine.state.get().playback).toBe("paused");
+  expect(play).toHaveBeenCalledTimes(2);
+  tell(engine.video, "playing");
+  expect(engine.state.get().playback).toBe("playing");
+
+  // Paused again at once: it waits out the second, so that the two cannot
+  // chase each other, and then tries once.
+  tell(engine.video, "pause");
+  tell(engine.video, "pause");
+  vi.advanceTimersByTime(999);
+  expect(play).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(1);
+  expect(play).toHaveBeenCalledTimes(3);
+  vi.advanceTimersByTime(5000);
+  expect(play).toHaveBeenCalledTimes(3);
+});
+
+test("a try that is waiting goes with the stream", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+
+  engine.stop();
+  vi.advanceTimersByTime(5000);
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("a picture that started by itself while a try waited is left alone", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+
+  setPaused(engine.video, false);
+  vi.advanceTimersByTime(5000);
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("the pause at the end of a stream is not undone", () => {
+  const { engine } = playing();
+  setPaused(engine.video, true);
+  Object.defineProperty(engine.video, "ended", { value: true });
+  tell(engine.video, "pause");
+  expect(engine.state.get().playback).toBe("loading");
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("a browser that will not start even a muted picture leaves it paused for the viewer", async () => {
+  const { engine } = start();
+  play.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
+  engine.load(SOURCE);
+  await vi.waitFor(() => expect(engine.state.get().playback).toBe("paused"));
+  expect(play).toHaveBeenCalledOnce();
+
+  // The viewer's click or tap starts it, with no waiting.
+  setPaused(engine.video, true);
+  engine.resume();
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("resume does nothing to a moving picture, or with no stream", () => {
+  const { engine } = start();
+  setPaused(engine.video, true);
+  engine.resume();
+  expect(play).not.toHaveBeenCalled();
+
+  engine.load(SOURCE);
+  setPaused(engine.video, false);
+  engine.resume();
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("it does not start again behind another tab, and does when the viewer is back", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  setPaused(engine.video, true);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+
+  tell(engine.video, "pause");
+  expect(play).toHaveBeenCalledOnce();
+
+  hidden.mockReturnValue(false);
+  tell(document, "visibilitychange");
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("with no stream loaded, a pause is left alone", () => {
+  const { engine } = start();
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  expect(play).not.toHaveBeenCalled();
+});
+
+test("unmuting starts a picture the browser was holding back", () => {
+  const { engine } = playing();
+  setPaused(engine.video, true);
+  engine.setMuted(false);
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+test.each([
+  ["unauthorized", ErrorTypes.NETWORK_ERROR, { fatal: false, status: 401 }],
+  ["ended", ErrorTypes.NETWORK_ERROR, { status: 404 }],
+  ["unreachable", ErrorTypes.NETWORK_ERROR, {}],
+  ["media", ErrorTypes.MUX_ERROR, {}],
+] as const)(
+  "an error is reported as %s, with the stream already let go",
+  (kind, type, details) => {
+    const { engine, errors, hls } = playing();
+    hls.carry(ENGLISH);
+    let playbackWhenTold: string | null = null;
+    engine.onError(() => (playbackWhenTold = engine.state.get().playback));
+
+    hls.emit(Events.ERROR, hlsError(type, details));
+    expect(errors).toEqual([{ kind }]);
+    expect(hls.destroyed).toBe(true);
+    expect(playbackWhenTold).toBe("idle");
+    expect(engine.state.get()).toMatchObject({
+      playback: "idle",
+      stream: null,
+    });
+  },
+);
+
+test("an error hls.js is still working on is not reported", () => {
+  const { errors, hls } = playing();
+  hls.emit(
+    Events.ERROR,
+    hlsError(ErrorTypes.NETWORK_ERROR, { fatal: false, status: 404 }),
+  );
+  hls.emit(Events.ERROR, hlsError(ErrorTypes.MEDIA_ERROR, { fatal: false }));
+  expect(errors).toEqual([]);
+  expect(hls.destroyed).toBe(false);
+});
+
+const decoderError = () =>
+  hlsError(ErrorTypes.MEDIA_ERROR, {
+    details: ErrorDetails.BUFFER_STALLED_ERROR,
+  });
+
+test("a decoder that fails is restarted, and failing again at once is a media error", () => {
+  vi.useFakeTimers();
+  const { engine, errors, hls } = playing();
+  hls.emit(Events.ERROR, decoderError());
+  expect(hls.recoveries).toBe(1);
+  expect(errors).toEqual([]);
+
+  // Much later it may be restarted again.
+  vi.advanceTimersByTime(31_000);
+  hls.emit(Events.ERROR, decoderError());
+  expect(hls.recoveries).toBe(2);
+  expect(errors).toEqual([]);
+
+  vi.advanceTimersByTime(29_000);
+  hls.emit(Events.ERROR, decoderError());
+  expect(hls.recoveries).toBe(2);
+  expect(errors).toEqual([{ kind: "media" }]);
+
+  // The next stream gets a try of its own.
+  engine.load(SOURCE);
+  latestHls().emit(Events.ERROR, decoderError());
+  expect(latestHls().recoveries).toBe(1);
+  expect(errors).toHaveLength(1);
+});
+
+test.each([
+  ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR,
+  ErrorDetails.AUDIO_TRACK_LOAD_ERROR,
+  ErrorDetails.BUFFER_INCOMPATIBLE_CODECS_ERROR,
+])("%s is a media error at once: a restart would not change it", (details) => {
+  const { errors, hls } = playing();
+  hls.emit(Events.ERROR, hlsError(ErrorTypes.MEDIA_ERROR, { details }));
+  expect(hls.recoveries).toBe(0);
+  expect(errors).toEqual([{ kind: "media" }]);
+});
+
+test("a browser that cannot play the stream at all is a media error", () => {
+  FakeHls.supported = false;
+  const { engine, errors } = start();
+  engine.load(SOURCE);
+  expect(errors).toEqual([{ kind: "media" }]);
+  expect(FakeHls.made).toHaveLength(0);
+  expect(engine.state.get().playback).toBe("idle");
+});
+
+test("a stream that says it is over has ended", () => {
+  const { engine, errors, hls } = playing();
+  tell(engine.video, "ended");
+  expect(errors).toEqual([{ kind: "ended" }]);
+  expect(hls.destroyed).toBe(true);
+});
+
+test("a listener that stopped listening hears nothing", () => {
+  const { engine, hls } = playing();
+  const listener = vi.fn();
+  engine.onError(listener)();
+  hls.emit(Events.ERROR, hlsError(ErrorTypes.NETWORK_ERROR));
+  expect(listener).not.toHaveBeenCalled();
+});
+
+// ---------------------------------------------------------------------------
+// The clock and sync
+// ---------------------------------------------------------------------------
+
+test("the picture starts the server's target delay behind the newest part of the stream", () => {
+  const { engine, hls } = playing();
+  expect(hls.config.liveSyncDuration).toBe(8);
+
+  // The same target again changes nothing, and a new one reaches hls.js.
+  engine.setClock({
+    serverTime: SOURCE.serverTime + 10_000,
+    targetDelayMs: 8000,
+  });
+  expect(hls.targetLatency).toBeNull();
+  engine.setClock({
+    serverTime: SOURCE.serverTime + 20_000,
+    targetDelayMs: 6000,
+  });
+  expect(hls.targetLatency).toBe(6);
+});
+
+test("sync is asked each time the video reports its position, with the server's clock", () => {
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  // Nothing to compare until the stream says what moment is on screen.
+  tell(engine.video, "timeupdate");
+  expect(sync).not.toHaveBeenCalled();
+  expect(engine.delayMs()).toBeNull();
+
+  vi.advanceTimersByTime(3000);
+  hls.playingDate = new Date(SOURCE.serverTime - 6000);
+  hls.mainForwardBufferInfo = { len: 4.5 };
+  tell(engine.video, "timeupdate");
+  expect(sync).toHaveBeenLastCalledWith({
+    serverNow: SOURCE.serverTime + 3000,
+    targetDelayMs: 8000,
+    playingAt: SOURCE.serverTime - 6000,
+    bufferedAheadMs: 4500,
+    playbackRate: 1,
+  });
+  expect(engine.delayMs()).toBe(9000);
+
+  // A heartbeat's answer moves the clock.
+  engine.setClock({
+    serverTime: SOURCE.serverTime + 3200,
+    targetDelayMs: 8000,
+  });
+  vi.advanceTimersByTime(1000);
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].serverNow).toBe(
+    SOURCE.serverTime + 4200,
+  );
+});
+
+test("a heartbeat's timing takes the answer's time on the way out of the clock", () => {
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime);
+  /** An answer that took `tripMs` to come back, saying `serverTime`. */
+  const answer = (serverTime: number, tripMs: number) => {
+    const sentAt = Date.now();
+    vi.advanceTimersByTime(tripMs);
+    engine.setClock(
+      { serverTime, targetDelayMs: 8000 },
+      { sentAt, receivedAt: Date.now() },
+    );
+  };
+
+  // The server read its clock half way through the trip.
+  answer(SOURCE.serverTime + 5000, 200);
+  expect(engine.delayMs()).toBe(5100);
+
+  // A slower answer says less, and one with no timing says least: neither
+  // moves the clock.
+  answer(SOURCE.serverTime + 99_000, 1000);
+  expect(engine.delayMs()).toBe(6100);
+  engine.setClock({
+    serverTime: SOURCE.serverTime + 99_000,
+    targetDelayMs: 8000,
+  });
+  expect(engine.delayMs()).toBe(6100);
+
+  // A quicker one does.
+  answer(SOURCE.serverTime + 7000, 100);
+  expect(engine.delayMs()).toBe(7050);
+
+  // The two clocks drift, so after a minute even a slow answer is better.
+  vi.advanceTimersByTime(61_000);
+  answer(SOURCE.serverTime + 100_000, 1000);
+  expect(engine.delayMs()).toBe(100_500);
+});
+
+test("the engine does to the picture what sync answers", () => {
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 12_000);
+  const answer = (step: SyncStep) => {
+    vi.mocked(sync).mockReturnValue(step);
+    tell(engine.video, "timeupdate");
+  };
+
+  answer({ playbackRate: 1.05, jumpMs: null });
+  expect(engine.video.playbackRate).toBe(1.05);
+  expect(engine.video.currentTime).toBe(0);
+
+  engine.video.currentTime = 20;
+  answer({ playbackRate: 1, jumpMs: 3500 });
+  expect(engine.video.playbackRate).toBe(1);
+  expect(engine.video.currentTime).toBe(23.5);
+
+  answer({ playbackRate: 1, jumpMs: -1500 });
+  expect(engine.video.currentTime).toBe(22);
+});
+
+test("a new stream starts at normal speed", () => {
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 12_000);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  tell(engine.video, "timeupdate");
+
+  engine.load(SOURCE);
+  expect(engine.video.playbackRate).toBe(1);
+});
+
+// ---------------------------------------------------------------------------
+// Full screen and picture in picture
+// ---------------------------------------------------------------------------
+
+test("full screen takes the whole page", () => {
+  const request = vi.fn(() => Promise.resolve());
+  Object.defineProperty(document, "fullscreenEnabled", {
+    value: true,
+    configurable: true,
+  });
+  try {
+    const { engine } = start();
+    document.documentElement.requestFullscreen = request;
+    engine.toggleFullScreen();
+    expect(request).toHaveBeenCalledOnce();
+    expect(engine.state.get().canFullScreen).toBe(true);
+  } finally {
+    Reflect.deleteProperty(document, "fullscreenEnabled");
+    Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+  }
+});
+
+test("the state says when the picture is in picture in picture", () => {
+  const { engine, changes } = start();
+  Object.defineProperty(document, "pictureInPictureElement", {
+    value: engine.video,
+    configurable: true,
+  });
+  try {
+    tell(engine.video, "enterpictureinpicture");
+    expect(engine.state.get().pictureInPicture).toBe(true);
+    expect(changes).toHaveBeenCalledOnce();
+  } finally {
+    Reflect.deleteProperty(document, "pictureInPictureElement");
+  }
+  tell(engine.video, "leavepictureinpicture");
+  expect(engine.state.get().pictureInPicture).toBe(false);
+});
+
+// ---------------------------------------------------------------------------
+// Destroying
+// ---------------------------------------------------------------------------
+
+test("destroy stops the stream and frees the video element", () => {
+  const { engine, hls, tracks, changes, errors } = playing();
+  document.body.append(engine.video);
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  engine.setCaptionTrack("cc1");
+  changes.mockClear();
+
+  engine.destroy();
+  expect(hls.destroyed).toBe(true);
+  expect(engine.video.isConnected).toBe(false);
+  expect(engine.state.get().playback).toBe("idle");
+  changes.mockClear();
+
+  // Nothing the video, its tracks or the page reports is acted on again.
+  setPaused(engine.video, true);
+  for (const type of [
+    "playing",
+    "pause",
+    "ended",
+    "volumechange",
+    "timeupdate",
+  ]) {
+    tell(engine.video, type);
+  }
+  tell(engine.video, "enterpictureinpicture");
+  tell(document, "visibilitychange");
+  tracks.setMode(cc1, "showing");
+  cc1.show({ text: "TOO LATE", line: 15 });
+  expect(cc1.mode).toBe("showing");
+  expect(engine.captions.get().rows).toEqual([]);
+  expect(changes).not.toHaveBeenCalled();
+  expect(errors).toEqual([]);
+  expect(play).toHaveBeenCalledOnce();
+
+  // And it cannot be started again.
+  engine.load(SOURCE);
+  expect(FakeHls.made).toHaveLength(1);
+  engine.destroy();
+});
