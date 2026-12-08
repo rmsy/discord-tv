@@ -11,6 +11,21 @@
   background: var(--color-black);
 }
 
+/*
+ * A phone turned sideways keeps clear of its notch and home bar, and lays
+ * everything nearer the edges than a desktop does. Set here so that every
+ * layer of the screen inherits them, the prompts and full page states too.
+ */
+.screen[data-layout="phoneLandscape"] {
+  --inset-x: max(
+    var(--space-24),
+    env(safe-area-inset-left),
+    env(safe-area-inset-right)
+  );
+  --inset-top: max(var(--space-12), env(safe-area-inset-top));
+  --inset-bottom: max(var(--space-18), env(safe-area-inset-bottom));
+}
+
 .picture {
   position: absolute;
   inset: 0;
