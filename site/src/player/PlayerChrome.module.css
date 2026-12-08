@@ -31,6 +31,20 @@
   pointer-events: none;
 }
 
+/*
+ * Under the guide the bottom block and its shade fade with the sheet as it
+ * arrives and leaves. The chrome marks the block inert there, so that it
+ * takes no press or focus while it is unseen.
+ */
+.bottom,
+.shadeBottom {
+  transition: opacity var(--duration-overlay) var(--ease-standard);
+}
+
+:is(.chrome, .shades)[data-under-guide] :is(.bottom, .shadeBottom) {
+  opacity: 0;
+}
+
 /* The shades */
 
 .shadeTop,
