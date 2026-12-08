@@ -1015,6 +1015,13 @@ describe("turning the phone", () => {
       });
     });
 
+    it("keeps it on the Guide pill as a drawer that is open comes back", () => {
+      const { change } = draw(nothingOn, UPRIGHT);
+      button("Guide").focus();
+      change({}, SIDEWAYS);
+      expect(barButton("Guide")).toHaveFocus();
+    });
+
     it("goes to the guide when it lies over the page upright", () => {
       const { change } = draw(scenes.guideToday, SIDEWAYS);
       barButton("Guide").focus();
