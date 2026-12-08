@@ -1,0 +1,521 @@
+// Everything about playing the stream, with no UI: one wrapper around hls.js
+// that the pages drive. It follows what the checks on the real device found
+// (docs/findings/captions.md and audio.md).
+import {
+  withPasscodeQuery,
+  type AudioTrack,
+  type StreamTracks,
+  type Timestamp,
+  type WatchResponse,
+} from "@discord-tv/shared";
+import Hls, { Events, type ErrorData } from "hls.js";
+import {
+  CAPTION_LABELS,
+  captionRows,
+  captionTextTracks,
+  captionTrackId,
+  describeCaptionTrack,
+} from "./captions";
+import {
+  restartMayHelp,
+  videoErrorOf,
+  type VideoError,
+  type VideoErrorKind,
+} from "./errors";
+import { watchPresentation, type PresentationState } from "./presentation";
+import { createStore, type Readable } from "./store";
+import { sync } from "./sync";
+
+/**
+ * What sync needs from the home server (T5). Every `WatchResponse` and
+ * `HeartbeatResponse` is one.
+ */
+export type PlaybackClock = Pick<WatchResponse, "serverTime" | "targetDelayMs">;
+
+/** A stream to play. A `WatchResponse` gives all of it but the address. */
+export interface VideoSource extends PlaybackClock {
+  /** The whole address of the stream's playlist: the home server's, then `playlistPath`. */
+  url: string;
+}
+
+export interface VideoState extends PresentationState {
+  /**
+   * - `idle`: nothing is loaded. It was never asked for, was stopped, or failed.
+   * - `loading`: a stream is loaded and its picture has not started.
+   * - `playing`: the picture is moving.
+   * - `waiting`: the picture has stopped for more of the stream.
+   * - `paused`: the browser or the viewer's device is holding the picture.
+   *   The engine starts it again when it may; `resume` from the viewer's
+   *   click or tap starts it at once.
+   */
+  playback: "idle" | "loading" | "playing" | "waiting" | "paused";
+  muted: boolean;
+  /** From 0 to 1. */
+  volume: number;
+  /**
+   * What the stream carries and which sound is playing, or null until the
+   * stream has said. A caption track is listed only once its first words
+   * have arrived, a second or two into the picture, so the list can grow.
+   */
+  stream: { tracks: StreamTracks; audioTrack: string } | null;
+  /**
+   * The caption track the viewer chose, or null when captions are off. It
+   * outlasts a change of stream, so it can name a track this stream has not
+   * shown yet, or never will.
+   */
+  captionTrack: string | null;
+}
+
+/** This browser's clock when a request left and when its answer came back. */
+export interface ClockTiming {
+  sentAt: Timestamp;
+  receivedAt: Timestamp;
+}
+
+export interface CaptionsOnScreen {
+  /** The rows of caption text to draw over the picture now, from the top down. */
+  rows: string[];
+}
+
+export interface VideoEngineOptions {
+  /** Sent with every playlist and segment request (D16). */
+  passcode: string;
+}
+
+export interface VideoEngine {
+  /**
+   * The one video element, for `Picture` to put on the page. It is the same
+   * element for every stream, so a viewer who has unmuted stays unmuted and
+   * picture in picture stays open across a change of channel.
+   */
+  readonly video: HTMLVideoElement;
+  readonly state: Readable<VideoState>;
+  /** Apart from `state` because it changes several times a second. */
+  readonly captions: Readable<CaptionsOnScreen>;
+
+  /** Plays a stream in place of whatever was playing. */
+  load: (source: VideoSource) => void;
+  /** Stops the stream and every request for it. The viewer's choices stay. */
+  stop: () => void;
+  /**
+   * Takes the home server's clock from a heartbeat's answer. It has the
+   * shape of the heartbeat's `onAnswer`. With `timing`, the time the answer
+   * spent on the way is taken out.
+   */
+  setClock: (clock: PlaybackClock, timing?: ClockTiming) => void;
+  /**
+   * How far the picture is behind the home server's clock right now, or null
+   * while that cannot be told.
+   */
+  delayMs: () => number | null;
+
+  /**
+   * Starts a `paused` picture. A browser that refused to start it by itself
+   * needs the viewer's click or tap behind this.
+   */
+  resume: () => void;
+  /** Unmuting needs the viewer's click or tap behind it. */
+  setMuted: (muted: boolean) => void;
+  /** From 0 to 1. An iPhone has no volume of its own and ignores it. */
+  setVolume: (volume: number) => void;
+  /** Null turns captions off. */
+  setCaptionTrack: (id: string | null) => void;
+  /** The picture does not stop, and the new sound follows in about 0.3 seconds. */
+  setAudioTrack: (id: string) => void;
+  togglePictureInPicture: () => void;
+  toggleFullScreen: () => void;
+
+  /**
+   * Hears why the picture stopped. The stream is already unloaded by then.
+   * Returns the function that stops listening.
+   */
+  onError: (listener: (error: VideoError) => void) => () => void;
+  /**
+   * Stops every request and frees the video element. The engine is of no
+   * use after.
+   */
+  destroy: () => void;
+}
+
+/** How much already played picture is kept: room for sync to step back. */
+const BACK_BUFFER_SECONDS = 30;
+
+/** How long a paused picture is left alone after the last try to start it. */
+const RESUME_AGAIN_AFTER_MS = 1000;
+
+/** How long after hls.js restarted the decoder a failure may restart it again. */
+const RESTART_DECODER_AGAIN_AFTER_MS = 30_000;
+
+/**
+ * How long one reading of the server's clock is kept over a less certain
+ * newer one. The two clocks drift apart, so none is kept for good.
+ */
+const CLOCK_READING_GOOD_FOR_MS = 60_000;
+
+/** How far the server's clock is ahead of this browser's, as one answer told it. */
+interface ClockReading {
+  aheadMs: number;
+  /** The most `aheadMs` can be wrong by: half the answer's round trip. */
+  uncertaintyMs: number;
+  takenAt: Timestamp;
+}
+
+const describeAudioTrack = (
+  track: { name: string; lang?: string },
+  index: number,
+): AudioTrack => ({
+  id: String(index),
+  label: track.name,
+  language: track.lang || null,
+});
+
+export function createVideoEngine({
+  passcode,
+}: VideoEngineOptions): VideoEngine {
+  const video = document.createElement("video");
+  // Muted, so that it may start without a click (P1).
+  video.muted = true;
+  video.autoplay = true;
+  // Without this an iPhone opens its own full screen player to play at all.
+  video.playsInline = true;
+  const page = video.ownerDocument;
+
+  /** Ends with the engine, and every listener below with it. */
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+
+  const presentation = watchPresentation(video, onPresentationChange, signal);
+  const state = createStore<VideoState>({
+    playback: "idle",
+    muted: video.muted,
+    volume: video.volume,
+    stream: null,
+    captionTrack: null,
+    ...presentation.read(),
+  });
+  const captions = createStore<CaptionsOnScreen>({ rows: [] });
+  const errorListeners = new Set<(error: VideoError) => void>();
+
+  let hls: Hls | null = null;
+  let clock: ClockReading | null = null;
+  let targetDelayMs: number | null = null;
+  let decoderRestartedAt = -Infinity;
+  let lastResumeAt = -Infinity;
+  let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // --- Starting and stopping ---
+
+  function load(source: VideoSource): void {
+    if (signal.aborted) return;
+    unload();
+    setClock(source);
+    if (!Hls.isSupported()) return fail("media");
+
+    hls = new Hls({
+      // The query, on every playlist and segment: a header would cost a
+      // preflight request each time (shared/access.ts).
+      xhrSetup(xhr, url) {
+        xhr.open("GET", withPasscodeQuery(url, passcode), true);
+      },
+      // Where the picture starts behind the newest part of the stream.
+      liveSyncDuration: source.targetDelayMs / 1000,
+      // There is no going back in v1. Left at hls.js's own setting, hours of
+      // picture and every caption shown would stay in memory.
+      backBufferLength: BACK_BUFFER_SECONDS,
+      ...CAPTION_LABELS,
+    });
+    hls.on(Events.AUDIO_TRACKS_UPDATED, readTracks);
+    // The request to switch. The sound itself follows a moment later.
+    hls.on(Events.AUDIO_TRACK_SWITCHING, readTracks);
+    hls.on(Events.ERROR, (_event, data) => onHlsError(data));
+    hls.loadSource(source.url);
+    hls.attachMedia(video);
+
+    state.set({ playback: "loading" });
+    resume();
+  }
+
+  /** Lets go of the stream. hls.js stops its requests and empties the video. */
+  function unload(): void {
+    hls?.destroy();
+    hls = null;
+    decoderRestartedAt = -Infinity;
+    if (resumeTimer !== null) clearTimeout(resumeTimer);
+    resumeTimer = null;
+    video.playbackRate = 1;
+    captions.set({ rows: [] });
+    state.set({ playback: "idle", stream: null });
+  }
+
+  function fail(kind: VideoErrorKind): void {
+    unload();
+    for (const listener of [...errorListeners]) listener({ kind });
+  }
+
+  function onHlsError(data: ErrorData): void {
+    const kind = videoErrorOf(data);
+    if (kind === null) return;
+    // One that fails again straight after a restart is not going to play.
+    const now = performance.now();
+    if (
+      restartMayHelp(data) &&
+      now - decoderRestartedAt > RESTART_DECODER_AGAIN_AFTER_MS
+    ) {
+      decoderRestartedAt = now;
+      hls?.recoverMediaError();
+      return;
+    }
+    fail(kind);
+  }
+
+  /**
+   * Starts the picture, or starts it again. A browser lets sound start by
+   * itself only on a page the viewer has already used, so a refusal falls
+   * back to muted and the page offers the unmute again. A browser that
+   * refuses even that leaves the picture `paused` for the viewer to start.
+   */
+  function resume(): void {
+    const stream = hls;
+    lastResumeAt = performance.now();
+    video.play().catch((error: unknown) => {
+      const notAllowed =
+        error instanceof DOMException && error.name === "NotAllowedError";
+      if (!notAllowed || hls !== stream) return;
+      if (video.muted) return state.set({ playback: "paused" });
+      video.muted = true;
+      resume();
+    });
+  }
+
+  /**
+   * There is no pause in v1, so a picture that something else paused starts
+   * again: an iPhone pauses it on the way out of full screen, for one. Not
+   * more than once in a while, so that a browser set on pausing is not
+   * fought.
+   */
+  function resumeIfPaused(): void {
+    if (!hls || !video.paused || video.ended || page.hidden) return;
+    const wait = lastResumeAt + RESUME_AGAIN_AFTER_MS - performance.now();
+    if (wait <= 0) return resume();
+    resumeTimer ??= setTimeout(() => {
+      resumeTimer = null;
+      resumeIfPaused();
+    }, wait);
+  }
+
+  /** The viewer asked, so there is no waiting. */
+  function resumeNow(): void {
+    if (hls && video.paused) resume();
+  }
+
+  // --- Tracks ---
+
+  function readTracks(): void {
+    if (!hls) return;
+    const audio = hls.audioTracks.map(describeAudioTrack);
+    // hls.js lists none until it has read the playlist.
+    if (audio.length === 0) return;
+    state.set({
+      stream: {
+        tracks: {
+          captions: captionTextTracks(video).map(describeCaptionTrack),
+          audio,
+        },
+        audioTrack: String(Math.max(hls.audioTrack, 0)),
+      },
+    });
+  }
+
+  function setAudioTrack(id: string): void {
+    const index = state
+      .get()
+      .stream?.tracks.audio.findIndex((track) => track.id === id);
+    if (!hls || index === undefined || index === -1) return;
+    hls.audioTrack = index;
+  }
+
+  /**
+   * Every caption track is kept loading and unseen, and the page draws the
+   * chosen one's words itself, in the design's look. The browser draws them
+   * only while Safari shows the video on its own, where the page's drawing
+   * does not follow.
+   *
+   * This runs again whenever the tracks report a change, because a browser
+   * can turn a track on by itself a moment after hls.js adds it.
+   */
+  function applyCaptions(): void {
+    const chosen = state.get().captionTrack;
+    const alone = presentation.alone();
+    let rows: string[] = [];
+    for (const track of captionTextTracks(video)) {
+      const isChosen = captionTrackId(track) === chosen;
+      const mode = isChosen && alone ? "showing" : "hidden";
+      if (track.mode !== mode) track.mode = mode;
+      if (isChosen && !alone) rows = captionRows(track);
+    }
+    captions.set({ rows });
+  }
+
+  function setCaptionTrack(id: string | null): void {
+    state.set({ captionTrack: id });
+    applyCaptions();
+  }
+
+  function onTracksChanged(): void {
+    readTracks();
+    applyCaptions();
+  }
+
+  // --- Sound ---
+
+  function setMuted(muted: boolean): void {
+    video.muted = muted;
+    // The viewer's click is behind this, so a picture the browser held back
+    // may start now.
+    resumeNow();
+  }
+
+  function setVolume(volume: number): void {
+    video.volume = Math.min(Math.max(volume, 0), 1);
+  }
+
+  // --- The clock ---
+
+  function setClock(answer: PlaybackClock, timing?: ClockTiming): void {
+    const now = Date.now();
+    // The server read its clock somewhere between the two, so the middle is
+    // the best guess and half the trip is the most it can be wrong by.
+    const reading: ClockReading = timing
+      ? {
+          aheadMs: answer.serverTime - (timing.sentAt + timing.receivedAt) / 2,
+          uncertaintyMs: (timing.receivedAt - timing.sentAt) / 2,
+          takenAt: now,
+        }
+      : {
+          aheadMs: answer.serverTime - now,
+          uncertaintyMs: Infinity,
+          takenAt: now,
+        };
+    if (
+      !clock ||
+      reading.uncertaintyMs <= clock.uncertaintyMs ||
+      now - clock.takenAt > CLOCK_READING_GOOD_FOR_MS
+    ) {
+      clock = reading;
+    }
+
+    if (targetDelayMs === answer.targetDelayMs) return;
+    targetDelayMs = answer.targetDelayMs;
+    if (hls) hls.targetLatency = targetDelayMs / 1000;
+  }
+
+  /** The server's clock now, and the moment on screen on the playlist's clock. */
+  function moment(): { serverNow: number; playingAt: number } | null {
+    const playingAt = hls?.playingDate?.getTime();
+    if (!clock || playingAt === undefined) return null;
+    return { serverNow: Date.now() + clock.aheadMs, playingAt };
+  }
+
+  function delayMs(): number | null {
+    const now = moment();
+    return now && now.serverNow - now.playingAt;
+  }
+
+  /** Asks sync what to do, each time the video reports its position. */
+  function keepInStep(): void {
+    const now = moment();
+    if (!hls || targetDelayMs === null || !now) return;
+    const step = sync({
+      ...now,
+      targetDelayMs,
+      bufferedAheadMs: (hls.mainForwardBufferInfo?.len ?? 0) * 1000,
+      playbackRate: video.playbackRate,
+    });
+    if (video.playbackRate !== step.playbackRate) {
+      video.playbackRate = step.playbackRate;
+    }
+    if (step.jumpMs) video.currentTime += step.jumpMs / 1000;
+  }
+
+  // --- What the video and the page report ---
+
+  function onPresentationChange(): void {
+    state.set(presentation.read());
+    applyCaptions();
+  }
+
+  const listening = { signal };
+  video.addEventListener(
+    "playing",
+    () => state.set({ playback: "playing" }),
+    listening,
+  );
+  video.addEventListener(
+    "waiting",
+    () => {
+      if (state.get().playback === "playing") {
+        state.set({ playback: "waiting" });
+      }
+    },
+    listening,
+  );
+  video.addEventListener(
+    "pause",
+    () => {
+      // The end of a stream pauses too, and "ended" follows.
+      if (!hls || video.ended) return;
+      state.set({ playback: "paused" });
+      resumeIfPaused();
+    },
+    listening,
+  );
+  // A stream that says it is over, as ffmpeg's does when it is stopped.
+  video.addEventListener("ended", () => hls && fail("ended"), listening);
+  video.addEventListener(
+    "volumechange",
+    () => state.set({ muted: video.muted, volume: video.volume }),
+    listening,
+  );
+  video.addEventListener("timeupdate", keepInStep, listening);
+  video.textTracks.addEventListener(
+    "addtrack",
+    ({ track }) => {
+      track?.addEventListener("cuechange", applyCaptions, listening);
+      onTracksChanged();
+    },
+    listening,
+  );
+  video.textTracks.addEventListener("removetrack", onTracksChanged, listening);
+  video.textTracks.addEventListener("change", applyCaptions, listening);
+  page.addEventListener("visibilitychange", resumeIfPaused, listening);
+
+  function destroy(): void {
+    if (signal.aborted) return;
+    unload();
+    lifetime.abort();
+    errorListeners.clear();
+    video.remove();
+  }
+
+  return {
+    video,
+    state,
+    captions,
+    load,
+    stop: unload,
+    setClock,
+    delayMs,
+    resume: resumeNow,
+    setMuted,
+    setVolume,
+    setCaptionTrack,
+    setAudioTrack,
+    togglePictureInPicture: presentation.togglePictureInPicture,
+    toggleFullScreen: presentation.toggleFullScreen,
+    onError(listener) {
+      errorListeners.add(listener);
+      return () => void errorListeners.delete(listener);
+    },
+    destroy,
+  };
+}

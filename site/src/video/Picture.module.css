@@ -1,0 +1,61 @@
+/*
+ * The picture and the captions over it. It fills whatever box it is put in,
+ * and the captions are sized from that box, not from the window: on a phone
+ * held upright the picture is a strip across the top.
+ */
+.picture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-black);
+  container-type: size;
+}
+
+.video,
+.video > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The whole picture, with black beside or above it where the box is another shape. */
+.video > video {
+  object-fit: contain;
+}
+
+/*
+ * As design/Player-idle.dc.html has them at 1280 by 800: centred, 56px up,
+ * 26px type on a 75% black box. The type follows the gallery's stand-in in a
+ * smaller box, and grows with the picture in a larger one.
+ */
+.captions {
+  position: absolute;
+  right: 0;
+  bottom: 7%;
+  left: 0;
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-14);
+  border-radius: var(--radius-cell);
+  background: var(--surface-caption);
+  font-size: max(clamp(var(--text-ui), 3.2cqw, var(--text-title-sm)), 2.03cqw);
+  text-align: center;
+  /* A click on the words is a click on the picture. */
+  pointer-events: none;
+}
+
+.row {
+  display: block;
+}
+
+/*
+ * Where the browser draws the captions itself, because Safari is showing
+ * the video away from the page: as near to the same as it allows.
+ */
+.video > video::cue {
+  background: var(--surface-caption);
+  color: var(--color-text);
+  font-family: var(--font-family);
+}
