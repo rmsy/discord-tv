@@ -9,6 +9,12 @@ inputs:
   name:
     description: Which set of packages this is. Each job has its own.
     required: true
+  fallback:
+    description: >
+      Another job's set to start from while this one has none saved yet, so
+      that a new or renamed job does not download everything from the mirror.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -19,9 +25,13 @@ runs:
       shell: bash
       env:
         NAME: ${{ inputs.name }}
+        FALLBACK: ${{ inputs.fallback }}
       run: |
         release=$(. /etc/os-release && echo "$VERSION_ID")
         echo "prefix=apt-archives-$NAME-$release-" >> "$GITHUB_OUTPUT"
+        if [ -n "$FALLBACK" ]; then
+          echo "fallback=apt-archives-$FALLBACK-$release-" >> "$GITHUB_OUTPUT"
+        fi
     # The key never matches exactly: the newest set saved under this prefix is
     # found by it, and ../save names a changed set after its contents.
     - id: cache
@@ -29,7 +39,10 @@ runs:
       with:
         path: ~/apt-archives
         key: ${{ steps.key.outputs.prefix }}
-        restore-keys: ${{ steps.key.outputs.prefix }}
+        # An empty line, when there is no fallback, is ignored.
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}
+          ${{ steps.key.outputs.fallback }}
     # The cache cannot write into apt's own folder, which belongs to root, so
     # the packages pass through ~/apt-archives on the way in and out.
     - shell: bash

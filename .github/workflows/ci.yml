@@ -93,8 +93,10 @@ jobs:
           cache: pnpm
       - uses: ./.github/actions/apt-archives/restore
         with:
-          # Each browser installs system packages of its own.
+          # Each browser installs system packages of its own. The set kept
+          # when one job ran both browsers holds them all, to start from.
           name: e2e-${{ matrix.browser }}
+          fallback: e2e
       - name: Install ffmpeg
         timeout-minutes: 5
         run: |
