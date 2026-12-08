@@ -77,7 +77,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **Agreed on 8 Dec, where the design drew nothing**
 
 - **D10. A "Channels" pill opens the drawer.** It sits beside "Guide" in the top bar, and in the phone's landscape layout.
-- **D11. No signal and failed tune** both read "9.1 isn't available right now" with "Stay on 7.1" and "Try 9.1 again", following the channel unavailable prompt. With no channel to stay on, only "Try 9.1 again" shows.
+- **D11. No signal and failed tune** both read "9.1 isn't available right now", following the channel unavailable prompt. With a channel to stay on, the buttons are "Stay on 7.1" and "Try 9.1 again". With none, they are "Channels", which puts the message away and opens the channel list, and "Try again", which asks for 9.1 again; the channel unavailable prompt does the same (decided 8 Dec, issue 190).
 - **D12. The offline screen is built as drawn**: "The TV is off right now", "It should be back soon. Feel free to reach out to Isaac." (the name from the Worker's variable), "Check now", and "Last checked 8:52 PM".
 - **D13. The drawer opens on Favorites** when the viewer has any and on All channels otherwise, and remembers the tab last used. The same on the phone.
 - **D14. Left and Right step through Favorites** when the viewer has any and through all channels otherwise, wrapping at the ends. **Digits build a channel number with the dot left out**: 7 then 1 means 7.1, and 2, 3, 4 means 23.4. A period is accepted too. After 1.5 seconds without a key the page tunes to the matching channel, or to the first channel whose number starts with the digits. With no match nothing changes.

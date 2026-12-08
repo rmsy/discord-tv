@@ -12,7 +12,7 @@ describe.each([
   ["A failed tune", TuneFailed],
 ])("%s", (_name, State) => {
   function draw(props: Partial<NoSignalProps> = {}) {
-    const actions = { tune: vi.fn(), stay: vi.fn() };
+    const actions = { tune: vi.fn(), stay: vi.fn(), open: vi.fn() };
     const { container } = render(
       <State channel="9.1" stayOn="7.1" actions={actions} {...props} />,
     );
@@ -53,9 +53,9 @@ describe.each([
     expect(actions.tune).toHaveBeenCalledExactlyOnceWith("9.1");
   });
 
-  it("only offers to try again with no channel to stay on", () => {
+  it("offers the channels or another try with no channel to stay on", () => {
     draw({ channel: "5.1", stayOn: null });
-    expect(buttons()).toEqual(["Try 5.1 again"]);
-    expect(button("Try 5.1 again")).toHaveFocus();
+    expect(buttons()).toEqual(["Channels", "Try again"]);
+    expect(button("Channels")).toHaveFocus();
   });
 });
