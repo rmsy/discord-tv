@@ -1,0 +1,1165 @@
+import type {
+  Availability,
+  ChannelNumber,
+  ViewerCounts,
+  WatchRequest,
+  WatchResponse,
+} from "@discord-tv/shared";
+import {
+  designChannels,
+  HOUR,
+  MINUTE,
+  NOW,
+  sessionId,
+  siteConfig,
+  viewers,
+} from "@discord-tv/shared/fixtures";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  browserMemory,
+  createHomeServerClient,
+  loadSiteConfig,
+  type EventStreamHandlers,
+  type Failure,
+  type HomeServerClient,
+  type Outcome,
+  type Refusal,
+} from "../api";
+import { IDLE_MS as CONTROLS_IDLE_MS } from "../player/useIdle";
+import { HANDOFF } from "../states/motion";
+import { stubAnimate } from "../states/testing";
+import {
+  createVideoEngine,
+  type VideoEngine,
+  type VideoErrorKind,
+  type VideoState,
+} from "../video";
+import { PlayerPage } from "./PlayerPage";
+import type { Player } from "./usePlayer";
+import { useShortcuts } from "./useShortcuts";
+import { useTracks } from "./useTracks";
+
+// The page with the home server and the video engine stood in for: every
+// screen is the real one, and so are the heartbeat and what the browser
+// remembers.
+
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
+  loadSiteConfig: vi.fn(),
+  createHomeServerClient: vi.fn(),
+}));
+vi.mock("../video", () => ({
+  createVideoEngine: vi.fn(),
+  Picture: () => <div data-testid="picture" />,
+}));
+// The two hooks other tickets fill. Here they pass the page through, as
+// their stubs do, unless a test says otherwise.
+vi.mock("./useShortcuts", () => ({
+  useShortcuts: vi.fn((player: Player) => player),
+}));
+vi.mock("./useTracks", () => ({
+  useTracks: vi.fn((player: Player) => player),
+}));
+// The viewer is in Chicago, where the fixtures are set.
+vi.mock("../ui/clock", () => ({
+  clock: new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    hour: "numeric",
+    minute: "2-digit",
+  }),
+}));
+
+const PASSCODE = "let me in";
+/** T6, as the fake home server keeps it. */
+const IDLE_MS = 2 * HOUR;
+const GRACE_MS = MINUTE;
+
+const ok = <T,>(value: T): Outcome<T> => ({ ok: true, value });
+const failed = (failure: Failure): Outcome<never> => ({ ok: false, failure });
+const refused = (error: Refusal) => failed({ kind: "refused", error });
+
+/** The home server, as far as the page can tell. A test drives it by hand. */
+function fakeServer() {
+  /** Watch requests the server has not answered yet, oldest first. */
+  const asked: {
+    request: WatchRequest;
+    signal: AbortSignal | undefined;
+    settle: (outcome: Outcome<WatchResponse>) => void;
+  }[] = [];
+  let pushed: EventStreamHandlers | null = null;
+  /** When the viewer last did something, as the server heard it. */
+  let idleSince = Date.now();
+  const server = {
+    /** What every request but a watch fails with. Null while the server is up. */
+    down: null as Failure | null,
+    channels: designChannels.channels,
+    /** False once the server has dropped the page's session. */
+    session: true,
+  };
+
+  const client = {
+    channels: vi.fn<HomeServerClient["channels"]>(() =>
+      Promise.resolve(
+        server.down ? failed(server.down) : ok({ channels: server.channels }),
+      ),
+    ),
+    // One programme a channel, all day long, that only the guide knows of.
+    guide: vi.fn<HomeServerClient["guide"]>(({ from, to }) =>
+      Promise.resolve(
+        ok({
+          from,
+          to,
+          guideEndsAt: to,
+          channels: server.channels.map(({ number }) => ({
+            number,
+            programmes: [
+              {
+                title: `Listed on ${number}`,
+                subtitle: null,
+                startsAt: from,
+                endsAt: to,
+              },
+            ],
+          })),
+        }),
+      ),
+    ),
+    watch: vi.fn<HomeServerClient["watch"]>(
+      (request, { signal } = {}) =>
+        new Promise((settle) => {
+          asked.push({ request, signal, settle });
+          signal?.addEventListener("abort", () =>
+            settle(failed({ kind: "aborted" })),
+          );
+        }),
+    ),
+    // The idle rule as the home server keeps it (T6).
+    heartbeat: vi.fn<HomeServerClient["heartbeat"]>(({ interacted }) => {
+      if (server.down) return Promise.resolve(failed(server.down));
+      const now = Date.now();
+      if (!server.session || now >= idleSince + IDLE_MS + GRACE_MS) {
+        server.session = false;
+        return Promise.resolve(refused({ error: "unknown_session" }));
+      }
+      if (interacted) idleSince = now;
+      return Promise.resolve(
+        ok({
+          serverTime: now,
+          targetDelayMs: 8000,
+          stillWatching: {
+            asksAt: idleSince + IDLE_MS,
+            stopsAt: idleSince + IDLE_MS + GRACE_MS,
+          },
+        }),
+      );
+    }),
+    leave: vi.fn<HomeServerClient["leave"]>(() =>
+      Promise.resolve(ok<void>(undefined)),
+    ),
+    leaveOnClose: vi.fn<HomeServerClient["leaveOnClose"]>(),
+    events: vi.fn<HomeServerClient["events"]>((handlers) => {
+      pushed = handlers;
+      return { close: () => void (pushed = null) };
+    }),
+  } satisfies HomeServerClient;
+
+  async function fails(failure: Failure) {
+    asked.shift()?.settle(failed(failure));
+    await settle();
+  }
+
+  return Object.assign(server, {
+    asked,
+    client,
+    /** The channel of the watch request waiting for an answer. */
+    tuning: () => asked[0]?.request.channel ?? null,
+    /** The picture is ready: answers the oldest watch request. */
+    async answers() {
+      const watch = asked.shift();
+      if (!watch) throw new Error("No watch request is waiting");
+      const { channel } = watch.request;
+      idleSince = Date.now();
+      server.session = true;
+      watch.settle(
+        ok({
+          sessionId,
+          channel,
+          joined: false,
+          playlistPath: `/hls/${channel}/index.m3u8`,
+          heartbeatIntervalMs: 10_000,
+          serverTime: Date.now(),
+          targetDelayMs: 8000,
+        }),
+      );
+      await settle();
+    },
+    /** Answers the oldest watch request with one of the contract's errors. */
+    refuses: (error: Refusal) => fails({ kind: "refused", error }),
+    /** Answers the oldest watch request as a server that has gone would. */
+    fails,
+    pushes(event: { viewers?: ViewerCounts; availability?: Availability }) {
+      act(() => {
+        if (event.viewers) pushed?.onViewers(event.viewers);
+        if (event.availability) pushed?.onAvailability(event.availability);
+      });
+    },
+    dropsEvents() {
+      act(() => pushed?.onConnection?.(false));
+    },
+  });
+}
+
+/** The video engine, with the picture started and stopped by hand. */
+function fakeEngine() {
+  const listeners = new Set<() => void>();
+  const errorListeners = new Set<(error: { kind: VideoErrorKind }) => void>();
+  let state: VideoState = {
+    playback: "idle",
+    muted: true,
+    volume: 1,
+    stream: null,
+    captionTrack: null,
+    fullScreen: false,
+    pictureInPicture: false,
+    canFullScreen: true,
+    canPictureInPicture: true,
+  };
+  const set = (change: Partial<VideoState>) => {
+    state = { ...state, ...change };
+    for (const listener of [...listeners]) listener();
+  };
+  const engine = {
+    video: document.createElement("video"),
+    state: {
+      get: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    },
+    captions: { get: () => ({ rows: [] }), subscribe: () => () => {} },
+    load: vi.fn<VideoEngine["load"]>(() => set({ playback: "loading" })),
+    stop: vi.fn(() => set({ playback: "idle", stream: null })),
+    setClock: vi.fn(),
+    delayMs: () => null,
+    resume: vi.fn(),
+    setMuted: vi.fn((muted: boolean) => set({ muted })),
+    setVolume: vi.fn((volume: number) => set({ volume })),
+    setCaptionTrack: vi.fn(),
+    setAudioTrack: vi.fn(),
+    togglePictureInPicture: vi.fn(),
+    toggleFullScreen: vi.fn(),
+    onError: (listener: (error: { kind: VideoErrorKind }) => void) => {
+      errorListeners.add(listener);
+      return () => void errorListeners.delete(listener);
+    },
+    destroy: vi.fn(),
+  } satisfies VideoEngine;
+  return {
+    engine,
+    /** The picture is moving. */
+    async plays() {
+      act(() => set({ playback: "playing" }));
+      await settle();
+    },
+    /** The browser will not start the picture by itself. */
+    holds() {
+      act(() => set({ playback: "paused" }));
+    },
+    /** The picture stopped, as the engine reports it. */
+    async stops(kind: VideoErrorKind) {
+      act(() => {
+        set({ playback: "idle", stream: null });
+        for (const listener of [...errorListeners]) listener({ kind });
+      });
+      await settle();
+    },
+  };
+}
+
+let server: ReturnType<typeof fakeServer>;
+let video: ReturnType<typeof fakeEngine>;
+
+/** Lets every answer that is ready reach the page. */
+const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  vi.stubEnv("TZ", "America/Chicago");
+  localStorage.clear();
+  history.replaceState(null, "", `/?passcode=${encodeURIComponent(PASSCODE)}`);
+  server = fakeServer();
+  video = fakeEngine();
+  vi.mocked(loadSiteConfig).mockResolvedValue(siteConfig);
+  vi.mocked(createHomeServerClient).mockImplementation(() => server.client);
+  vi.mocked(createVideoEngine).mockImplementation(() => video.engine);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+  vi.mocked(useShortcuts).mockImplementation((player) => player);
+  vi.mocked(useTracks).mockImplementation((player) => player);
+});
+
+/** Opens the link. The page has asked for its first channel when this returns. */
+async function open() {
+  const page = render(<PlayerPage touch={false} />);
+  await settle();
+  return page;
+}
+
+/** Opens the link and waits for the first picture. */
+async function watching(channel?: ChannelNumber) {
+  if (channel) browserMemory().remember({ lastChannel: channel });
+  const page = await open();
+  await server.answers();
+  await video.plays();
+  return page;
+}
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const press = async (name: string | RegExp) => {
+  fireEvent.click(button(name));
+  await settle();
+};
+/** Picks a channel while the tuning screen covers the page, as a key will. */
+const picks = async (channel: ChannelNumber) => {
+  act(() => vi.mocked(useShortcuts).mock.lastCall?.[0].actions.tune(channel));
+  await settle();
+};
+/** A channel's row in the drawer or a menu. Its name starts with the number. */
+const row = (number: string) => new RegExp(`^${number.replace(".", "\\.")} `);
+const tuningLine = () => screen.queryByText(/^Tuning/);
+const loaded = () => video.engine.load.mock.calls.map(([source]) => source.url);
+const streamOf = (channel: string) =>
+  `${siteConfig.homeServerUrl}/hls/${channel}/index.m3u8`;
+/** The channel that is on, as the bottom of the screen names it. */
+const title = () => screen.queryByRole("heading", { level: 1 });
+const offline = () =>
+  screen.getByRole("heading", { name: "The TV is off right now" });
+const unavailable = (number: string) =>
+  screen.getByRole("dialog", { name: `${number} isn't available right now` });
+const controls = () =>
+  document.querySelector("[data-controls]")?.getAttribute("data-controls");
+
+describe("opening the link", () => {
+  it("goes straight to the last channel watched", async () => {
+    browserMemory().remember({ lastChannel: "9.1" });
+    await open();
+
+    expect(createHomeServerClient).toHaveBeenCalledWith({
+      homeServerUrl: siteConfig.homeServerUrl,
+      passcode: PASSCODE,
+    });
+    expect(createVideoEngine).toHaveBeenCalledWith({ passcode: PASSCODE });
+    expect(server.client.watch.mock.calls).toHaveLength(1);
+    expect(server.asked[0]?.request).toEqual({ channel: "9.1" });
+    expect(tuningLine()).toHaveTextContent("Tuning WCGO, Trivia Night Live");
+
+    await server.answers();
+    expect(loaded()).toEqual([streamOf("9.1")]);
+    await video.plays();
+    expect(tuningLine()).toBeNull();
+    expect(title()).toHaveTextContent("Trivia Night Live");
+  });
+
+  it("opens on the first channel in the list on a first visit", async () => {
+    await open();
+    expect(server.asked[0]?.request).toEqual({ channel: "5.1" });
+  });
+
+  it("opens on the first channel when the last one is no longer listed", async () => {
+    browserMemory().remember({ lastChannel: "99.9" });
+    await open();
+    expect(server.tuning()).toBe("5.1");
+  });
+
+  it("draws nothing until the home server has answered", () => {
+    const { container } = render(<PlayerPage touch={false} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps the tuning screen until the picture moves, and not for ever", async () => {
+    await open();
+    await server.answers();
+    expect(tuningLine()).toBeVisible();
+
+    await pass(10_000);
+    expect(tuningLine()).toBeNull();
+  });
+
+  it("shows a picture the browser will not start, and starts it on a press", async () => {
+    await open();
+    await server.answers();
+    video.holds();
+    expect(tuningLine()).toBeNull();
+
+    fireEvent.click(document.body);
+    expect(video.engine.resume).toHaveBeenCalled();
+  });
+});
+
+describe("sound", () => {
+  it("starts muted with the unmute pill, at the volume the browser remembers", async () => {
+    browserMemory().remember({ volume: 0.4 });
+    await watching();
+    // Before any sound, so the first sound is already at that volume.
+    expect(video.engine.setVolume).toHaveBeenCalledWith(0.4);
+    expect(screen.queryByRole("slider")).toBeNull();
+
+    await press("Click to unmute");
+    expect(video.engine.setMuted).toHaveBeenCalledWith(false);
+    expect(screen.getByRole("slider", { name: "Volume" })).toHaveValue("40");
+    expect(button("Mute")).toBeVisible();
+  });
+
+  it("sets the volume and keeps it in the browser", async () => {
+    await watching();
+    await press("Click to unmute");
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "65" } });
+
+    expect(video.engine.setVolume).toHaveBeenLastCalledWith(0.65);
+    expect(browserMemory().remembered().volume).toBe(0.65);
+    expect(screen.getByRole("slider")).toHaveValue("65");
+  });
+
+  it("passes full screen and picture in picture to the engine", async () => {
+    await watching();
+    await press("Full screen");
+    await press("Picture in picture");
+    expect(video.engine.toggleFullScreen).toHaveBeenCalledOnce();
+    expect(video.engine.togglePictureInPicture).toHaveBeenCalledOnce();
+  });
+});
+
+describe("changing channel", () => {
+  const ways = {
+    "the drawer": async () => {
+      await press("Channels");
+      await press(row("9.1"));
+    },
+    "the guide": async () => {
+      await press("Guide");
+      await press(/^Listed on 9\.1, /);
+    },
+    "the who is watching menu": async () => {
+      server.pushes({ viewers: { "7.1": 2, "9.1": 1 } });
+      await press("3 watching");
+      await press(row("9.1"));
+    },
+  };
+
+  it.each(Object.entries(ways))(
+    "from %s shows the tuning screen, then the handoff",
+    async (_from, choose) => {
+      const animations = stubAnimate();
+      try {
+        await watching("7.1");
+        animations.played.length = 0;
+        await choose();
+
+        expect(tuningLine()).toHaveTextContent(
+          "Tuning WCGO, Trivia Night Live",
+        );
+        expect(server.asked[0]?.request).toEqual({
+          channel: "9.1",
+          sessionId,
+        });
+        // Whatever it was chosen from is put away.
+        expect(screen.queryByRole("dialog")).toBeNull();
+        // Quiet while it waits, and nothing has settled in yet.
+        expect(video.engine.stop).toHaveBeenCalled();
+        expect(animations.played).toEqual([]);
+
+        await server.answers();
+        expect(loaded().at(-1)).toBe(streamOf("9.1"));
+        expect(animations.played).toEqual([]);
+
+        await video.plays();
+        const [settling, fading] = animations.played;
+        expect(settling?.keyframes).toBe(HANDOFF.picture.keyframes);
+        expect(settling?.element).toContainElement(
+          screen.getByTestId("picture"),
+        );
+        expect(fading?.keyframes).toBe(HANDOFF.text.keyframes);
+        act(() => fading?.finish());
+        expect(tuningLine()).toBeNull();
+        expect(browserMemory().remembered().lastChannel).toBe("9.1");
+      } finally {
+        animations.restore();
+      }
+    },
+  );
+
+  it("hangs up on the earlier channel when another is picked", async () => {
+    await watching("7.1");
+    await press("Channels");
+    await press(row("9.1"));
+    const [first] = server.asked;
+
+    // The tuning screen covers the page, so this is the keyboard's doing.
+    const { actions } = vi.mocked(useShortcuts).mock.lastCall?.[0] ?? {};
+    act(() => actions?.tune("11.1"));
+    await settle();
+
+    expect(first?.signal?.aborted).toBe(true);
+    expect(tuningLine()).toHaveTextContent("Tuning WPBT, Lake Country");
+    expect(server.asked.at(-1)?.request.channel).toBe("11.1");
+  });
+
+  it("does not ask for the channel that is already on", async () => {
+    await watching("7.1");
+    await press("Channels");
+    await press(row("7.1"));
+
+    expect(server.client.watch).toHaveBeenCalledOnce();
+    expect(tuningLine()).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the controls away until the picture has settled", async () => {
+    await watching("7.1");
+    await pass(HANDOFF.picture.duration);
+    expect(controls()).toBe("shown");
+
+    await press("Channels");
+    await press(row("9.1"));
+    // Moving the mouse while it tunes does not bring them back.
+    fireEvent.pointerMove(document.body, { screenX: 5, pointerType: "mouse" });
+    await server.answers();
+    await video.plays();
+    expect(controls()).toBe("hidden");
+    // Nor does focus going back to where it was, as the tuning screen leaves.
+    act(() => button("Channels").focus());
+    expect(controls()).toBe("hidden");
+
+    await pass(HANDOFF.picture.duration);
+    expect(controls()).toBe("shown");
+    // Then they fade as they always do, the unmute pill with them.
+    await pass(CONTROLS_IDLE_MS);
+    expect(controls()).toBe("hidden");
+  });
+});
+
+describe("a home server that will not let the page in", () => {
+  it("shows the private screen when the passcode is refused", async () => {
+    server.down = { kind: "private" };
+    await open();
+
+    expect(screen.getByText("Sorry, Discord TV is private.")).toBeVisible();
+    expect(server.client.watch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("shows the private screen without asking when the link has no passcode", async () => {
+    history.replaceState(null, "", "/");
+    await open();
+
+    expect(screen.getByText("Sorry, Discord TV is private.")).toBeVisible();
+    expect(loadSiteConfig).not.toHaveBeenCalled();
+    expect(createVideoEngine).not.toHaveBeenCalled();
+  });
+
+  it("uses the passcode kept from an earlier link", async () => {
+    await open();
+    history.replaceState(null, "", "/");
+    vi.mocked(createHomeServerClient).mockClear();
+    await open();
+
+    expect(createHomeServerClient).toHaveBeenCalledWith(
+      expect.objectContaining({ passcode: PASSCODE }),
+    );
+  });
+
+  it("shows the private screen when the passcode stops working", async () => {
+    await watching("7.1");
+    await video.stops("unauthorized");
+
+    expect(screen.getByText("Sorry, Discord TV is private.")).toBeVisible();
+  });
+});
+
+describe("a home server that cannot be reached", () => {
+  it("shows the offline screen, and Check now tries again", async () => {
+    server.down = { kind: "offline" };
+    await open();
+
+    expect(offline()).toBeVisible();
+    expect(
+      screen.getByText(
+        "It should be back soon. Feel free to reach out to Isaac.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Last checked 8:52 PM")).toBeVisible();
+    expect(server.client.channels).toHaveBeenCalledOnce();
+
+    vi.setSystemTime(NOW + 2 * MINUTE);
+    await press("Check now");
+    expect(server.client.channels).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Last checked 8:54 PM")).toBeVisible();
+
+    // Back: the page carries on as if it had just been opened.
+    server.down = null;
+    await press("Check now");
+    expect(tuningLine()).toBeVisible();
+    expect(server.tuning()).toBe("5.1");
+  });
+
+  it("checks again by itself every half minute", async () => {
+    server.down = { kind: "offline" };
+    await open();
+    await pass(30_000);
+    expect(server.client.channels).toHaveBeenCalledTimes(2);
+
+    server.down = null;
+    await pass(30_000);
+    expect(server.tuning()).toBe("5.1");
+  });
+
+  it("names nobody in particular when the site's own settings cannot be read", async () => {
+    vi.mocked(loadSiteConfig).mockResolvedValue(null);
+    await open();
+
+    expect(
+      screen.getByText(/reach out to whoever sent you the link\./),
+    ).toBeVisible();
+
+    vi.mocked(loadSiteConfig).mockResolvedValue(siteConfig);
+    await press("Check now");
+    expect(server.tuning()).toBe("5.1");
+  });
+
+  it("shows the offline screen when a channel is asked for and nothing answers", async () => {
+    await open();
+    server.down = { kind: "offline" };
+    await server.fails({ kind: "offline" });
+
+    expect(offline()).toBeVisible();
+  });
+
+  it("keeps the channel that is on when one request for another gets no answer", async () => {
+    await watching("7.1");
+    await press("Channels");
+    await press(row("9.1"));
+    await server.fails({ kind: "offline" });
+
+    // The home server is there when asked, so it is that channel's trouble.
+    expect(unavailable("9.1")).toBeVisible();
+    expect(button("Stay on 7.1")).toBeVisible();
+    expect(loaded().at(-1)).toBe(streamOf("7.1"));
+  });
+
+  it("asks whether the server is there when the picture cannot be fetched", async () => {
+    await watching("7.1");
+    server.down = { kind: "offline" };
+    await video.stops("unreachable");
+
+    expect(offline()).toBeVisible();
+    expect(server.client.watch).toHaveBeenCalledOnce();
+  });
+
+  it("asks when the event stream drops while nothing is on", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await press("Stop");
+    server.down = { kind: "offline" };
+    server.dropsEvents();
+    await settle();
+
+    expect(offline()).toBeVisible();
+  });
+});
+
+describe("a channel that cannot be tuned", () => {
+  /** On 7.1 with friends about, and asking for 9.1. */
+  async function asks() {
+    await watching("7.1");
+    server.pushes({ viewers });
+    await press("Channels");
+    await press(row("9.1"));
+  }
+
+  it("shows channel unavailable, with both channels on its buttons, when every tuner is busy", async () => {
+    await asks();
+    await server.refuses({
+      error: "all_tuners_busy",
+      joinable: ["5.1", "7.1", "11.1"],
+    });
+
+    const prompt = within(unavailable("9.1"));
+    expect(
+      prompt.getByText("You can join a channel that is already on."),
+    ).toBeVisible();
+    expect(prompt.getByRole("button", { name: "Stay on 7.1" })).toBeVisible();
+    expect(prompt.getByRole("button", { name: "Try 9.1 again" })).toBeVisible();
+    expect(prompt.getByRole("button", { name: row("7.1") })).toHaveTextContent(
+      "3 watching, you are here",
+    );
+    // What was on comes back under the prompt.
+    expect(loaded().at(-1)).toBe(streamOf("7.1"));
+
+    await press("Stay on 7.1");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(server.client.watch).toHaveBeenCalledTimes(2);
+  });
+
+  it("joins a channel that is on from the prompt", async () => {
+    await asks();
+    await server.refuses({ error: "all_tuners_busy", joinable: ["5.1"] });
+    await press(row("5.1"));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(server.tuning()).toBe("5.1");
+  });
+
+  it.each(["no_signal", "tune_failed"] as const)(
+    "shows its state for %s",
+    async (error) => {
+      await asks();
+      await server.refuses({ error });
+
+      const prompt = within(unavailable("9.1"));
+      expect(prompt.getByRole("button", { name: "Stay on 7.1" })).toBeVisible();
+      expect(prompt.queryByText(/You can join/)).toBeNull();
+
+      await press("Try 9.1 again");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(tuningLine()).toHaveTextContent("Tuning WCGO");
+      expect(server.asked[0]?.request).toEqual({ channel: "9.1", sessionId });
+    },
+  );
+
+  it("offers only another try when nothing is on to stay on", async () => {
+    await open();
+    await server.refuses({ error: "no_signal" });
+
+    expect(button("Try 5.1 again")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Stay on/ })).toBeNull();
+  });
+
+  it("says the same for any other refusal", async () => {
+    await asks();
+    await server.refuses({ error: "unknown_channel" });
+
+    expect(unavailable("9.1")).toBeVisible();
+    // The list it was chosen from is out of date.
+    expect(server.client.channels).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a picture that stops by itself", () => {
+  it("asks for the channel again after a moment", async () => {
+    await watching("7.1");
+    await video.stops("ended");
+
+    expect(tuningLine()).toHaveTextContent("Tuning WDTV");
+    expect(server.client.watch).toHaveBeenCalledOnce();
+    await pass(3000);
+    expect(server.asked[0]?.request).toEqual({ channel: "7.1", sessionId });
+
+    await server.answers();
+    await video.plays();
+    expect(tuningLine()).toBeNull();
+  });
+
+  it("gives up when the channel keeps stopping", async () => {
+    await watching("7.1");
+    for (let again = 0; again < 2; again += 1) {
+      await video.stops("ended");
+      await pass(3000);
+      await server.answers();
+      await video.plays();
+    }
+    await video.stops("ended");
+
+    expect(unavailable("7.1")).toBeVisible();
+    expect(button("Try 7.1 again")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Stay on/ })).toBeNull();
+    expect(server.client.watch).toHaveBeenCalledTimes(3);
+    expect(server.client.leave).toHaveBeenCalledWith({ sessionId });
+  });
+
+  it("says so, with nothing on, when it cannot be had again", async () => {
+    await watching("7.1");
+    await video.stops("ended");
+    await pass(3000);
+    await server.refuses({ error: "tune_failed" });
+
+    expect(unavailable("7.1")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Stay on/ })).toBeNull();
+    // The picture that stopped is not put back.
+    expect(loaded()).toEqual([streamOf("7.1")]);
+    expect(server.client.leave).toHaveBeenCalledWith({ sessionId });
+  });
+
+  it("does not take a picture that never moved for one that played", async () => {
+    await watching("7.1");
+    for (let again = 0; again < 2; again += 1) {
+      await video.stops("ended");
+      await pass(3000);
+      await server.answers();
+      // The tuning screen stops waiting, and the stream fails a while later.
+      await pass(MINUTE + 10_000);
+    }
+    await video.stops("ended");
+
+    expect(unavailable("7.1")).toBeVisible();
+  });
+
+  it("asks for it again when the viewer goes to another channel and straight back", async () => {
+    await watching("7.1");
+    await video.stops("ended");
+    await picks("9.1");
+    await picks("7.1");
+
+    // What was loaded has stopped, so it is not put back as it was.
+    expect(server.asked.at(-1)?.request.channel).toBe("7.1");
+    expect(loaded()).toEqual([streamOf("7.1")]);
+  });
+
+  it("starts counting again once a picture has played for a minute", async () => {
+    await watching("7.1");
+    for (let again = 0; again < 4; again += 1) {
+      await video.stops("media");
+      await pass(3000);
+      await server.answers();
+      await video.plays();
+      await pass(MINUTE);
+    }
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks again at once when the home server has lost the session", async () => {
+    await watching("7.1");
+    server.session = false;
+    await pass(10_000);
+    // A timer made while the test's clock is moving lands a millisecond on.
+    await pass(1);
+
+    expect(tuningLine()).toHaveTextContent("Tuning WDTV");
+    // The server makes a new session for an id it no longer knows.
+    expect(server.asked[0]?.request.channel).toBe("7.1");
+  });
+});
+
+describe("Still watching?", () => {
+  const asking = () =>
+    screen.queryByRole("dialog", { name: "Still watching?" });
+
+  it("appears after 2 hours without interaction", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS - 1000);
+    expect(asking()).toBeNull();
+
+    await pass(1000);
+    expect(asking()).toBeVisible();
+    expect(
+      screen.getByText("The stream will stop in 60 seconds."),
+    ).toBeVisible();
+  });
+
+  it("does not appear while the viewer is still doing things", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS - MINUTE);
+    fireEvent.keyDown(document.body, { key: "Shift" });
+    await pass(2 * MINUTE);
+
+    expect(asking()).toBeNull();
+  });
+
+  it("carries on with Keep watching", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await press("Keep watching");
+
+    expect(asking()).toBeNull();
+    expect(server.client.heartbeat).toHaveBeenLastCalledWith(
+      { sessionId, interacted: true },
+      expect.anything(),
+    );
+    await pass(2 * MINUTE);
+    expect(asking()).toBeNull();
+    expect(server.client.leave).not.toHaveBeenCalled();
+    expect(title()).toHaveTextContent("Friday Night Football");
+
+    // And it asks again two hours on.
+    await pass(IDLE_MS - 2 * MINUTE);
+    expect(asking()).toBeVisible();
+  });
+
+  it("leaves the channel with Stop", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    video.engine.stop.mockClear();
+    await press("Stop");
+
+    expect(asking()).toBeNull();
+    expect(server.client.leave).toHaveBeenCalledWith({ sessionId });
+    expect(video.engine.stop).toHaveBeenCalled();
+    expect(title()).toBeNull();
+    // Nothing is on, so the channels are offered.
+    expect(screen.getByRole("dialog", { name: "Channels" })).toBeVisible();
+
+    // No heartbeat keeps a session that is over.
+    server.client.heartbeat.mockClear();
+    await pass(MINUTE);
+    expect(server.client.heartbeat).not.toHaveBeenCalled();
+
+    // A channel picked from there starts a session of its own.
+    await press(row("9.1"));
+    expect(server.asked[0]?.request).toEqual({ channel: "9.1" });
+  });
+
+  it("leaves the channel when nobody answers in 60 seconds", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS + GRACE_MS - 1000);
+    expect(asking()).toBeVisible();
+    expect(screen.getByText("The stream will stop in 1 second.")).toBeVisible();
+
+    video.engine.stop.mockClear();
+    await pass(1000);
+    expect(asking()).toBeNull();
+    expect(video.engine.stop).toHaveBeenCalled();
+    expect(title()).toBeNull();
+    expect(tuningLine()).toBeNull();
+
+    // It stays stopped, whatever the next heartbeat would have said.
+    await pass(MINUTE);
+    expect(server.client.watch).toHaveBeenCalledOnce();
+  });
+});
+
+describe("who is watching", () => {
+  it("sums the count and follows the event stream", async () => {
+    await watching("7.1");
+    server.pushes({ viewers });
+    expect(button("5 watching")).toBeVisible();
+
+    await press("5 watching");
+    const menu = within(
+      screen.getByRole("dialog", { name: "Who is watching" }),
+    );
+    expect(menu.getByRole("button", { name: row("7.1") })).toHaveTextContent(
+      "3, with you",
+    );
+
+    server.pushes({ viewers: { ...viewers, "7.1": 4, "9.1": 2 } });
+    expect(button("8 watching")).toBeVisible();
+    expect(menu.getByRole("button", { name: row("7.1") })).toHaveTextContent(
+      "4, with you",
+    );
+    expect(menu.getByRole("button", { name: row("9.1") })).toHaveTextContent(
+      "2, join",
+    );
+  });
+
+  it("dims the rows that cannot be watched, as the event stream says", async () => {
+    await watching("7.1");
+    server.pushes({ viewers });
+    await press("Channels");
+    const dimmed = (number: string) =>
+      /dimmed/.test(button(row(number)).parentElement?.className ?? "");
+    expect(dimmed("9.1")).toBe(false);
+    expect(button(row("7.1"))).toHaveTextContent("3 watching");
+
+    server.pushes({
+      availability: { anyChannel: false, joinable: ["5.1", "7.1", "11.1"] },
+    });
+    expect(dimmed("9.1")).toBe(true);
+    expect(dimmed("5.1")).toBe(false);
+    expect(dimmed("7.1")).toBe(false);
+
+    server.pushes({ availability: { anyChannel: true } });
+    expect(dimmed("9.1")).toBe(false);
+  });
+});
+
+describe("what the browser remembers", () => {
+  it("keeps favorites, the last channel and the volume across a reload", async () => {
+    const first = await watching("7.1");
+    await press("Click to unmute");
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "30" } });
+    await press("Channels");
+    await press("Favorite 11.1");
+    await press(row("9.1"));
+    await server.answers();
+    first.unmount();
+
+    server = fakeServer();
+    video = fakeEngine();
+    await open();
+    expect(server.tuning()).toBe("9.1");
+    expect(video.engine.setVolume).toHaveBeenCalledWith(0.3);
+    await server.answers();
+    await video.plays();
+
+    // With a favorite, the drawer opens on them (D13).
+    await press("Channels");
+    expect(screen.getByRole("tab", { name: "Favorites" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(button(row("11.1"))).toBeVisible();
+    expect(screen.queryByRole("button", { name: row("5.1") })).toBeNull();
+  });
+
+  it("opens the drawer on the tab last used", async () => {
+    browserMemory().remember({ favorites: ["5.1"] });
+    const first = await watching("7.1");
+    await press("Channels");
+    fireEvent.click(screen.getByRole("tab", { name: "All channels" }));
+    first.unmount();
+
+    await watching();
+    await press("Channels");
+    expect(screen.getByRole("tab", { name: "All channels" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("takes a favorite out again", async () => {
+    browserMemory().remember({ favorites: ["5.1", "11.1"] });
+    await watching("7.1");
+    await press("Channels");
+    await press("Favorite 5.1");
+
+    expect(browserMemory().remembered().favorites).toEqual(["11.1"]);
+  });
+});
+
+describe("the guide", () => {
+  it("opens at once on what is on, then shows the day the server answers with", async () => {
+    await watching("7.1");
+    server.client.guide.mockImplementationOnce(() => new Promise(() => {}));
+    await press("Guide");
+    // Already known from the channel list.
+    expect(button(/^Trivia Night Live, /)).toBeVisible();
+    // From the half hour that is going to midnight, on the viewer's clock.
+    const midnight = Date.parse("2026-12-08T00:00:00-06:00");
+    expect(server.client.guide).toHaveBeenLastCalledWith(
+      { from: Date.parse("2026-12-07T20:30:00-06:00"), to: midnight },
+      expect.anything(),
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tomorrow" }));
+    await settle();
+    expect(server.client.guide).toHaveBeenLastCalledWith(
+      { from: midnight, to: midnight + 24 * HOUR },
+      expect.anything(),
+    );
+    expect(button(/^Listed on 9\.1, /)).toBeVisible();
+  });
+
+  it("keeps the day it has until the next half hour is answered", async () => {
+    await watching("7.1");
+    await press("Guide");
+    server.client.guide.mockImplementation(() => new Promise(() => {}));
+    await pass(8 * MINUTE);
+
+    expect(server.client.guide).toHaveBeenCalledTimes(2);
+    expect(button(/^Listed on 9\.1, /)).toBeVisible();
+  });
+
+  it("moves on with the half hour while it is open", async () => {
+    await watching("7.1");
+    await press("Guide");
+    server.client.guide.mockClear();
+    await pass(8 * MINUTE);
+
+    expect(server.client.guide).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        from: Date.parse("2026-12-07T21:00:00-06:00"),
+      }),
+      expect.anything(),
+    );
+  });
+});
+
+describe("what is on now and next", () => {
+  it("is asked for again when a programme ends", async () => {
+    await watching("7.1");
+    expect(title()).toHaveTextContent("Friday Night Football");
+    // 5.1's programme ends at 9:00, the first to.
+    server.channels = server.channels.map((channel) =>
+      channel.number === "7.1" && channel.now
+        ? { ...channel, now: { ...channel.now, title: "Postgame Report" } }
+        : channel,
+    );
+    await pass(7 * MINUTE);
+    expect(server.client.channels).toHaveBeenCalledOnce();
+
+    await pass(MINUTE);
+    expect(server.client.channels).toHaveBeenCalledTimes(2);
+    expect(title()).toHaveTextContent("Postgame Report");
+  });
+});
+
+describe("leaving", () => {
+  it("tells the home server when the page closes", async () => {
+    await watching("7.1");
+    fireEvent(window, new Event("pagehide"));
+
+    expect(server.client.leaveOnClose).toHaveBeenCalledWith(sessionId);
+  });
+
+  it("lets go of everything when the page is taken away", async () => {
+    const page = await watching("7.1");
+    page.unmount();
+
+    expect(server.client.leave).toHaveBeenCalledWith({ sessionId });
+    expect(video.engine.destroy).toHaveBeenCalled();
+    server.client.heartbeat.mockClear();
+    await pass(MINUTE);
+    expect(server.client.heartbeat).not.toHaveBeenCalled();
+  });
+});
+
+describe("the hooks other tickets fill", () => {
+  it("draws what useTracks and useShortcuts give back", async () => {
+    vi.mocked(useTracks).mockImplementation((player) => ({
+      ...player,
+      state:
+        player.state?.access === "granted" && player.state.picture
+          ? {
+              ...player.state,
+              picture: {
+                ...player.state.picture,
+                tracks: {
+                  captions: [],
+                  audio: [{ id: "0", label: "English", language: "en" }],
+                },
+                audioTrack: "0",
+              },
+            }
+          : player.state,
+    }));
+    vi.mocked(useShortcuts).mockImplementation((player) => ({
+      ...player,
+      state:
+        player.state?.access === "granted"
+          ? { ...player.state, numberEntry: "23" }
+          : player.state,
+    }));
+    await watching("7.1");
+
+    // The keyboard is given the page with the tracks already in it.
+    const given = vi.mocked(useShortcuts).mock.lastCall?.[0].state;
+    expect(given?.access === "granted" && given.picture?.audioTrack).toBe("0");
+    expect(screen.getByText("23")).toBeVisible();
+    await press("Captions");
+    expect(button("English")).toBeVisible();
+  });
+
+  it("hands both the engine and its state", async () => {
+    await watching("7.1");
+    expect(vi.mocked(useTracks).mock.lastCall?.[0]).toMatchObject({
+      engine: video.engine,
+      video: { playback: "playing", muted: true },
+    });
+  });
+});
