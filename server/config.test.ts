@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { ConfigError, loadConfig, SETTINGS, type Setting } from "./config";
 
 type Env = Partial<Record<Setting, string>>;
@@ -167,12 +167,37 @@ describe("a value that is wrong is named, with what it must be", () => {
     ["PORT", "0", "must be a whole number, at least 1 and at most 65535"],
     ["PORT", "65536", "must be a whole number, at least 1 and at most 65535"],
     ["PORT", "80.5", "must be a whole number, at least 1 and at most 65535"],
+    [
+      "HLS_DIR",
+      "/Users/someone/tv 100%/hls",
+      "must be a folder whose path has no %",
+    ],
     ["IDLE_TIMEOUT_MS", "2h", "must be a whole number, at least 1"],
     ["IDLE_TIMEOUT_MS", "0", "must be a whole number, at least 1"],
     ["IDLE_GRACE_MS", "-60", "must be a whole number, at least 1"],
   ])("%s=%s", (name, value, what) => {
     expect(problems({ ...REQUIRED, [name]: value })).toEqual([
       `${name} ${what}, not ${JSON.stringify(value)}. It is ${SETTINGS[name]}.`,
+    ]);
+  });
+});
+
+describe("the whole path of the folder for the streams' files is checked", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test("a percent sign in a path given from where the server starts", () => {
+    const HLS_DIR = "tv 100%/hls";
+    expect(problems({ ...REQUIRED, HLS_DIR })).toEqual([
+      `HLS_DIR must be a folder whose path has no %, not ${JSON.stringify(resolve(HLS_DIR))}. It is ${SETTINGS.HLS_DIR}.`,
+    ]);
+  });
+
+  test("a percent sign in the temp folder, when the setting is not set", () => {
+    vi.stubEnv("TMPDIR", "/tmp/100%");
+    expect(problems(REQUIRED)).toEqual([
+      `HLS_DIR must be set, because the temp folder's path has a %: "/tmp/100%/discord-tv/hls". It is ${SETTINGS.HLS_DIR}.`,
     ]);
   });
 });
