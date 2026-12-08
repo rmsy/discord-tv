@@ -76,7 +76,7 @@ describe("Tuning", () => {
     expect(screen.getByText("Tuning KLKE")).toBeVisible();
   });
 
-  it("fades out with the handoff when the wait ends, then leaves", () => {
+  it("fades out with the handoff when the wait ends, then leaves", async () => {
     const { change } = draw({ tuning });
     const screenBefore = status();
     change({ tuning: null });
@@ -97,7 +97,7 @@ describe("Tuning", () => {
       }),
     ]);
 
-    act(() => animate.played[0]?.finish());
+    await act(() => animate.played[0]?.finish());
     expect(status()).not.toBeInTheDocument();
   });
 
@@ -109,6 +109,20 @@ describe("Tuning", () => {
     expect(animate.played[0]?.cancel).toHaveBeenCalled();
     expect(status()).not.toHaveAttribute("inert");
     expect(screen.getByText("Tuning KLKE")).toBeVisible();
+  });
+
+  it("fades out again when that channel is ready", async () => {
+    const { change } = draw({ tuning });
+    change({ tuning: null });
+    change({ tuning: { number: "11.1", name: "KLKE", title: null } });
+    // The first fade, cut short, says so: that is not the second ending.
+    await act(() => Promise.resolve());
+    change({ tuning: null });
+
+    expect(status()).toHaveTextContent("Tuning KLKE");
+    expect(animate.played).toHaveLength(2);
+    await act(() => animate.played[1]?.finish());
+    expect(status()).not.toBeInTheDocument();
   });
 
   it("with reduced motion, leaves at once", () => {
@@ -143,14 +157,17 @@ describe("Tuning", () => {
     expect(screen.getByRole("button", { name: "Under" })).toHaveFocus();
   });
 
-  it("leaves even if the fade never reports its end", () => {
+  it("leaves even if the fade never reports its end, by twice its length", () => {
     vi.useFakeTimers();
     try {
       const { change } = draw({ tuning });
       change({ tuning: null });
+      act(() => {
+        vi.advanceTimersByTime(HANDOFF.text.duration * 2 - 1);
+      });
       expect(status()).toBeInTheDocument();
       act(() => {
-        vi.advanceTimersByTime(HANDOFF.text.duration * 2);
+        vi.advanceTimersByTime(1);
       });
       expect(status()).not.toBeInTheDocument();
     } finally {

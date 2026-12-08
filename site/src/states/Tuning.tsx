@@ -1,7 +1,7 @@
 import type { ChannelNumber } from "@discord-tv/shared";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import prompt from "../prompts/prompt.module.css";
-import { cx, ProgressBar, useHeld } from "../ui";
+import { cx, ProgressBar, useHeld, usePresence } from "../ui";
 import { HANDOFF, playHandoff } from "./motion";
 import page from "./page.module.css";
 import { useKeepFocus } from "./useKeepFocus";
@@ -22,6 +22,9 @@ export interface TuningProps {
   } | null;
 }
 
+/** The text's part of the handoff. Tuning again before it ends cancels it. */
+const fadeOut = (element: HTMLElement) => playHandoff(element, HANDOFF.text);
+
 /**
  * The whole page while a channel is tuned: black, with the channel number,
  * what is on and a sweeping bar (D4). When the wait ends it fades out over
@@ -29,35 +32,18 @@ export interface TuningProps {
  */
 export function Tuning({ tuning }: TuningProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const open = tuning !== null;
+  const { mounted, leaving, presenceProps } = usePresence(ref, open, {
+    leave: fadeOut,
+  });
   // Each part on its own: the page makes a new object every time it draws.
-  const leaves = tuning === null;
-  const number = useHeld(tuning?.number, leaves);
-  const name = useHeld(tuning?.name, leaves);
-  const title = useHeld(tuning?.title, leaves);
-  const [gone, setGone] = useState(tuning === null);
-  if (tuning !== null && gone) setGone(false);
-  const leaving = leaves && !gone;
+  const number = useHeld(tuning?.number, !open);
+  const name = useHeld(tuning?.name, !open);
+  const title = useHeld(tuning?.title, !open);
   // The screen covers the controls, so the keyboard cannot reach them.
-  useKeepFocus(ref, !leaves);
+  useKeepFocus(ref, open);
 
-  useLayoutEffect(() => {
-    if (!leaving) return;
-    const fading = ref.current && playHandoff(ref.current, HANDOFF.text);
-    if (!fading) {
-      setGone(true);
-      return;
-    }
-    fading.addEventListener("finish", () => setGone(true));
-    // A tab in the background may never finish the fade.
-    const limit = setTimeout(() => setGone(true), HANDOFF.text.duration * 2);
-    return () => {
-      clearTimeout(limit);
-      // Tuning again before it has gone brings it straight back.
-      fading.cancel();
-    };
-  }, [leaving]);
-
-  if (gone || number === undefined) return null;
+  if (!mounted || number === undefined) return null;
   const what = [name, title].filter(Boolean).join(", ");
 
   return (
@@ -66,6 +52,7 @@ export function Tuning({ tuning }: TuningProps) {
       role="status"
       tabIndex={-1}
       className={cx(page.page, prompt.scrim, styles.tuning)}
+      {...presenceProps}
       // The viewer can reach what is under it as soon as it starts to go.
       inert={leaving}
     >

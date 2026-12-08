@@ -11,7 +11,8 @@ interface Part {
  * The tuning handoff, 4b (D4). When the stream is ready the picture settles
  * in while the channel number and the lines under it fade out together,
  * gone before the picture has settled. Every timing and the easing are here
- * and nowhere else: `Handoff` and `Tuning` play exactly this.
+ * and nowhere else: `Handoff` and `Tuning` play exactly this. The easing is
+ * the curve D4 names, the same one `--ease-standard` gives the overlays.
  */
 export const HANDOFF: {
   easing: string;

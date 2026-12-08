@@ -144,15 +144,15 @@
   --radius-round: 50%;
 
   /*
-   * Motion. The settle and the sweep are the canvas's tuning handoff (D4).
-   * The canvas is still everywhere else, so the two short durations are new.
-   * With reduced motion `base.css` stops every animation and transition.
+   * Motion. The sweep is the canvas's tuning screen (D4). Its handoff is
+   * played from script, so its timings are `HANDOFF` in
+   * `states/motion.ts`. The canvas is still everywhere else, so the two
+   * short durations are new. With reduced motion `base.css` stops every
+   * animation and transition.
    */
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-sweep: ease-in-out;
   --duration-fast: 150ms; /* hover, focus, a tab changing */
   --duration-overlay: 250ms; /* drawer, sheet, popover and scrim */
-  --duration-settle: 1000ms; /* the picture arriving */
-  --duration-settle-text: 850ms; /* the tuning text leaving */
   --duration-sweep: 1400ms; /* one pass of the waiting bar */
 }
