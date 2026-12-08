@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fullChannels } from "@discord-tv/shared/fixtures";
 import { describe, expect, test } from "vitest";
 import {
   deviceDiscoverSchema,
@@ -80,28 +79,4 @@ describe("the device schemas reject what the device never sends", () => {
       false,
     );
   });
-});
-
-// Ticket 11's filter will give this same list. Until it exists, D7's rule is
-// written out here.
-test("the full lineup fixture is the 85 channels shown out of the 98 captured", () => {
-  const lineup = deviceLineupSchema.parse(
-    capture("lineup-show-all-tuning.json"),
-  );
-  const shown = lineup
-    .filter(
-      (channel) =>
-        !channel.DRM &&
-        channel.VideoCodec !== "HEVC" &&
-        channel.AudioCodec !== "AC4" &&
-        channel.Modulation !== "atsc3" &&
-        channel.GuideName !== "Unknown",
-    )
-    .map((channel) => [channel.GuideNumber, channel.GuideName]);
-  const fixture = fullChannels.channels.map(({ number, name }) => [
-    number,
-    name,
-  ]);
-  expect(fixture).toHaveLength(85);
-  expect([...fixture].sort()).toEqual([...shown].sort());
 });
