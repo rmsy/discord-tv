@@ -68,10 +68,20 @@ const { FakeHls } = vi.hoisted(() => {
       this.destroyed = true;
     }
 
+    /** Each switch asked for, and how: see the engine's setAudioTrack. */
+    switches: { to: number; keepingWhatPlays: boolean }[] = [];
+
     get audioTrack() {
       return this.chosen;
     }
     set audioTrack(index: number) {
+      this.switchTo(index, false);
+    }
+    set nextAudioTrack(index: number) {
+      this.switchTo(index, true);
+    }
+    switchTo(index: number, keepingWhatPlays: boolean) {
+      this.switches.push({ to: index, keepingWhatPlays });
       this.chosen = index;
       this.emit("hlsAudioTrackSwitching");
     }
@@ -279,13 +289,20 @@ test("the audio tracks are listed as the stream names them", () => {
   });
 });
 
-test("changing the audio track asks hls.js, and the state follows", () => {
+test("changing the audio track asks hls.js to keep what is playing, and the state follows", () => {
   const { engine, hls } = playing();
   hls.carry(ENGLISH, SPANISH);
 
   engine.setAudioTrack("1");
-  expect(hls.audioTrack).toBe(1);
+  expect(hls.switches).toEqual([{ to: 1, keepingWhatPlays: true }]);
   expect(engine.state.get().stream?.audioTrack).toBe("1");
+});
+
+test("the audio track already playing is not asked for again", () => {
+  const { engine, hls } = playing();
+  hls.carry(ENGLISH, SPANISH);
+  engine.setAudioTrack("0");
+  expect(hls.switches).toEqual([]);
 });
 
 test("an audio track the stream does not have is not asked for", () => {
@@ -293,7 +310,7 @@ test("an audio track the stream does not have is not asked for", () => {
   hls.carry(ENGLISH, SPANISH);
   engine.setAudioTrack("7");
   engine.setAudioTrack("cc1");
-  expect(hls.audioTrack).toBe(0);
+  expect(hls.switches).toEqual([]);
   expect(engine.state.get().stream?.audioTrack).toBe("0");
 });
 
