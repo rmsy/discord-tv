@@ -99,9 +99,33 @@ describe("when the viewer is still", () => {
     wait(1);
     expect(setControls).toHaveBeenCalledExactlyOnceWith("hidden");
   });
+
+  it("does not take the page moving under a still pointer for the viewer", () => {
+    render(<Page />);
+    movePointer();
+    wait(IDLE_MS - 1);
+    // As when the window goes full screen: the same place on the screen.
+    fireEvent.pointerMove(document, {
+      screenX: x,
+      clientX: 200,
+      pointerType: "mouse",
+    });
+    wait(1);
+    expect(setControls).toHaveBeenCalledExactlyOnceWith("hidden");
+  });
 });
 
 describe("when the chrome is hidden", () => {
+  it("comes back for a mouse whose place on the screen never changes", () => {
+    render(<Page start="hidden" />);
+    // Playwright's WebKit puts every move at 0,0 on the screen.
+    fireEvent.pointerMove(document, { clientX: 10, pointerType: "mouse" });
+    wait(IDLE_MS);
+    setControls.mockClear();
+    fireEvent.pointerMove(document, { clientX: 20, pointerType: "mouse" });
+    expect(setControls).toHaveBeenCalledExactlyOnceWith("shown");
+  });
+
   it.each(stirrings)("asks for it back when %s", (_what, stir) => {
     render(<Page start="hidden" />);
     wait(IDLE_MS * 2);

@@ -26,7 +26,7 @@ export function useIdle(
 ) {
   // Where the pointer last was. It outlives the effect below, which starts
   // again each time the chrome shows or hides.
-  const pointer = useRef({ x: NaN, y: NaN, onControl: false });
+  const pointer = useRef({ at: "", onControl: false });
   const ask = useEffectEvent(setControls);
 
   useEffect(() => {
@@ -57,9 +57,16 @@ export function useIdle(
 
       // A browser reports a move when the page changes under a pointer that
       // is still, as it does when the chrome fades. That is not the viewer.
-      if (event.screenX === last.x && event.screenY === last.y) return;
-      last.x = event.screenX;
-      last.y = event.screenY;
+      // The place on the screen, which stays put when the page moves under the
+      // pointer. Where it is 0,0, as Playwright's WebKit gives for every move,
+      // the place in the page stands in.
+      const { screenX, screenY, clientX, clientY } = event;
+      const at =
+        screenX || screenY
+          ? `${screenX},${screenY}`
+          : `page ${clientX},${clientY}`;
+      if (at === last.at) return;
+      last.at = at;
 
       // A finger brings the chrome back with a tap, which arrives as a click
       // on the picture. Coming back any sooner would put a control the viewer
