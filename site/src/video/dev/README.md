@@ -11,4 +11,6 @@ Run `pnpm dev`, and a home server whose `SITE_ORIGIN` is the dev server's addres
 - `server` is the home server's address and `passcode` its passcode, written as the site's own link carries it (`encodeURIComponent`).
 - `channel` is the channel to watch. Without it the page watches the first channel the server lists.
 
+The address works with or without `.html`: the Cloudflare plugin redirects `player.html` to `player`. So no other file here may be called `player` in any case (`Player.tsx` was, and a Mac's case-insensitive disk served it in the page's place).
+
 The page asks to watch, plays the answer, and sends heartbeats. It leaves the engine on `window.videoEngine` and every error the engine reported in `window.videoErrors`.

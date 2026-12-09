@@ -8,7 +8,7 @@ import {
 } from "../../api";
 // The font, the tokens and the page defaults.
 import "../../ui";
-import { Player } from "./Player";
+import { EnginePlayer } from "./EnginePlayer";
 
 // Development only: the engine playing a real stream, at
 // /src/video/dev/player.html?server=…&passcode=…&channel=…. See README.md.
@@ -35,7 +35,7 @@ window.videoErrors = errors;
 function draw(status: string) {
   root.render(
     <StrictMode>
-      <Player engine={engine} status={status} errors={[...errors]} />
+      <EnginePlayer engine={engine} status={status} errors={[...errors]} />
     </StrictMode>,
   );
 }
