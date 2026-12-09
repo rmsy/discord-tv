@@ -656,6 +656,11 @@ describe("controls", () => {
 describe("the guide", () => {
   const download = (deviceAuth: string) =>
     fetch(`${fake.guideUrl}?DeviceAuth=${deviceAuth}`);
+  /** Every programme's start and stop, sorted. */
+  const programmes = (xml: string) =>
+    [...xml.matchAll(/<programme start="(\S+) \+0000" stop="(\S+) \+0000"/g)]
+      .map(([, start, stop]) => `${start} ${stop}`)
+      .toSorted();
 
   test("is the real download, gzipped, for the device's DeviceAuth", async () => {
     const { headers, body } = await rawGet(
@@ -711,10 +716,6 @@ describe("the guide", () => {
   });
 
   test("can be moved to another time, in whole half hours", async () => {
-    const programmes = (xml: string) =>
-      [...xml.matchAll(/<programme start="(\S+) \+0000" stop="(\S+) \+0000"/g)]
-        .map(([, start, stop]) => `${start} ${stop}`)
-        .toSorted();
     const original = programmes(fixture("guide.xml"));
 
     // 18 days and 6 hours after the half hour the fixture was downloaded in.
@@ -732,6 +733,34 @@ describe("the guide", () => {
       fixture("guide.xml").replace(/\d{14} \+0000/g, ""),
     );
     expect(() => fake.setGuideTime("teatime")).toThrow(/Not a time/);
+  });
+
+  test("starts at the time it is given, and reset puts it back there", async () => {
+    const started = await startFakeDevice({
+      guideTime: "2026-12-26T11:52:00Z",
+    });
+    try {
+      const first = async () => {
+        const url = `${started.guideUrl}?DeviceAuth=${started.deviceAuth}`;
+        return programmes(await (await fetch(url)).text())[0];
+      };
+      const startFirst = "20261226110000 20261226120000";
+      expect(await first()).toBe(startFirst);
+
+      started.setGuideTime("2027-01-01T11:52:00Z");
+      expect(await first()).toBe("20270101110000 20270101120000");
+      started.reset();
+
+      expect(await first()).toBe(startFirst);
+    } finally {
+      await started.stop();
+    }
+  });
+
+  test("refuses to start at a time it cannot read", async () => {
+    await expect(startFakeDevice({ guideTime: "teatime" })).rejects.toThrow(
+      /Not a time: teatime/,
+    );
   });
 });
 
