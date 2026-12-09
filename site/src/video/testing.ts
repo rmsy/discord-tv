@@ -1,5 +1,5 @@
 // What jsdom leaves out of a video element, for this folder's tests: text
-// tracks, and a `play` that answers.
+// tracks, and a `play` and `pause` that answer.
 import { ErrorDetails, type ErrorData, type ErrorTypes } from "hls.js";
 import { vi } from "vitest";
 
@@ -72,10 +72,12 @@ export function textTracksOf(video: HTMLMediaElement): FakeTextTrackList {
 }
 
 /**
- * Gives every video element text tracks and a `play` that answers. Call it
- * in `beforeEach`; `vi.restoreAllMocks()` undoes it.
+ * Gives every video element text tracks, a `play` that answers and a `pause`
+ * that jsdom does not complain of. Neither changes `paused`. Call it in
+ * `beforeEach`; `vi.restoreAllMocks()` undoes it.
  *
- * @returns `play`, to make it refuse or to see that it was called.
+ * @returns `play`, to make it refuse or to see that it was called, and
+ *   `pause`, to see that it was called.
  */
 export function fakeVideoElements() {
   vi.spyOn(HTMLMediaElement.prototype, "textTracks", "get").mockImplementation(
@@ -83,9 +85,14 @@ export function fakeVideoElements() {
       return textTracksOf(this) as unknown as TextTrackList;
     },
   );
-  return vi
-    .spyOn(HTMLMediaElement.prototype, "play")
-    .mockImplementation(() => Promise.resolve());
+  return {
+    play: vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockImplementation(() => Promise.resolve()),
+    pause: vi
+      .spyOn(HTMLMediaElement.prototype, "pause")
+      .mockImplementation(() => undefined),
+  };
 }
 
 /** An error as hls.js reports one, with `status` the server's answer if it gave one. */
