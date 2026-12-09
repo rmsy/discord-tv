@@ -44,11 +44,13 @@ jobs:
           git diff --name-only --no-renames -z HEAD^1 HEAD |
             scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
 
-  # Markdown alone can only fail the format check.
+  # Markdown alone can only fail the format check. ops/ and docs/deploy.md
+  # alone need it beside the deploy job. In the other levels `pnpm lint`
+  # runs it.
   format:
     name: Format check
     needs: changes
-    if: needs.changes.outputs.run == 'format'
+    if: contains(fromJSON('["format", "deploy"]'), needs.changes.outputs.run)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -67,13 +69,6 @@ jobs:
     if: contains(fromJSON('["all", "unit"]'), needs.changes.outputs.run)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      # The Caddy that ops/validate.sh checks ops/Caddyfile with. Ubuntu's own
-      # is years old. To move to a newer one, change both: the release's page
-      # shows the digest beside caddy_VERSION_linux_amd64.tar.gz.
-      # https://github.com/caddyserver/caddy/releases
-      CADDY_VERSION: 2.11.9
-      CADDY_SHA256: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -96,6 +91,45 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm build
+
+  # A code change that adds a setting is checked against docs/deploy.md too,
+  # so this runs in every level that runs the check job, beside it.
+  deploy:
+    name: Check the deployment files
+    needs: changes
+    if: contains(fromJSON('["all", "unit", "deploy"]'), needs.changes.outputs.run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The Caddy that ops/validate.sh checks ops/Caddyfile with. Ubuntu's own
+      # is years old. To move to a newer one, change both: the release's page
+      # shows the digest beside caddy_VERSION_linux_amd64.tar.gz.
+      # https://github.com/caddyserver/caddy/releases
+      CADDY_VERSION: 2.11.9
+      CADDY_SHA256: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+      - uses: ./.github/actions/apt-archives/restore
+        with:
+          # The same packages as the check job, which kept them before.
+          name: deploy
+          fallback: check
+      # The fake device makes its sample streams with it.
+      - name: Install ffmpeg
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          ffmpeg -hide_banner -encoders | grep libx264
+      - uses: ./.github/actions/apt-archives/save
+        if: ${{ !cancelled() }}
+      - run: pnpm install --frozen-lockfile
       # The archive is kept, not the program in it, so that its digest is
       # checked on every run and not only on the run that downloads it.
       - uses: actions/cache@v6
@@ -117,7 +151,6 @@ jobs:
       - name: Check the deployment files
         timeout-minutes: 5
         run: ops/validate.sh
-      - run: pnpm build
 
   # Each browser's specs are shared out between four machines, side by side,
   # so the run takes as long as the slowest share and not all of them.
@@ -180,7 +213,7 @@ jobs:
   # the jobs above nor their names can be required directly.
   passed:
     name: CI passed
-    needs: [changes, format, check, e2e]
+    needs: [changes, format, check, deploy, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -190,13 +223,15 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           FORMAT: ${{ needs.format.result }}
           CHECK: ${{ needs.check.result }}
+          DEPLOY: ${{ needs.deploy.result }}
           E2E: ${{ needs.e2e.result }}
         run: |
-          echo "run=$RUN changes=$CHANGES format=$FORMAT check=$CHECK e2e=$E2E"
+          echo "run=$RUN changes=$CHANGES format=$FORMAT check=$CHECK deploy=$DEPLOY e2e=$E2E"
           [ "$CHANGES" = success ]
           case "$RUN" in
-          all) [ "$CHECK" = success ] && [ "$E2E" = success ] || exit 1 ;;
-          unit) [ "$CHECK" = success ] || exit 1 ;;
+          all) [ "$CHECK" = success ] && [ "$DEPLOY" = success ] && [ "$E2E" = success ] || exit 1 ;;
+          unit) [ "$CHECK" = success ] && [ "$DEPLOY" = success ] || exit 1 ;;
+          deploy) [ "$DEPLOY" = success ] && [ "$FORMAT" = success ] || exit 1 ;;
           format) [ "$FORMAT" = success ] || exit 1 ;;
           none) ;;
           *) exit 1 ;;
