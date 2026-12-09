@@ -24,6 +24,7 @@ import {
   type FakeServer,
 } from "./testing";
 import type { Player } from "./usePlayer";
+import { useShortcuts } from "./useShortcuts";
 import { useTracks } from "./useTracks";
 
 // The phone page with the home server and the video engine stood in for.
@@ -42,7 +43,7 @@ vi.mock("../video", () => ({
   Picture: () => <div data-testid="picture" />,
 }));
 vi.mock("./useShortcuts", () => ({
-  useShortcuts: (player: Player) => player,
+  useShortcuts: vi.fn((player: Player) => player),
 }));
 vi.mock("./useTracks", () => ({
   useTracks: vi.fn((player: Player) => player),
@@ -97,6 +98,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.mocked(useTracks).mockImplementation((player) => player);
+  vi.mocked(useShortcuts).mockImplementation((player) => player);
 });
 
 /** Opens the link on a phone held this way. The first channel has been asked for. */
@@ -494,5 +496,41 @@ describe("turning the phone", () => {
     await settle();
     hold(SIDEWAYS);
     expect(dialog("Channels")).toBeVisible();
+  });
+});
+
+describe("the volume keys", () => {
+  /** Opens the shortcut sheet, as `?` does, and gives the keys it lists. */
+  const shortcutKeys = async () => {
+    const { actions } = vi.mocked(useShortcuts).mock.lastCall?.[0] ?? {};
+    act(() => actions?.open("shortcuts"));
+    await settle();
+    const sheet = dialog("Keyboard shortcuts");
+    return within(sheet)
+      .getAllByRole("term")
+      .map((keys) => keys.textContent);
+  };
+
+  it("keeps Up and Down, and lists them, where the page can set the volume", async () => {
+    await watching(SIDEWAYS, "7.1");
+    expect(vi.mocked(useShortcuts).mock.lastCall?.[1]).toEqual({
+      canSetVolume: true,
+    });
+    expect(await shortcutKeys()).toContain("Up / Down");
+  });
+
+  it("leaves Up and Down off, and out of the list, where the browser keeps the volume to itself", async () => {
+    // As Safari on an iPhone answers: every video is volume-locked.
+    vi.spyOn(HTMLVideoElement.prototype, "matches").mockImplementation(
+      (selector) => selector === ":volume-locked",
+    );
+    await watching(SIDEWAYS, "7.1");
+    expect(vi.mocked(useShortcuts).mock.lastCall?.[1]).toEqual({
+      canSetVolume: false,
+    });
+    const keys = await shortcutKeys();
+    expect(keys).not.toContain("Up / Down");
+    // The rest of the list is still there.
+    expect(keys.length).toBeGreaterThan(1);
   });
 });
