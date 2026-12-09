@@ -840,6 +840,66 @@ describe("Still watching?", () => {
     },
   );
 
+  it("counts interaction the home server lost with the session", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS - 25_000);
+    fireEvent.pointerMove(document.body);
+    server.session = false;
+    await pass(10_000);
+    // A timer made while the test's clock is moving lands a millisecond on.
+    await pass(1);
+    // The heartbeat that carried it was the one the server did not know.
+    expect(server.client.heartbeat).toHaveBeenLastCalledWith(
+      { sessionId, interacted: true },
+      expect.anything(),
+    );
+
+    expect(server.asked[0]?.request.retry).toBeDefined();
+    server.client.heartbeat.mockClear();
+    await server.answers();
+    await video.plays();
+    // The first heartbeat reports it at once, so the idle time starts again.
+    expect(server.client.heartbeat).toHaveBeenLastCalledWith(
+      { sessionId, interacted: true },
+      expect.anything(),
+    );
+    await pass(2 * MINUTE);
+    expect(asking()).toBeNull();
+    expect(title()).toHaveTextContent("Friday Night Football");
+  });
+
+  it("leaves the channel when the home server let the session go first", async () => {
+    const stopsAt = NOW + IDLE_MS + GRACE_MS;
+    await watching("7.1");
+    // A heartbeat is due in a millisecond, and its answer is slow.
+    await pass(IDLE_MS - 10_001);
+    const answer = server.client.heartbeat.getMockImplementation()!;
+    let answers!: () => void;
+    server.client.heartbeat.mockImplementationOnce(
+      (request, options) =>
+        new Promise(
+          (resolve) => (answers = () => resolve(answer(request, options))),
+        ),
+    );
+    fireEvent.pointerMove(document.body);
+    await pass(1);
+    expect(server.client.heartbeat).toHaveBeenLastCalledWith(
+      { sessionId, interacted: true },
+      expect.anything(),
+    );
+
+    // It comes after the home server let go.
+    vi.setSystemTime(stopsAt + 1000);
+    answers();
+    await settle();
+
+    expect(title()).toBeNull();
+    // The home server has let go already, so it is not told.
+    expect(server.client.leave).not.toHaveBeenCalled();
+    await pass(MINUTE);
+    expect(server.client.watch).toHaveBeenCalledOnce();
+  });
+
   it("counts only Keep watching while it shows and the page asks again", async () => {
     const stopsAt = NOW + IDLE_MS + GRACE_MS;
     await watching("7.1");
