@@ -84,7 +84,9 @@ const MOST_CHANGE = 0.1;
  * for each one, and the picture falls most of a tenth of a second further
  * behind. With one line between the two speeds, a picture that crossed it
  * was put back over it by the change itself, and the two speeds took turns
- * with the picture held half a second behind.
+ * with the picture held half a second behind. Once the cost has been timed
+ * the picture does not drop to the smaller change at all (`NOT_FREE_MS`), so
+ * this is for a browser whose changes could not be timed.
  */
 const WORSE_AGAIN_MS = 1000;
 
@@ -124,6 +126,12 @@ const TIMED_OVER_MS = 1000;
  */
 const MOST_COST_MS = 500;
 
+/**
+ * A change timed at less than this is taken to be free: a reading is no
+ * finer. From here up a change is worth sparing.
+ */
+const NOT_FREE_MS = 40;
+
 const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
 
 /**
@@ -149,7 +157,9 @@ const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
  * that slows stops that much short. Without that, each stop left an iPhone a
  * quarter of a second behind, which started the next correction, and the
  * picture stuttered at every change for as long as it played (issue 295).
- * And nothing is decided in the second after a change, while it is timed.
+ * Nothing is decided in the second after a change, while it is timed, and
+ * a correction that started on the larger change does not ease off on the
+ * way, so that it costs two changes and not three.
  */
 export function sync({
   serverNow,
@@ -190,18 +200,23 @@ export function sync({
     if (behindMs >= FAR_OFF_MS) return jump;
   }
 
-  const onSlightChange =
-    Math.abs(Math.abs(playbackRate - 1) - SLIGHT_CHANGE) < SLIGHT_CHANGE / 2;
-  const change =
-    offMs > (onSlightChange ? WORSE_AGAIN_MS : WELL_OFF_MS)
-      ? MOST_CHANGE
-      : SLIGHT_CHANGE;
   // A picture ahead by less than its changes of speed will cost is brought
   // to the target by hurrying, of all things.
-  return {
-    playbackRate: restMs > 0 ? 1 + change : 1 - change,
-    jumpMs: null,
-  };
+  const faster = restMs > 0;
+  const onChange = (change: number) =>
+    Math.abs(Math.abs(playbackRate - 1) - change) < SLIGHT_CHANGE / 2;
+  // Where a change costs, each one is a stutter the viewer sees and hears,
+  // so a picture on the larger change keeps to it all the way to the target.
+  const keepsMostChange =
+    onChange(MOST_CHANGE) &&
+    faster === playbackRate > 1 &&
+    awayMs >= NOT_FREE_MS;
+  const change =
+    keepsMostChange ||
+    offMs > (onChange(SLIGHT_CHANGE) ? WORSE_AGAIN_MS : WELL_OFF_MS)
+      ? MOST_CHANGE
+      : SLIGHT_CHANGE;
+  return { playbackRate: faster ? 1 + change : 1 - change, jumpMs: null };
 }
 
 /**

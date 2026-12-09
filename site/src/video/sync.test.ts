@@ -261,6 +261,49 @@ test("a picture ahead by less than its two changes of speed cost is hurried, not
   );
 });
 
+test("where a change of speed costs, a picture on the larger change does not ease off", () => {
+  // A free browser steps down from a tenth to a twentieth at half a second.
+  // The step would be one more stutter here.
+  const speedCost = costing(250);
+  for (const behindMs of [2000, 400, 100, -100]) {
+    expect(sync(input(behindMs, { playbackRate: 1.1, speedCost }))).toEqual({
+      playbackRate: 1.1,
+      jumpMs: null,
+    });
+    expect(
+      sync(input(-behindMs - 500, { playbackRate: 0.9, speedCost })),
+    ).toEqual({ playbackRate: 0.9, jumpMs: null });
+  }
+  expect(sync(input(-230, { playbackRate: 1.1, speedCost }))).toEqual(STEADY);
+  // A picture that falls a long way off on the smaller change still gets
+  // the larger one: a minute out of step is worse than a stutter.
+  expect(
+    sync(input(1500, { playbackRate: 1.05, speedCost })).playbackRate,
+  ).toBe(1.1);
+  expect(
+    sync(input(-1800, { playbackRate: 0.95, speedCost })).playbackRate,
+  ).toBe(0.9);
+  // It still turns round, and still jumps when far behind.
+  expect(sync(input(400, { playbackRate: 0.9, speedCost })).playbackRate).toBe(
+    1.05,
+  );
+  expect(sync(input(3500, { playbackRate: 1.1, speedCost })).jumpMs).toBe(3500);
+  // A speed that is not one of sync's own, picked in the phone's player,
+  // is not kept.
+  expect(sync(input(400, { playbackRate: 2, speedCost }))).toEqual(HURRYING);
+  expect(sync(input(-900, { playbackRate: 0.5, speedCost })).playbackRate).toBe(
+    0.9,
+  );
+  // A reading of next to nothing is a free browser's.
+  expect(
+    sync(input(400, { playbackRate: 1.1, speedCost: costing(39) })),
+  ).toEqual(HURRYING);
+  expect(
+    sync(input(400, { playbackRate: 1.1, speedCost: costing(40) }))
+      .playbackRate,
+  ).toBe(1.1);
+});
+
 test("a change of speed is timed a second after it is made", () => {
   // 300 ms behind, and hurried: the change sets this picture back 200 ms.
   const change = input(300);
@@ -376,11 +419,13 @@ const EDGE_BEHIND_MS = 1000;
 /**
  * `costMs` is for a browser where a change of speed is not free: it is asked
  * the speed changed to and how many changes came before, and the picture
- * falls as far further behind as it answers.
+ * falls as far further behind as it answers. `seeksToChange` is for one
+ * that reports a seek at each change as well, so that none can be timed.
  */
 function viewer(
   startDelayMs: number,
   costMs: (playbackRate: number, changesBefore: number) => number = () => 0,
+  seeksToChange = false,
 ) {
   let speedCost = UNTIMED;
   let interrupted = false;
@@ -422,6 +467,7 @@ function viewer(
       if (step.playbackRate !== playbackRate) {
         playingAt -= costMs(step.playbackRate, changes);
         changes += 1;
+        interrupted = seeksToChange;
       }
       playbackRate = step.playbackRate;
       if (step.jumpMs !== null) {
@@ -470,12 +516,25 @@ test("two viewers who start apart settle within a tenth of a second of each othe
 test("a browser that loses a moment at each change of speed still arrives", () => {
   // WebKit on Linux seeks at each change of speed, and in CI the picture fell
   // most of a tenth of a second further behind each time. Joining 1.8 s
-  // behind, as a second viewer did there, it comes in a tenth faster, drops
-  // to a twentieth at half a second, and is put back over that line.
+  // behind, as a second viewer did there, it comes in a tenth faster, and
+  // keeps to that until it is there.
   const joined = viewer(TARGET + 1800, () => 60);
   joined.play(40_000);
   expect(joined.offMs()).toBeLessThanOrEqual(100);
   expect(joined.jumps).toEqual([]);
+  expect(joined.changes()).toBe(2);
+  expect(joined.asked.at(-1)?.playbackRate).toBe(1);
+});
+
+test("one whose changes of speed cannot be timed is not held at the line between the two speeds", () => {
+  // The same browser, if the seek it makes for each change is reported: the
+  // cost stays unknown. It drops to a twentieth at half a second and is put
+  // back over that line by the drop itself.
+  const joined = viewer(TARGET + 1800, () => 60, true);
+  joined.play(40_000);
+  expect(joined.speedCost()).toEqual(UNTIMED);
+  expect(joined.jumps).toEqual([]);
+  expect(joined.offMs()).toBeLessThanOrEqual(100);
   // Faster, less fast, and normal again: it never went back up.
   expect(joined.changes()).toBe(3);
   expect(joined.asked.at(-1)?.playbackRate).toBe(1);
@@ -551,8 +610,8 @@ test("the first viewer of a channel on such a phone slows down once and stays", 
   first.play(60_000);
   expect(first.offMs()).toBeLessThanOrEqual(100);
   const changes = first.changes();
-  // Slower, less slow, and normal.
-  expect(changes).toBe(3);
+  // Slower and normal: two changes, and no step between them.
+  expect(changes).toBe(2);
   first.play(120_000);
   expect(first.changes()).toBe(changes);
   expect(first.jumps).toEqual([]);
