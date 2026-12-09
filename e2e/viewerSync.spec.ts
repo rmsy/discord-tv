@@ -167,7 +167,14 @@ test("a picture that waited for the stream catches up once it is back", async ({
   // Speed alone would take most of a minute to make up four seconds: it
   // jumps, once enough of the stream is loaded to land in.
   await expectArrived(page, targetDelayMs, 30_000, "The viewer who waited");
-  expect(await playback(page)).toBe("playing");
+  // It may arrive mid-jump, when the picture waits a moment for the seek.
+  await expect
+    .poll(() => playback(page), {
+      message: "The viewer who waited plays again",
+      timeout: 10_000,
+      intervals: [250],
+    })
+    .toBe("playing");
   expect(await errors(page)).toEqual([]);
   // A request may be on its way through the route as the test ends.
   await page.unrouteAll({ behavior: "ignoreErrors" });
