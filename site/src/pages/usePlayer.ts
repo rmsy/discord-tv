@@ -38,6 +38,7 @@ import type {
   PlayerActions,
   ScreenState,
 } from "../player/PlayerScreen";
+import { isOnNow } from "../guide/timeline";
 import { HANDOFF } from "../states/motion";
 import {
   createVideoEngine,
@@ -288,18 +289,14 @@ function tuneFailureOf(error: Refusal): TuneFailure {
  * guide says so by the clock, and so does every other screen.
  */
 function movedOnTo(channels: ChannelNowNext[], at: Timestamp) {
-  const moved = channels.map((channel) => {
+  return channels.map((channel) => {
     const { now, next } = channel;
     if (now && at < now.endsAt) return channel;
     if (!next || at < next.startsAt) {
       return now ? { ...channel, now: null } : channel;
     }
-    return { ...channel, now: at < next.endsAt ? next : null, next: null };
+    return { ...channel, now: isOnNow(next, at) ? next : null, next: null };
   });
-  // Unchanged until a programme ends.
-  return moved.every((channel, i) => channel === channels[i])
-    ? channels
-    : moved;
 }
 
 /** When what is on now and next has to be asked for again. */
