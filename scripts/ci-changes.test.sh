@@ -23,8 +23,9 @@ expect format "docs/a name with spaces.md"
 expect none CLAUDE.md docs/findings/device.md
 expect none design/player.dc.html design/README.md spikes/audio/package.sh .claude/settings.json
 expect format design/player.dc.html docs/requirements.md
-expect all docs/deploy.md
-expect all docs/deploy.md README.md
+expect unit docs/deploy.md
+expect unit docs/deploy.md README.md
+expect unit README.md docs/deploy.md
 expect all README.md server/http/app.ts
 expect all server/http/app.ts README.md
 expect all server/testing/README.md
@@ -33,7 +34,20 @@ expect all shared/README.md
 expect all site/src/dev/README.md
 expect all e2e/notes.md
 expect all .github/workflows/ci.yml
-expect all scripts/ci-changes.sh
+expect unit scripts/ci-changes.sh
+expect unit ops/Caddyfile ops/validate.sh
+expect unit server/core/tuners.test.ts
+expect unit site/src/player/PlayerChrome.test.tsx shared/fixtures/fixtures.test.ts
+expect unit server/http/app.test.ts docs/requirements.md design/README.md
+expect all server/http/app.test.ts server/http/app.ts
+expect all server/core/tuners.ts server/core/tuners.test.ts
+expect all server/testing/harness.ts
+expect all e2e/watch.spec.ts
+expect all e2e/helpers/harness.spec.ts
+expect all e2e/helpers/thing.test.ts
+expect all site/src/x.test.ts.snap
+expect all shared/x.test.tsx
+expect all opsx/a.sh
 expect all package.json
 expect all README.MD
 expect all design

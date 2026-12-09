@@ -64,7 +64,7 @@ jobs:
   check:
     name: Lint, typecheck, unit tests, build
     needs: changes
-    if: needs.changes.outputs.run == 'all'
+    if: contains(fromJSON('["all", "unit"]'), needs.changes.outputs.run)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -191,6 +191,7 @@ jobs:
           [ "$CHANGES" = success ]
           case "$RUN" in
           all) [ "$CHECK" = success ] && [ "$E2E" = success ] || exit 1 ;;
+          unit) [ "$CHECK" = success ] || exit 1 ;;
           format) [ "$FORMAT" = success ] || exit 1 ;;
           none) ;;
           *) exit 1 ;;
