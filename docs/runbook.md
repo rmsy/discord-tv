@@ -90,25 +90,25 @@ If none of these finds it, restart the home server and then Caddy, and read what
 
 ## What was measured
 
-From the rehearsal (ticket 42) on the evening of 8 December 2026: the home server and the site both on Isaac's dev Mac, with the real HDHomeRun. Nothing ran on the server Mac, which is a different machine, so its numbers will differ. "Four channels at once" below says how to take the same numbers there.
+From the rehearsal (ticket 42) on the evening of 8 December 2026 and the morning of 9 December: the home server and the site both on Isaac's dev Mac, with the real HDHomeRun. Nothing ran on the server Mac, which is a different machine, so its numbers will differ. "Four channels at once" below says how to take the same numbers there.
 
 The dev Mac is a MacBook Pro with an M2 Max (12 cores, 64 GB) on macOS 27.2.1, with ffmpeg 8.0.1, Node 22.23 and an HDHomeRun FLEX 4K. The four channels were 5.1, 11.1 and 13.1, which are 1080i MPEG-2, and 4.1, which is 720p. The Mac was busy with other apps at the time, Docker among them, and was about half idle.
 
-| What                                                            | Hardware encoder (`videotoolbox`, what the server Mac runs) | Software encoder (`x264`, carries captions) |
-| --------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
-| How long                                                        | 31 minutes                                                  | 6 minutes                                   |
-| Errors: failed playlists, segments, heartbeats or log warnings  | None in about 7,000 segments                                | None in about 1,200 segments                |
-| From asking for a channel to its picture                        | 4.7 to 4.8 s                                                | 4.7 to 5.6 s                                |
-| CPU, each channel                                               | 0.19 of a core on average (0.11 to 0.27)                    | 0.72 (0.49 to 0.91)                         |
-| CPU, four channels together                                     | 0.76 of a core on average (at most 0.83)                    | 2.87 (at most 3.00)                         |
-| CPU, the home server itself                                     | 0.07 of a core                                              | 0.06                                        |
-| Memory, each channel's ffmpeg                                   | 87 to 163 MB                                                | 291 to 624 MB                               |
-| Memory, the home server                                         | 168 to 205 MB                                               | 137 to 186 MB                               |
-| Heat                                                            | No thermal warning from macOS. Temperature not read         | No thermal warning. Temperature not read    |
-| One viewer's stream, picture and one audio track, 1080i channel | 5.6 to 5.9 Mbit/s                                           | 4.0 to 4.5 Mbit/s                           |
-| The same, 720p channel                                          | 5.7 Mbit/s                                                  | 2.4 Mbit/s                                  |
-| Picture behind the home server's clock, settled                 | 8.0 s                                                       | 8.0 s                                       |
-| Two viewers on one channel, apart                               | 23 to 29 ms                                                 | 5 to 11 ms                                  |
+| What                                                            | Hardware encoder (`videotoolbox`, what the server Mac runs) | Software encoder (`x264`, carries captions)           |
+| --------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------- |
+| How long                                                        | 31 minutes, twice                                           | 6 minutes, then 40 with the iPhone                    |
+| Errors: failed playlists, segments, heartbeats or log warnings  | None in about 7,000 segments                                | None in about 1,200 segments                          |
+| From asking for a channel to its picture                        | 4.7 to 4.8 s                                                | 4.7 to 5.6 s                                          |
+| CPU, each channel                                               | 0.19 of a core on average (0.11 to 0.27)                    | 0.72 (0.49 to 0.91)                                   |
+| CPU, four channels together                                     | 0.76 of a core on average (at most 0.83)                    | 2.87 (at most 3.00)                                   |
+| CPU, the home server itself                                     | 0.07 of a core                                              | 0.06                                                  |
+| Memory, each channel's ffmpeg                                   | 87 to 163 MB                                                | 291 to 624 MB                                         |
+| Memory, the home server                                         | 168 to 205 MB                                               | 137 to 186 MB                                         |
+| CPU temperature, plugged in                                     | 66 to 78 °C, 72 on average. No thermal warning from macOS   | 68 to 95 °C, 80 on average, with two to four channels |
+| One viewer's stream, picture and one audio track, 1080i channel | 5.6 to 5.9 Mbit/s                                           | 4.0 to 4.5 Mbit/s                                     |
+| The same, 720p channel                                          | 5.7 Mbit/s                                                  | 2.4 Mbit/s                                            |
+| Picture behind the home server's clock, settled                 | 8.0 s                                                       | 8.0 s                                                 |
+| Two viewers on one channel, apart (Chromium)                    | 23 to 29 ms                                                 | 5 to 11 ms                                            |
 
 What the numbers mean:
 
@@ -119,16 +119,17 @@ What the numbers mean:
 
 What else was checked:
 
-| Check                                                | Result                                                                                                                                                                                        |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A fifth channel while four are on                    | Refused at once, offering the four that are on. The channel list said the same.                                                                                                               |
-| A channel left by its last viewer                    | Its ffmpeg stopped at once, and its tuner was free on the HDHomeRun within 30 seconds.                                                                                                        |
-| Captions (x264)                                      | On 5.1, words on screen 2.3 seconds after the page opened, a new line about every second.                                                                                                     |
-| A second audio track                                 | On 5.1, changing to Spanish and back kept the picture playing. 13.1 also lists "Descriptive audio".                                                                                           |
-| Home server stopped                                  | "The TV is off right now" and "Feel free to reach out to Isaac." showed 2 seconds later. Every ffmpeg stopped with the server.                                                                |
-| Home server started again                            | The page found it at its next check, by itself, and the picture played 21 seconds after the server was up, 5 of them tuning. So a restart costs viewers at most about 30 seconds plus a tune. |
-| iPhone on the home Wi-Fi, 10 minutes                 | Not yet done.                                                                                                                                                                                 |
-| A tuner taken in the HDHomeRun app while four are on | Not yet done.                                                                                                                                                                                 |
+| Check                                                  | Result                                                                                                                                                                                                                                               |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A fifth channel while four are on                      | Refused at once, offering the four that are on. The channel list said the same.                                                                                                                                                                      |
+| A channel left by its last viewer                      | Its ffmpeg stopped at once, and its tuner was free on the HDHomeRun within 30 seconds.                                                                                                                                                               |
+| Captions (x264)                                        | On 5.1, words on screen 2.3 seconds after the page opened, a new line about every second. On the iPhone too.                                                                                                                                         |
+| A second audio track                                   | Changing track keeps the picture playing, on the iPhone too. On most channels the second track carries the same English sound. On 5.1 the Spanish track was silent for about 30 seconds, then carried English. 13.1 also lists "Descriptive audio".  |
+| Home server stopped                                    | "The TV is off right now" and "Feel free to reach out to Isaac." showed 2 seconds later. Every ffmpeg stopped with the server.                                                                                                                       |
+| Home server started again                              | The page found it at its next check, by itself, and the picture played 21 seconds after the server was up, 5 of them tuning. So a restart costs viewers at most about 30 seconds plus a tune.                                                        |
+| iPhone on the home Wi-Fi, about 30 minutes             | Changing channel, the guide, captions, the audio menu, turning sideways and the no signal prompt all worked. The picture and sound stutter for about half a second every 7 to 14 seconds, on every channel: issue 295. Also issues 293, 294 and 296. |
+| A tuner taken in the HDHomeRun app, the other three on | Within a second, every page could join only the three channels on, and the rest were greyed out on the iPhone. Asking for another was refused. When the app let go, everything came back.                                                            |
+| A channel with no signal (8.1 that morning)            | "8.1 isn't available right now" after 10 seconds, the time the HDHomeRun takes to say so.                                                                                                                                                            |
 
 ## Checks to run yourself after you deploy
 
