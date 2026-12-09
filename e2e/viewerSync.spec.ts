@@ -237,24 +237,23 @@ const picture = (page: Page) =>
 /** T5's tolerance: how far apart two viewers of a channel may be. */
 const IN_STEP_MS = 500;
 
-/**
- * A picture this close to the target has settled. Two that are cannot be
- * further apart than the tolerance.
- */
-const SETTLED_MS = IN_STEP_MS / 2;
+/** As close to the target as sync itself brings a picture before leaving it alone. */
+const ARRIVED_MS = 100;
 
-/** Waits for the picture to be back at the delay the server asks for. */
-const expectSettled = (page: Page, targetDelayMs: number, timeout: number) =>
+/**
+ * Waits for the picture to arrive at the delay the server asks for. Its speed
+ * is not asked about: where a change of speed costs the browser a moment, as
+ * in WebKit on Linux, a picture reaches the target and is corrected again
+ * without ever resting at normal speed.
+ */
+const expectArrived = (page: Page, targetDelayMs: number, timeout: number) =>
   expect
     .poll(
-      async () => {
-        const { delayMs, playbackRate } = await picture(page);
-        // Still on its way while the speed is not back to normal.
-        return playbackRate === 1 ? Math.abs(delayMs - targetDelayMs) : NaN;
-      },
+      () =>
+        picture(page).then(({ delayMs }) => Math.abs(delayMs - targetDelayMs)),
       { timeout, intervals: [250] },
     )
-    .toBeLessThan(SETTLED_MS);
+    .toBeLessThan(ARRIVED_MS);
 
 // ---------------------------------------------------------------------------
 
@@ -284,11 +283,11 @@ test("two viewers of one channel settle on the same moment and stay there", asyn
   const joined = await picture(second);
   console.log(`A second viewer starts ${joined.delayMs} ms behind it.`);
 
-  await expectSettled(page, targetDelayMs, 90_000);
-  await expectSettled(second, targetDelayMs, 60_000);
+  await expectArrived(page, targetDelayMs, 90_000);
+  await expectArrived(second, targetDelayMs, 60_000);
 
-  // And they stay in step. Each is read against the server's clock, so the
-  // two delays differ by as much as the two pictures do.
+  // From there they stay in step. Each is read against the server's clock,
+  // so the two delays differ by as much as the two pictures do.
   let furthestApart = 0;
   const readings: string[] = [];
   for (let reading = 0; reading < 10; reading++) {
@@ -305,7 +304,7 @@ test("two viewers of one channel settle on the same moment and stay there", asyn
     );
   }
   console.log(
-    `Once settled the two were never more than ${Math.round(furthestApart)} ms apart:\n  ${readings.join("\n  ")}`,
+    `Once both had arrived the two were never more than ${Math.round(furthestApart)} ms apart:\n  ${readings.join("\n  ")}`,
   );
   expect(furthestApart).toBeLessThan(IN_STEP_MS);
 
@@ -343,7 +342,7 @@ test("a picture that waited for the stream catches up once it is back", async ({
   letGo();
   // Speed alone would take most of a minute to make up four seconds: it
   // jumps, once enough of the stream is loaded to land in.
-  await expectSettled(page, targetDelayMs, 30_000);
+  await expectArrived(page, targetDelayMs, 30_000);
   expect(await playback(page)).toBe("playing");
   expect(await errors(page)).toEqual([]);
   // A request may be on its way through the route as the test ends.
