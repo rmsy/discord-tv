@@ -235,9 +235,9 @@ export function createVideoEngine({
   let stillSince = 0;
   /** Since when it has moved, or null while it stands still. */
   let movingSince: number | null = null;
-  /** How many ways of starting a stuck picture have been tried since it last played. */
-  let unstickTries = 0;
-  /** True once every way failed: the picture waits for the viewer's tap. */
+  /** True once a stuck picture was moved on, until it plays again. */
+  let steppedOn = false;
+  /** True once a step did not start it: the picture waits for the viewer's tap. */
   let heldForViewer = false;
 
   // --- Starting and stopping ---
@@ -358,7 +358,7 @@ export function createVideoEngine({
   function forgetStuck(): void {
     lastAt = -1;
     movingSince = null;
-    unstickTries = 0;
+    steppedOn = false;
     heldForViewer = false;
   }
 
@@ -366,13 +366,13 @@ export function createVideoEngine({
    * An iPhone that leaves its full screen player after more than a few
    * seconds there can leave the picture standing still while the video says
    * it plays, with no event to say otherwise (issue 242). Calling `play`
-   * again does not move it. So a picture that should play and stands still
-   * with the stream loaded ahead of it is moved on a step, then paused and
-   * played. If neither moves it, it is paused for the viewer's tap.
+   * again does not move it, and a small step on does: so a picture that
+   * should play and stands still with the stream loaded ahead of it is
+   * moved on a step. If that does not move it, it is paused for the
+   * viewer's tap.
    *
-   * hls.js notices such a stall too, but only nudges a picture stuck at a
-   * gap in what is loaded, and reports a stall once until it sees the
-   * picture paused, which the engine's own pause and play is too quick for.
+   * hls.js notices such a stall too, but only moves a picture on where what
+   * is loaded has a gap.
    */
   function checkStuck(): void {
     const now = performance.now();
@@ -382,7 +382,7 @@ export function createVideoEngine({
     if (moved) {
       // One step, the engine's own or sync's, is not playing again.
       movingSince ??= now;
-      if (now - movingSince >= STUCK_AFTER_MS) unstickTries = 0;
+      if (now - movingSince >= STUCK_AFTER_MS) steppedOn = false;
       stillSince = now;
       return;
     }
@@ -397,23 +397,20 @@ export function createVideoEngine({
       (hls?.mainForwardBufferInfo?.len ?? 0) >= STUCK_WITH_LOADED_AHEAD_S;
     if (mayBeStuck && now - stillSince < STUCK_AFTER_MS) return;
     if (mayBeStuck) unstick(at);
-    // A try gets as long again to work.
+    // The step gets as long again to work.
     stillSince = now;
     lastAt = video.currentTime;
   }
 
   function unstick(at: number): void {
-    unstickTries += 1;
-    if (unstickTries === 1) {
+    if (!steppedOn) {
+      steppedOn = true;
       video.currentTime = at + UNSTICK_STEP_S;
-    } else if (unstickTries === 2) {
-      video.pause();
-      resume();
-    } else {
-      heldForViewer = true;
-      video.pause();
-      state.set({ playback: "paused" });
+      return;
     }
+    heldForViewer = true;
+    video.pause();
+    state.set({ playback: "paused" });
   }
 
   // --- Tracks ---
@@ -575,9 +572,8 @@ export function createVideoEngine({
   video.addEventListener(
     "pause",
     () => {
-      // The end of a stream pauses too, and "ended" follows. A pause the
-      // engine undid at once is over before this is heard.
-      if (!hls || video.ended || !video.paused) return;
+      // The end of a stream pauses too, and "ended" follows.
+      if (!hls || video.ended) return;
       state.set({ playback: "paused" });
       resumeIfPaused();
     },
