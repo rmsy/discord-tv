@@ -932,6 +932,74 @@ describe("Still watching?", () => {
     expect(asking()).toBeNull();
   });
 
+  const stopsAt = NOW + IDLE_MS + GRACE_MS;
+  /** On 7.1, picks 9.1 with 5 seconds left on the prompt, and says when. */
+  async function picksWithSecondsLeft() {
+    await watching("7.1");
+    await pass(stopsAt - Date.now() - 5000);
+    const pickedAt = Date.now();
+    await picks("9.1");
+    return pickedAt;
+  }
+
+  it("plays a channel picked with seconds left, past the moment it would have stopped", async () => {
+    await picksWithSecondsLeft();
+
+    // The pick answers the prompt, as Keep watching does.
+    expect(asking()).toBeNull();
+    expect(server.client.heartbeat).toHaveBeenLastCalledWith(
+      { sessionId, interacted: true },
+      expect.anything(),
+    );
+    // The channel takes its time to be ready.
+    await pass(stopsAt - Date.now() + 5000);
+    expect(server.client.leave).not.toHaveBeenCalled();
+    expect(server.tuning()).toBe("9.1");
+
+    const answeredAt = Date.now();
+    await server.answers();
+    await video.plays();
+    expect(title()).toHaveTextContent("Trivia Night Live");
+
+    // And it asks again two hours on.
+    await pass(answeredAt + IDLE_MS - Date.now() - 1000);
+    expect(asking()).toBeNull();
+    await pass(1000);
+    expect(asking()).toBeVisible();
+  });
+
+  it("carries on with the channel that was on when the pick is refused, two hours from the pick", async () => {
+    const pickedAt = await picksWithSecondsLeft();
+    await server.refuses({ error: "no_signal" });
+    await video.plays();
+    await press("Stay on 7.1");
+
+    await pass(stopsAt - Date.now() + 5000);
+    expect(asking()).toBeNull();
+    expect(server.client.leave).not.toHaveBeenCalled();
+    expect(loaded().at(-1)).toBe(streamOf("7.1"));
+    expect(title()).toHaveTextContent("Friday Night Football");
+
+    await pass(pickedAt + IDLE_MS - Date.now() - 1000);
+    expect(asking()).toBeNull();
+    await pass(1000);
+    expect(asking()).toBeVisible();
+  });
+
+  it("starts afresh from a channel picked after the prompt ran out, before it was put away", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    // The page's timers are late, as in a tab the browser held back.
+    vi.setSystemTime(stopsAt + 1000);
+    await picks("9.1");
+
+    expect(server.client.leave).toHaveBeenCalledWith({ sessionId });
+    expect(server.asked[0]?.request).toEqual({ channel: "9.1" });
+    await server.answers();
+    await video.plays();
+    expect(title()).toHaveTextContent("Trivia Night Live");
+  });
+
   it("leaves the channel when nobody answers in 60 seconds", async () => {
     await watching("7.1");
     await pass(IDLE_MS + GRACE_MS - 1000);
