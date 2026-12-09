@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import styles from "./BottomSheet.module.css";
 import { cx } from "./cx";
 import overlay from "./overlay.module.css";
-import { useDialog } from "./useDialog";
+import { swallowNextClick, useDialog } from "./useDialog";
 import { useHeld } from "./usePresence";
 
 export interface BottomSheetProps {
@@ -48,7 +48,9 @@ export function BottomSheet({
   return (
     <div className={overlay.root}>
       {/* The dim takes the presses. On the root, the rule that lets presses
-          through to the picture would win over `blocking`. */}
+          through to the picture would win over `blocking`. A press on it may
+          be held until it has faded away, so its click is kept from what is
+          under it then. */}
       <div
         className={cx(
           overlay.backdrop,
@@ -56,6 +58,9 @@ export function BottomSheet({
           modal && styles.blocking,
         )}
         data-leaving={leaving || undefined}
+        onPointerDown={
+          modal ? (event) => swallowNextClick(event.nativeEvent) : undefined
+        }
       />
       <div
         {...dialogProps}

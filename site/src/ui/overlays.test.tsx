@@ -259,6 +259,35 @@ describe("BottomSheet, modal", () => {
     expect(onPageClick).toHaveBeenCalledTimes(1);
   });
 
+  it("presses nothing under a second press on the dimmed page as it leaves", () => {
+    // The second tap comes down on the dim while it fades, and is held
+    // until the dim has gone.
+    const animations = stubAnimations();
+    animations.fadeOnLeaving(250);
+    const onElsewhere = vi.fn();
+    render(<Page overlay={overlay} startOpen onElsewhere={onElsewhere} />);
+    const dialog = screen.getByRole("dialog");
+    const dim = dialog.previousElementSibling!;
+
+    fireEvent.pointerDown(dim);
+    expect(dialog).toHaveAttribute("data-leaving");
+    fireEvent.pointerUp(dim);
+    fireEvent.click(dim);
+
+    fireEvent.pointerDown(dim);
+    animations.end(dialog);
+    expect(dim).not.toBeInTheDocument();
+    fireEvent.pointerUp(elsewhere());
+    fireEvent.click(elsewhere());
+    expect(onElsewhere).not.toHaveBeenCalled();
+
+    // The press after that is the page's again.
+    fireEvent.pointerDown(elsewhere());
+    fireEvent.pointerUp(elsewhere());
+    fireEvent.click(elsewhere());
+    expect(onElsewhere).toHaveBeenCalledTimes(1);
+  });
+
   it("presses what comes next when the press outside makes no click", () => {
     const onElsewhere = vi.fn();
     render(<Page overlay={overlay} startOpen onElsewhere={onElsewhere} />);
