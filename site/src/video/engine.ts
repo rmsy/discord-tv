@@ -239,6 +239,8 @@ export function createVideoEngine({
   let steppedOn = false;
   /** True once a step did not start it: the picture waits for the viewer's tap. */
   let heldForViewer = false;
+  /** True while the captions were last set for the video shown on its own. */
+  let captionsAlone = false;
 
   // --- Starting and stopping ---
 
@@ -463,7 +465,36 @@ export function createVideoEngine({
       if (track.mode !== mode) track.mode = mode;
       if (isChosen && !alone) rows = captionRows(track);
     }
+    captionsAlone = alone;
     captions.set({ rows });
+  }
+
+  /**
+   * While Safari shows the video on its own, its player has a captions menu
+   * of its own, and what the viewer picks there is their new choice, back on
+   * the page too (issue 243). The engine shows only the chosen track there,
+   * so another track showing, or none while the chosen one is listed, is the
+   * viewer's doing. Read before the engine sets the tracks again.
+   */
+  function takeViewersChoice(): void {
+    if (!captionsAlone) return;
+    const chosen = state.get().captionTrack;
+    const tracks = captionTextTracks(video);
+    const picked = tracks.find(
+      (track) => track.mode === "showing" && captionTrackId(track) !== chosen,
+    );
+    if (picked) return state.set({ captionTrack: captionTrackId(picked) });
+    const chosenTrack = tracks.find(
+      (track) => captionTrackId(track) === chosen,
+    );
+    if (chosenTrack && chosenTrack.mode !== "showing") {
+      state.set({ captionTrack: null });
+    }
+  }
+
+  function onCaptionModesChanged(): void {
+    takeViewersChoice();
+    applyCaptions();
   }
 
   function setCaptionTrack(id: string | null): void {
@@ -550,6 +581,9 @@ export function createVideoEngine({
   // --- What the video and the page report ---
 
   function onPresentationChange(): void {
+    // A choice made in the phone's own player can be read only on the way
+    // out of it: no event may have told of it.
+    takeViewersChoice();
     state.set(presentation.read());
     applyCaptions();
   }
@@ -601,7 +635,7 @@ export function createVideoEngine({
     listening,
   );
   video.textTracks.addEventListener("removetrack", onTracksChanged, listening);
-  video.textTracks.addEventListener("change", applyCaptions, listening);
+  video.textTracks.addEventListener("change", onCaptionModesChanged, listening);
   page.addEventListener("visibilitychange", resumeIfPaused, listening);
 
   function destroy(): void {

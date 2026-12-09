@@ -157,6 +157,18 @@ const tell = (target: EventTarget, type: string) =>
   target.dispatchEvent(new Event(type));
 
 /** jsdom changes `paused` for nobody, and the engine only reads it. */
+/** As Safari moves the video into its own player, picture in picture, or back. */
+function present(
+  video: HTMLVideoElement,
+  mode: "inline" | "fullscreen" | "picture-in-picture",
+) {
+  Object.defineProperty(video, "webkitPresentationMode", {
+    value: mode,
+    configurable: true,
+  });
+  tell(video, "webkitpresentationmodechanged");
+}
+
 function setPaused(video: HTMLVideoElement, paused: boolean) {
   Object.defineProperty(video, "paused", { value: paused, configurable: true });
 }
@@ -431,29 +443,135 @@ test("while Safari shows the video on its own, the browser draws the captions", 
   engine.setCaptionTrack("cc1");
   cc1.show({ text: "THIRD AND LONG", line: 15 });
 
-  const present = (mode: string) => {
-    Object.defineProperty(engine.video, "webkitPresentationMode", {
-      value: mode,
-      configurable: true,
-    });
-    tell(engine.video, "webkitpresentationmodechanged");
-  };
-
-  present("fullscreen");
+  present(engine.video, "fullscreen");
   expect(engine.state.get().fullScreen).toBe(true);
   expect(cc1.mode).toBe("showing");
   expect(cc3.mode).toBe("hidden");
   expect(engine.captions.get().rows).toEqual([]);
 
-  present("inline");
+  present(engine.video, "inline");
   expect(engine.state.get().fullScreen).toBe(false);
   expect(cc1.mode).toBe("hidden");
   expect(engine.captions.get().rows).toEqual(["THIRD AND LONG"]);
 
   // With captions off, nothing shows there either.
   engine.setCaptionTrack(null);
-  present("picture-in-picture");
+  present(engine.video, "picture-in-picture");
   expect(engine.state.get().pictureInPicture).toBe(true);
+  expect(cc1.mode).toBe("hidden");
+});
+
+// What the viewer picks in the phone's own player (issue 243). There Safari
+// turns the picked track on and every other off, as `disabled`.
+
+test("a track picked in the phone's own player becomes the choice, back on the page too", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  const cc3 = tracks.add(new FakeTextTrack("CC3"));
+  present(engine.video, "fullscreen");
+
+  cc1.mode = "disabled";
+  tracks.setMode(cc3, "showing");
+  expect(engine.state.get().captionTrack).toBe("cc3");
+  expect(cc3.mode).toBe("showing");
+  expect(cc1.mode).toBe("hidden");
+
+  // Another, then.
+  cc3.mode = "disabled";
+  tracks.setMode(cc1, "showing");
+  expect(engine.state.get().captionTrack).toBe("cc1");
+  expect(cc1.mode).toBe("showing");
+  expect(cc3.mode).toBe("hidden");
+
+  present(engine.video, "inline");
+  cc1.show({ text: "THIRD AND LONG", line: 15 });
+  expect(engine.state.get().captionTrack).toBe("cc1");
+  expect(engine.captions.get().rows).toEqual(["THIRD AND LONG"]);
+  expect(cc1.mode).toBe("hidden");
+});
+
+test("Off picked in the phone's own player turns captions off", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  tracks.add(new FakeTextTrack("CC3"));
+  engine.setCaptionTrack("cc1");
+  present(engine.video, "fullscreen");
+
+  tracks.setMode(cc1, "disabled");
+  expect(engine.state.get().captionTrack).toBeNull();
+
+  present(engine.video, "inline");
+  cc1.show({ text: "THIRD AND LONG", line: 15 });
+  expect(engine.state.get().captionTrack).toBeNull();
+  expect(engine.captions.get().rows).toEqual([]);
+});
+
+test("a pick that no event told of is read on the way out of the phone's player", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  const cc3 = tracks.add(new FakeTextTrack("CC3"));
+  engine.setCaptionTrack("cc1");
+  present(engine.video, "fullscreen");
+
+  cc1.mode = "disabled";
+  cc3.mode = "showing";
+  present(engine.video, "inline");
+  expect(engine.state.get().captionTrack).toBe("cc3");
+  expect(cc3.mode).toBe("hidden");
+
+  // And Off, the same way.
+  present(engine.video, "fullscreen");
+  cc3.mode = "disabled";
+  present(engine.video, "inline");
+  expect(engine.state.get().captionTrack).toBeNull();
+});
+
+test("the engine's own setting of the tracks is not taken for the viewer's pick", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  tracks.add(new FakeTextTrack("CC3"));
+  engine.setCaptionTrack("cc1");
+
+  // Going there and back, with the change events the engine's own writes
+  // send arriving after.
+  present(engine.video, "fullscreen");
+  tracks.dispatchEvent(new Event("change"));
+  expect(engine.state.get().captionTrack).toBe("cc1");
+  present(engine.video, "inline");
+  tracks.dispatchEvent(new Event("change"));
+  expect(engine.state.get().captionTrack).toBe("cc1");
+
+  // Chosen on the page while the video is out on its own, as in a Mac's
+  // picture in picture.
+  present(engine.video, "picture-in-picture");
+  engine.setCaptionTrack(null);
+  tracks.dispatchEvent(new Event("change"));
+  expect(engine.state.get().captionTrack).toBeNull();
+  engine.setCaptionTrack("cc3");
+  tracks.dispatchEvent(new Event("change"));
+  expect(engine.state.get().captionTrack).toBe("cc3");
+  expect(cc1.mode).toBe("hidden");
+});
+
+test("a chosen track the stream has not listed yet is not taken for Off", () => {
+  const { engine, tracks } = playing();
+  tracks.add(new FakeTextTrack("CC1"));
+  engine.setCaptionTrack("cc3");
+  present(engine.video, "fullscreen");
+
+  tracks.dispatchEvent(new Event("change"));
+  present(engine.video, "inline");
+  expect(engine.state.get().captionTrack).toBe("cc3");
+});
+
+test("on the page, a track the browser turns on is still turned back", () => {
+  const { engine, tracks } = playing();
+  const cc1 = tracks.add(new FakeTextTrack("CC1"));
+  present(engine.video, "fullscreen");
+  present(engine.video, "inline");
+
+  tracks.setMode(cc1, "showing");
+  expect(engine.state.get().captionTrack).toBeNull();
   expect(cc1.mode).toBe("hidden");
 });
 
