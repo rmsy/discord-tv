@@ -224,14 +224,16 @@ function Screen({
   bare: boolean;
   children: ReactNode;
 }) {
+  // The whole screen is the page's main content, so a screen reader can
+  // jump to it and nothing on it is left outside a landmark.
   return (
-    <div
+    <main
       className={styles.screen}
       data-layout={layout}
       data-pointer={bare ? "hidden" : undefined}
     >
       {children}
-    </div>
+    </main>
   );
 }
 
