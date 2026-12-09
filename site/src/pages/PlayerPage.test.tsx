@@ -117,6 +117,15 @@ const streamOf = (channel: string) =>
   `${siteConfig.homeServerUrl}/hls/${channel}/index.m3u8`;
 /** The channel that is on, as the bottom of the screen names it. */
 const title = () => screen.queryByRole("heading", { level: 1 });
+/**
+ * The channel that is on, as "Live 7.1 WDTV" names it. Hours on, when the
+ * fake's programmes have ended, there is no title.
+ */
+const onAir = () =>
+  screen.queryByText(
+    (_, element) =>
+      element?.tagName === "P" && /^Live\s*\S/.test(element.textContent ?? ""),
+  );
 const offline = () =>
   screen.getByRole("heading", { name: "The TV is off right now" });
 const unavailable = (number: string) =>
@@ -705,7 +714,7 @@ describe("Still watching?", () => {
     await pass(2 * MINUTE);
     expect(asking()).toBeNull();
     expect(server.client.leave).not.toHaveBeenCalled();
-    expect(title()).toHaveTextContent("Friday Night Football");
+    expect(onAir()).toHaveTextContent("7.1 WDTV");
 
     // And it asks again two hours on.
     await pass(IDLE_MS - 2 * MINUTE);
@@ -721,7 +730,7 @@ describe("Still watching?", () => {
     expect(asking()).toBeNull();
     expect(server.client.leave).toHaveBeenCalledWith({ sessionId });
     expect(video.engine.stop).toHaveBeenCalled();
-    expect(title()).toBeNull();
+    expect(onAir()).toBeNull();
     // Nothing is on, so the channels are offered.
     expect(screen.getByRole("dialog", { name: "Channels" })).toBeVisible();
 
@@ -770,7 +779,7 @@ describe("Still watching?", () => {
 
     await pass(stopsAt - Date.now());
     expect(asking()).toBeNull();
-    expect(title()).toBeNull();
+    expect(onAir()).toBeNull();
     expect(server.client.leave).toHaveBeenCalled();
   });
 
@@ -801,7 +810,7 @@ describe("Still watching?", () => {
     );
     await pass(2 * MINUTE);
     expect(asking()).toBeNull();
-    expect(title()).toHaveTextContent("Friday Night Football");
+    expect(onAir()).toHaveTextContent("7.1 WDTV");
   });
 
   it.each([
@@ -836,7 +845,7 @@ describe("Still watching?", () => {
       );
       await pass(2 * MINUTE);
       expect(asking()).toBeNull();
-      expect(title()).toHaveTextContent("Friday Night Football");
+      expect(onAir()).toHaveTextContent("7.1 WDTV");
     },
   );
 
@@ -865,7 +874,7 @@ describe("Still watching?", () => {
     );
     await pass(2 * MINUTE);
     expect(asking()).toBeNull();
-    expect(title()).toHaveTextContent("Friday Night Football");
+    expect(onAir()).toHaveTextContent("7.1 WDTV");
   });
 
   it("leaves the channel when the home server let the session go first", async () => {
@@ -893,7 +902,7 @@ describe("Still watching?", () => {
     answers();
     await settle();
 
-    expect(title()).toBeNull();
+    expect(onAir()).toBeNull();
     // The home server has let go already, so it is not told.
     expect(server.client.leave).not.toHaveBeenCalled();
     await pass(MINUTE);
@@ -918,7 +927,7 @@ describe("Still watching?", () => {
     );
     expect(asking()).toBeVisible();
     await pass(stopsAt - Date.now());
-    expect(title()).toBeNull();
+    expect(onAir()).toBeNull();
   });
 
   it("starts again from a channel the viewer picks", async () => {
@@ -959,7 +968,7 @@ describe("Still watching?", () => {
     const answeredAt = Date.now();
     await server.answers();
     await video.plays();
-    expect(title()).toHaveTextContent("Trivia Night Live");
+    expect(onAir()).toHaveTextContent("9.1 WCGO");
 
     // And it asks again two hours on.
     await pass(answeredAt + IDLE_MS - Date.now() - 1000);
@@ -978,7 +987,7 @@ describe("Still watching?", () => {
     expect(asking()).toBeNull();
     expect(server.client.leave).not.toHaveBeenCalled();
     expect(loaded().at(-1)).toBe(streamOf("7.1"));
-    expect(title()).toHaveTextContent("Friday Night Football");
+    expect(onAir()).toHaveTextContent("7.1 WDTV");
 
     await pass(pickedAt + IDLE_MS - Date.now() - 1000);
     expect(asking()).toBeNull();
@@ -997,7 +1006,7 @@ describe("Still watching?", () => {
     expect(server.asked[0]?.request).toEqual({ channel: "9.1" });
     await server.answers();
     await video.plays();
-    expect(title()).toHaveTextContent("Trivia Night Live");
+    expect(onAir()).toHaveTextContent("9.1 WCGO");
   });
 
   it("leaves the channel when nobody answers in 60 seconds", async () => {
@@ -1010,7 +1019,7 @@ describe("Still watching?", () => {
     await pass(1000);
     expect(asking()).toBeNull();
     expect(video.engine.stop).toHaveBeenCalled();
-    expect(title()).toBeNull();
+    expect(onAir()).toBeNull();
     expect(tuningLine()).toBeNull();
 
     // It stays stopped, whatever the next heartbeat would have said.
@@ -1182,6 +1191,20 @@ describe("what is on now and next", () => {
     await pass(MINUTE);
     expect(server.client.channels).toHaveBeenCalledTimes(2);
     expect(title()).toHaveTextContent("Postgame Report");
+  });
+
+  it("moves on to the next programme until it is asked for again", async () => {
+    // Half a minute before 5.1's programme ends at 9:00. The list is asked
+    // for again no sooner than a minute after it was.
+    vi.setSystemTime(NOW + 7.5 * MINUTE);
+    await watching("7.1");
+    await pass(MINUTE / 2 + 10_000);
+    expect(server.client.channels).toHaveBeenCalledOnce();
+
+    await press("Channels");
+    expect(button(row("5.1"))).toHaveAccessibleName(/Market Street/);
+    await press(row("5.1"));
+    expect(tuningLine()).toHaveTextContent("Tuning WKLB, Market Street");
   });
 });
 
