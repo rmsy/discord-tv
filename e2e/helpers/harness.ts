@@ -1,5 +1,7 @@
 // What a test of the real page runs against: the fake device, the home
 // server encoding with x264, and the built site, each a process of its own.
+// A spec of a development page gets the site's dev server in place of the
+// built site (`devPage`).
 //
 //     const harness = useHarness();
 //
@@ -20,6 +22,7 @@ import {
   within,
   type Running,
 } from "./processes";
+import { startDevServer } from "./devServer";
 import { openPages, retryWhenWebKitFreezes } from "./webkitFreeze";
 
 /**
@@ -54,12 +57,25 @@ export interface HarnessOptions {
    * (`SETTINGS` in server/config.ts): `{ IDLE_TIMEOUT_MS: "5000" }`.
    */
   homeServer?: Record<string, string>;
+  /**
+   * A development page, such as "/src/video/dev/player": the site's dev
+   * server is started in place of the built site, which has no such page,
+   * and the home server answers its pages instead. Ready once the page is.
+   */
+  devPage?: string;
 }
 
 export interface Harness {
-  /** The link a friend is sent: the built site, with the passcode. */
+  /**
+   * The link a friend is sent: the built site, with the passcode. With
+   * `devPage` it is the dev server's, and nothing checks which home server
+   * that page looks for: open the development page instead.
+   */
   link: string;
-  /** The built site alone, such as "http://127.0.0.1:51234". */
+  /**
+   * The built site alone, such as "http://127.0.0.1:51234". The dev server
+   * when the harness was given `devPage`.
+   */
   site: string;
   passcode: string;
   /**
@@ -158,8 +174,13 @@ async function startFakeDevice() {
   return { ...addresses, stop: fake.stop };
 }
 
-/** Serves `pnpm build`'s output the way Cloudflare does, worker included. */
-async function startBuiltSite() {
+/**
+ * Serves `pnpm build`'s output the way Cloudflare does, worker included.
+ *
+ * @throws When the build looks for the home server anywhere but at
+ *   `homeServerUrl`.
+ */
+async function startBuiltSite(homeServerUrl: string) {
   if (!existsSync(join(repoFolder("site"), "dist/client/index.html"))) {
     throw new Error(
       "The site is not built. `pnpm test:e2e` builds it first, and so does `pnpm build`.",
@@ -189,12 +210,20 @@ async function startBuiltSite() {
   const config = await until("The built site", site, () =>
     answers(`${url}/config`),
   );
-  const { homeServerUrl } = (await config.json()) as { homeServerUrl?: string };
-  return { url, homeServerUrl, stop: site.stop };
+  const built = (await config.json()) as { homeServerUrl?: string };
+  if (built.homeServerUrl !== homeServerUrl) {
+    await site.stop();
+    throw new Error(
+      `The built site would look for the home server at ${built.homeServerUrl}, not at ${homeServerUrl}, where the tests start it. ` +
+        "A site/.dev.vars or site/.env file that sets HOME_SERVER_URL does that: move it away and build the site again.",
+    );
+  }
+  return { origin: url, stop: site.stop };
 }
 
 /**
- * Starts the fake device, the home server and the built site.
+ * Starts the fake device, the home server and the built site, or the
+ * site's dev server when `devPage` is given.
  *
  * Most tests want `useHarness`, which starts them before a file's tests and
  * stops them after.
@@ -213,18 +242,17 @@ export async function startHarness(
   try {
     const folder = await mkdtemp(join(tmpdir(), "discord-tv-e2e-"));
     stops.push(() => rm(folder, { recursive: true, force: true }));
-    const starting = [startFakeDevice(), startBuiltSite()] as const;
+    const starting = [
+      startFakeDevice(),
+      options.devPage === undefined
+        ? startBuiltSite(homeServerUrl)
+        : startDevServer(options.devPage),
+    ] as const;
     // Each is stopped whatever became of the other.
     for (const started of starting) {
       stops.push(() => started.then(({ stop }) => stop()).catch(() => {}));
     }
     const [device, site] = await Promise.all(starting);
-    if (site.homeServerUrl !== homeServerUrl) {
-      throw new Error(
-        `The built site would look for the home server at ${site.homeServerUrl}, not at ${homeServerUrl}, where the tests start it. ` +
-          "A site/.dev.vars or site/.env file that sets HOME_SERVER_URL does that: move it away and build the site again.",
-      );
-    }
 
     let homeServer: Running | null = null;
     /**
@@ -237,7 +265,7 @@ export async function startHarness(
         DEVICE_URL: device.url,
         DEVICE_STREAM_URL: device.streamUrl,
         GUIDE_URL: device.guideUrl,
-        SITE_ORIGIN: site.url,
+        SITE_ORIGIN: site.origin,
         ENCODER: "x264",
         HLS_DIR: join(folder, "hls"),
         GUIDE_CACHE_DIR: join(folder, "guide"),
@@ -283,8 +311,8 @@ export async function startHarness(
     const viewers: Promise<string | undefined>[] = [];
 
     return {
-      link: `${site.url}/?passcode=${encodeURIComponent(passcode)}`,
-      site: site.url,
+      link: `${site.origin}/?passcode=${encodeURIComponent(passcode)}`,
+      site: site.origin,
       passcode,
       channels,
       homeServer: {
