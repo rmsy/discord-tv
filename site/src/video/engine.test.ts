@@ -564,6 +564,12 @@ test("a chosen track the stream has not listed yet is not taken for Off", () => 
   present(engine.video, "fullscreen");
 
   tell(tracks, "change");
+  expect(engine.state.get().captionTrack).toBe("cc3");
+
+  // Nor is it once its words arrive and hls.js adds it, not yet shown.
+  const cc3 = tracks.add(new FakeTextTrack("CC3"));
+  expect(engine.state.get().captionTrack).toBe("cc3");
+  expect(cc3.mode).toBe("showing");
   present(engine.video, "inline");
   expect(engine.state.get().captionTrack).toBe("cc3");
 });
