@@ -229,10 +229,26 @@ const errors = (page: Page) => page.evaluate(() => window.videoErrors);
  * the working out.
  */
 const picture = (page: Page) =>
-  page.evaluate(() => ({
-    delayMs: window.videoEngine.delayMs() ?? NaN,
-    playbackRate: window.videoEngine.video.playbackRate,
-  }));
+  page.evaluate(() => {
+    const { video } = window.videoEngine;
+    // What is loaded past the moment on screen, in the range it is playing.
+    let loadedAheadMs = 0;
+    for (let range = 0; range < video.buffered.length; range++) {
+      if (
+        video.buffered.start(range) <= video.currentTime + 0.1 &&
+        video.buffered.end(range) >= video.currentTime
+      ) {
+        loadedAheadMs = Math.round(
+          (video.buffered.end(range) - video.currentTime) * 1000,
+        );
+      }
+    }
+    return {
+      delayMs: window.videoEngine.delayMs() ?? NaN,
+      playbackRate: video.playbackRate,
+      loadedAheadMs,
+    };
+  });
 
 /** T5's tolerance: how far apart two viewers of a channel may be. */
 const IN_STEP_MS = 500;
@@ -246,14 +262,36 @@ const ARRIVED_MS = 100;
  * in WebKit on Linux, a picture reaches the target and is corrected again
  * without ever resting at normal speed.
  */
-const expectArrived = (page: Page, targetDelayMs: number, timeout: number) =>
-  expect
-    .poll(
-      () =>
-        picture(page).then(({ delayMs }) => Math.abs(delayMs - targetDelayMs)),
-      { timeout, intervals: [250] },
-    )
-    .toBeLessThan(ARRIVED_MS);
+async function expectArrived(
+  page: Page,
+  targetDelayMs: number,
+  timeout: number,
+  who: string,
+): Promise<void> {
+  // What the picture did on the way, a reading a second, printed whether it
+  // arrives or not: a run in WebKit cannot be watched any other way.
+  const readings: string[] = [];
+  let readAt = -Infinity;
+  try {
+    await expect
+      .poll(
+        async () => {
+          const { delayMs, playbackRate, loadedAheadMs } = await picture(page);
+          if (Date.now() - readAt >= 1000) {
+            readAt = Date.now();
+            readings.push(
+              `${delayMs} ms at ${playbackRate}, ${loadedAheadMs} ms loaded`,
+            );
+          }
+          return Math.abs(delayMs - targetDelayMs);
+        },
+        { timeout, intervals: [250] },
+      )
+      .toBeLessThan(ARRIVED_MS);
+  } finally {
+    console.log(`${who} on the way to the target:\n  ${readings.join("\n  ")}`);
+  }
+}
 
 // ---------------------------------------------------------------------------
 
@@ -283,8 +321,8 @@ test("two viewers of one channel settle on the same moment and stay there", asyn
   const joined = await picture(second);
   console.log(`A second viewer starts ${joined.delayMs} ms behind it.`);
 
-  await expectArrived(page, targetDelayMs, 90_000);
-  await expectArrived(second, targetDelayMs, 60_000);
+  await expectArrived(page, targetDelayMs, 90_000, "The first viewer");
+  await expectArrived(second, targetDelayMs, 60_000, "The second viewer");
 
   // From there they stay in step. Each is read against the server's clock,
   // so the two delays differ by as much as the two pictures do.
@@ -342,7 +380,7 @@ test("a picture that waited for the stream catches up once it is back", async ({
   letGo();
   // Speed alone would take most of a minute to make up four seconds: it
   // jumps, once enough of the stream is loaded to land in.
-  await expectArrived(page, targetDelayMs, 30_000);
+  await expectArrived(page, targetDelayMs, 30_000, "The viewer who waited");
   expect(await playback(page)).toBe("playing");
   expect(await errors(page)).toEqual([]);
   // A request may be on its way through the route as the test ends.
