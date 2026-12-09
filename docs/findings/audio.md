@@ -240,7 +240,9 @@ What hls.js reports for each track, from the labelled master playlist:
 
 So the menu can say "English", "Spanish" and "Descriptive audio" straight from `hls.audioTracks`. From ffmpeg's own master playlist the same fields read `audio_1` / `eng`, `audio_2` / `spa`, `audio_3` / `eng`, with no characteristics.
 
-Switching is `hls.audioTrack = index`. `AUDIO_TRACK_SWITCHING` fires at once and `AUDIO_TRACK_SWITCHED` within 10 ms, which is before the new sound is heard. hls.js asked the server for the new rendition within 5 ms of the request every time.
+Switch with `hls.nextAudioTrack = index`, not `hls.audioTrack = index`. `audioTrack` empties all the sound already buffered, under the picture too, and Playwright's Linux WebKit then never moves the picture on ([#238](https://github.com/rmsy/discord-tv/issues/238)). `nextAudioTrack` keeps the sound that is playing and replaces it from a quarter second ahead (`nextAudioTrackBufferFlushForwardOffset`, 0.25 s). With it, `AUDIO_TRACK_SWITCHED` waits until the fragment playing is of the new track.
+
+The spike switched with `hls.audioTrack`, so the hls.js timings here and in the table below are from that path; none was measured again with `nextAudioTrack`. On it `AUDIO_TRACK_SWITCHING` fired at once and `AUDIO_TRACK_SWITCHED` within 10 ms, which is before the new sound is heard, and hls.js asked the server for the new rendition within 5 ms of the request every time. The WebKit run in the table did not stop the picture; the stall in #238 showed only in the end to end tests.
 
 | Run | Segments | New track heard after | Picture stopped? | Behind live, before and after four switches | Caption counter, before and after |
 | --- | --- | --- | --- | --- | --- |
@@ -319,8 +321,8 @@ Then open `http://<the dev Mac's name>.local:8765/?native=1` on the phone and ta
 
 **#27 Video engine**
 
-- List from `hls.audioTracks` (`name`, `lang`, `characteristics`) and switch with `hls.audioTrack = index`.
-- Treat `AUDIO_TRACK_SWITCHED` as "accepted", not "heard". The sound follows about 0.3 seconds later.
+- List from `hls.audioTracks` (`name`, `lang`, `characteristics`) and switch with `hls.nextAudioTrack = index`. Not `hls.audioTrack`: it empties all the sound buffered, under the picture too, and Linux WebKit's picture then freezes ([#238](https://github.com/rmsy/discord-tv/issues/238)).
+- Treat `AUDIO_TRACK_SWITCHED` as "accepted", not "heard". The sound followed about 0.3 seconds later, measured with `hls.audioTrack`. With `nextAudioTrack` the new sound starts at least a quarter second ahead of the picture, and `AUDIO_TRACK_SWITCHED` waits until it plays.
 - Nothing has to be done for captions or the live position after a switch.
 - If it ever plays without hls.js, the same list is `video.audioTracks` (`label`, `language`, `kind`) and each switch costs up to 0.09 seconds of position.
 
