@@ -101,11 +101,12 @@ const ENGLISH = { name: "English", lang: "en" };
 const SPANISH = { name: "Spanish", lang: "es" };
 
 let play: Mock<() => Promise<void>>;
+let pause: Mock<() => void>;
 let engines: VideoEngine[] = [];
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  play = fakeVideoElements();
+  ({ play, pause } = fakeVideoElements());
   vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: null });
   FakeHls.made = [];
   FakeHls.supported = true;
@@ -133,6 +134,8 @@ function playing() {
   started.engine.load(SOURCE);
   return { ...started, hls: latestHls() };
 }
+
+type Playing = ReturnType<typeof playing>;
 
 function latestHls() {
   const hls = FakeHls.made.at(-1);
@@ -596,6 +599,209 @@ test("unmuting starts a picture the browser was holding back", () => {
   setPaused(engine.video, true);
   engine.setMuted(false);
   expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("a pause the engine undid at once does not read paused", () => {
+  const { engine } = playing();
+  setPaused(engine.video, false);
+  tell(engine.video, "playing");
+  tell(engine.video, "pause");
+  expect(engine.state.get().playback).toBe("playing");
+  expect(play).toHaveBeenCalledOnce();
+});
+
+// ---------------------------------------------------------------------------
+// A stuck picture
+// ---------------------------------------------------------------------------
+
+/**
+ * A picture playing at 20 s with 3 s of the stream loaded ahead, a while
+ * after it started, so that the engine may start it again at once.
+ */
+function playingAt20() {
+  vi.useFakeTimers();
+  const started = playing();
+  const { engine, hls } = started;
+  vi.advanceTimersByTime(5000);
+  hls.mainForwardBufferInfo = { len: 3 };
+  engine.video.currentTime = 20;
+  setPaused(engine.video, false);
+  tell(engine.video, "playing");
+  return started;
+}
+
+/** Moves the picture on by a quarter of a second every quarter of a second. */
+function keepMoving(video: HTMLVideoElement, ms: number) {
+  for (let left = ms; left > 0; left -= 250) {
+    video.currentTime += 0.25;
+    vi.advanceTimersByTime(250);
+  }
+}
+
+test("a picture that stands still after leaving an iPhone's full screen is moved on, then paused and played, then left for the viewer", () => {
+  const { engine } = playingAt20();
+  // What the phone did (issue 242): it paused the
+  // video, the engine played it, and the video said it played, but the
+  // picture stood still with the stream still loading ahead of it.
+  tell(engine.video, "webkitendfullscreen");
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  expect(play).toHaveBeenCalledTimes(2);
+  setPaused(engine.video, false);
+  tell(engine.video, "play");
+  tell(engine.video, "playing");
+
+  // The pause it came back from takes a moment, so that is not stuck.
+  vi.advanceTimersByTime(750);
+  expect(engine.video.currentTime).toBe(20);
+
+  // Stuck: moved on a step, which is not the picture moving.
+  vi.advanceTimersByTime(500);
+  expect(engine.video.currentTime).toBeCloseTo(20.1);
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(pause).not.toHaveBeenCalled();
+
+  // Still stuck: paused and played.
+  vi.advanceTimersByTime(1000);
+  expect(pause).toHaveBeenCalledOnce();
+  expect(play).toHaveBeenCalledTimes(3);
+  expect(engine.state.get().playback).toBe("playing");
+
+  // Still stuck: paused, and it reads paused, so the page asks for a tap.
+  vi.advanceTimersByTime(1000);
+  expect(pause).toHaveBeenCalledTimes(2);
+  expect(engine.state.get().playback).toBe("paused");
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  vi.advanceTimersByTime(10_000);
+  expect(play).toHaveBeenCalledTimes(3);
+
+  // The viewer's tap plays it, and it is watched afresh.
+  engine.resume();
+  expect(play).toHaveBeenCalledTimes(4);
+  setPaused(engine.video, false);
+  tell(engine.video, "playing");
+  vi.advanceTimersByTime(1250);
+  expect(engine.video.currentTime).toBeCloseTo(20.2);
+  expect(pause).toHaveBeenCalledTimes(2);
+});
+
+test("a stuck picture that moves again is watched afresh", () => {
+  const { engine } = playingAt20();
+  vi.advanceTimersByTime(1250);
+  expect(engine.video.currentTime).toBeCloseTo(20.1);
+
+  keepMoving(engine.video, 5000);
+  expect(pause).not.toHaveBeenCalled();
+
+  // Stuck again later: the first way is tried first again.
+  const at = engine.video.currentTime;
+  vi.advanceTimersByTime(1250);
+  expect(engine.video.currentTime).toBeCloseTo(at + 0.1);
+  expect(pause).not.toHaveBeenCalled();
+});
+
+test("a moving picture is left alone", () => {
+  const { engine } = playingAt20();
+  keepMoving(engine.video, 10_000);
+  expect(engine.video.currentTime).toBeCloseTo(30);
+  expect(pause).not.toHaveBeenCalled();
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test.each([
+  [
+    "waits for more of the stream",
+    ({ engine, hls }: Playing) => {
+      hls.mainForwardBufferInfo = { len: 0.2 };
+      tell(engine.video, "waiting");
+    },
+  ],
+  [
+    "has little of the stream loaded ahead",
+    ({ hls }: Playing) => {
+      hls.mainForwardBufferInfo = { len: 0.2 };
+    },
+  ],
+  [
+    "has nothing of the stream loaded ahead",
+    ({ hls }: Playing) => {
+      hls.mainForwardBufferInfo = null;
+    },
+  ],
+  [
+    "is paused",
+    ({ engine }: Playing) => {
+      setPaused(engine.video, true);
+    },
+  ],
+  [
+    "is seeking",
+    ({ engine }: Playing) => {
+      Object.defineProperty(engine.video, "seeking", { value: true });
+    },
+  ],
+  [
+    "is behind another tab",
+    () => {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    },
+  ],
+  ["has stopped", ({ engine }: Playing) => engine.stop()],
+])("a picture that stands still while it %s is not stuck", (_, make) => {
+  const started = playingAt20();
+  make(started);
+  vi.advanceTimersByTime(10_000);
+  expect(started.engine.video.currentTime).toBe(20);
+  expect(pause).not.toHaveBeenCalled();
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("a picture left waiting with the stream loaded ahead of it is stuck", () => {
+  const { engine } = playingAt20();
+  tell(engine.video, "waiting");
+  vi.advanceTimersByTime(1250);
+  expect(engine.video.currentTime).toBeCloseTo(20.1);
+
+  // The step on left it waiting, and the next way is still tried.
+  tell(engine.video, "waiting");
+  vi.advanceTimersByTime(1000);
+  expect(pause).toHaveBeenCalledOnce();
+});
+
+test.each([
+  [
+    "a jump sync asks for",
+    (video: HTMLVideoElement) => (video.currentTime += 4),
+  ],
+  [
+    "the browser rounding the step",
+    (video: HTMLVideoElement) => (video.currentTime = 20.0999),
+  ],
+])("%s is not the picture playing again", (_, change) => {
+  const { engine } = playingAt20();
+  vi.advanceTimersByTime(1250);
+  expect(engine.video.currentTime).toBeCloseTo(20.1);
+
+  change(engine.video);
+  vi.advanceTimersByTime(1250);
+  expect(pause).toHaveBeenCalledOnce();
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("a held picture started by the phone's own controls starts again by itself after a pause", () => {
+  const { engine } = playingAt20();
+  vi.advanceTimersByTime(3250);
+  expect(engine.state.get().playback).toBe("paused");
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+
+  setPaused(engine.video, false);
+  tell(engine.video, "playing");
+  keepMoving(engine.video, 5000);
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  expect(play).toHaveBeenCalledTimes(3);
 });
 
 // ---------------------------------------------------------------------------

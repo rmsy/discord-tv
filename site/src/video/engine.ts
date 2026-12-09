@@ -143,6 +143,32 @@ const BACK_BUFFER_SECONDS = 30;
 /** How long a paused picture is left alone after the last try to start it. */
 const RESUME_AGAIN_AFTER_MS = 1000;
 
+/** How often a playing picture is checked for having stuck. */
+const STUCK_CHECK_EVERY_MS = 250;
+
+/**
+ * How long a playing picture with the stream loaded ahead of it may stand
+ * still before it counts as stuck, and how long it must then move to count
+ * as started again. Coming back from an iPhone's full screen player it
+ * stands still for about 0.4 seconds before it moves by itself.
+ */
+const STUCK_AFTER_MS = 1000;
+
+/**
+ * How far the picture's position may change and still be standing still: a
+ * browser can round a position it was moved to.
+ */
+const STANDING_STILL_WITHIN_S = 0.05;
+
+/**
+ * How much of the stream must be loaded past the moment on screen for a
+ * picture that stands still to be stuck, not waiting for more.
+ */
+const STUCK_WITH_LOADED_AHEAD_S = 0.5;
+
+/** How far a stuck picture is moved on to start it again. */
+const UNSTICK_STEP_S = 0.1;
+
 /** How long after hls.js restarted the decoder a failure may restart it again. */
 const RESTART_DECODER_AGAIN_AFTER_MS = 30_000;
 
@@ -202,6 +228,17 @@ export function createVideoEngine({
   let decoderRestartedAt = -Infinity;
   let lastResumeAt = -Infinity;
   let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+  let stuckCheck: ReturnType<typeof setInterval> | null = null;
+  /** Where the picture was at the last check. */
+  let lastAt = -1;
+  /** Since when it has stood still, or when the count last started afresh. */
+  let stillSince = 0;
+  /** Since when it has moved, or null while it stands still. */
+  let movingSince: number | null = null;
+  /** How many ways of starting a stuck picture have been tried since it last played. */
+  let unstickTries = 0;
+  /** True once every way failed: the picture waits for the viewer's tap. */
+  let heldForViewer = false;
 
   // --- Starting and stopping ---
 
@@ -233,6 +270,7 @@ export function createVideoEngine({
 
     state.set({ playback: "loading" });
     resume();
+    stuckCheck = setInterval(checkStuck, STUCK_CHECK_EVERY_MS);
   }
 
   /** Lets go of the stream. hls.js stops its requests and empties the video. */
@@ -242,6 +280,9 @@ export function createVideoEngine({
     decoderRestartedAt = -Infinity;
     if (resumeTimer !== null) clearTimeout(resumeTimer);
     resumeTimer = null;
+    if (stuckCheck !== null) clearInterval(stuckCheck);
+    stuckCheck = null;
+    forgetStuck();
     video.playbackRate = 1;
     captions.set({ rows: [] });
     state.set({ playback: "idle", stream: null });
@@ -294,7 +335,9 @@ export function createVideoEngine({
    * fought.
    */
   function resumeIfPaused(): void {
-    if (!hls || !video.paused || video.ended || page.hidden) return;
+    if (!hls || !video.paused || video.ended || page.hidden || heldForViewer) {
+      return;
+    }
     const wait = lastResumeAt + RESUME_AGAIN_AFTER_MS - performance.now();
     if (wait <= 0) return resume();
     resumeTimer ??= setTimeout(() => {
@@ -305,7 +348,72 @@ export function createVideoEngine({
 
   /** The viewer asked, so there is no waiting. */
   function resumeNow(): void {
-    if (hls && video.paused) resume();
+    if (!hls || !video.paused) return;
+    forgetStuck();
+    resume();
+  }
+
+  // --- A stuck picture ---
+
+  function forgetStuck(): void {
+    lastAt = -1;
+    movingSince = null;
+    unstickTries = 0;
+    heldForViewer = false;
+  }
+
+  /**
+   * An iPhone that leaves its full screen player after more than a few
+   * seconds there can leave the picture standing still while the video says
+   * it plays, with no event to say otherwise (issue 242). Calling `play`
+   * again does not move it. So a picture that should play and stands still
+   * with the stream loaded ahead of it is moved on a step, then paused and
+   * played. If neither moves it, it is paused for the viewer's tap.
+   *
+   * hls.js notices such a stall too, but only nudges a picture stuck at a
+   * gap in what is loaded, and reports a stall once until it sees the
+   * picture paused, which the engine's own pause and play is too quick for.
+   */
+  function checkStuck(): void {
+    const now = performance.now();
+    const at = video.currentTime;
+    const moved = Math.abs(at - lastAt) > STANDING_STILL_WITHIN_S;
+    lastAt = at;
+    if (moved) {
+      // One step, the engine's own or sync's, is not playing again.
+      movingSince ??= now;
+      if (now - movingSince >= STUCK_AFTER_MS) unstickTries = 0;
+      stillSince = now;
+      return;
+    }
+    movingSince = null;
+    const { playback } = state.get();
+    // A step on can leave the video waiting when the stream is all there.
+    const mayBeStuck =
+      (playback === "playing" || playback === "waiting") &&
+      !video.paused &&
+      !video.seeking &&
+      !page.hidden &&
+      (hls?.mainForwardBufferInfo?.len ?? 0) >= STUCK_WITH_LOADED_AHEAD_S;
+    if (mayBeStuck && now - stillSince < STUCK_AFTER_MS) return;
+    if (mayBeStuck) unstick(at);
+    // A try gets as long again to work.
+    stillSince = now;
+    lastAt = video.currentTime;
+  }
+
+  function unstick(at: number): void {
+    unstickTries += 1;
+    if (unstickTries === 1) {
+      video.currentTime = at + UNSTICK_STEP_S;
+    } else if (unstickTries === 2) {
+      video.pause();
+      resume();
+    } else {
+      heldForViewer = true;
+      video.pause();
+      state.set({ playback: "paused" });
+    }
   }
 
   // --- Tracks ---
@@ -447,7 +555,12 @@ export function createVideoEngine({
   const listening = { signal };
   video.addEventListener(
     "playing",
-    () => state.set({ playback: "playing" }),
+    () => {
+      // Started some other way than by the viewer's tap on the page: by the
+      // phone's own controls, for one.
+      heldForViewer = false;
+      state.set({ playback: "playing" });
+    },
     listening,
   );
   video.addEventListener(
@@ -462,8 +575,9 @@ export function createVideoEngine({
   video.addEventListener(
     "pause",
     () => {
-      // The end of a stream pauses too, and "ended" follows.
-      if (!hls || video.ended) return;
+      // The end of a stream pauses too, and "ended" follows. A pause the
+      // engine undid at once is over before this is heard.
+      if (!hls || video.ended || !video.paused) return;
       state.set({ playback: "paused" });
       resumeIfPaused();
     },
