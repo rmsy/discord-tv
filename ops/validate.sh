@@ -133,6 +133,7 @@ done
 ok "the launchd files are well-formed, start at boot and restart"
 
 # Placeholders only: no real user's folder in any example or in the notes.
+# scripts/ci-changes.sh runs CI for docs/deploy.md because of these checks.
 if grep -n "/Users/" "$ops"/*.plist "$ops/Caddyfile" "$ops"/*.example \
 	"$ops/start-server.sh" "$ops/rotate-logs.sh" "$repo/docs/deploy.md" |
 	grep -v "/Users/YOUR_USER"; then

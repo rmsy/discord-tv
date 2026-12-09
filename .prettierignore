@@ -1,5 +1,8 @@
 /pnpm-lock.yaml
 
+# A change that touches only the paths below skips CI, except for
+# server/testing/fixtures/. Keep scripts/ci-changes.sh in step.
+
 # Claude Code's own files, kept as written.
 /.claude/
 /CLAUDE.md
