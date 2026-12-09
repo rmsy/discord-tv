@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { channelAt, useHarness, type Channel } from "./helpers/harness";
+import { within } from "./helpers/processes";
 import {
   channelRow,
   escaped,
@@ -27,7 +28,10 @@ const others: BrowserContext[] = [];
 // every page still open (issue 208). Closed in the test, a friend's page
 // that froze was never seen, and the test was not tried again.
 test.afterEach(async () => {
-  await Promise.all(others.splice(0).map((context) => context.close()));
+  await Promise.all(
+    // A frozen page can keep its browser from closing.
+    others.splice(0).map((context) => within(5_000, context.close(), null)),
+  );
 });
 
 /** A channel's row header in the guide: its number, then its name. */
