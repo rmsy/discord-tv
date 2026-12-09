@@ -4,7 +4,7 @@ For Isaac, once Discord TV is deployed (`docs/deploy.md`). The commands run on t
 
 ## Start, stop and restart
 
-The home server runs as the service `system/me.isaacmoore.discord-tv.server`, and Caddy as `…caddy`. Both start with the Mac and start again whenever they exit.
+The home server runs as the service `system/me.isaacmoore.discord-tv.server`, and Caddy as `…caddy`. Both start with the Mac and start again whenever they exit. A third, `…logs`, starts once an hour to keep the logs small.
 
 | To                               | Run                                                                                            |
 | -------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -14,7 +14,7 @@ The home server runs as the service `system/me.isaacmoore.discord-tv.server`, an
 | See whether it is running        | `sudo launchctl print system/me.isaacmoore.discord-tv.server \| grep -E "state\|last exit"`    |
 | Follow its log                   | `tail -f ~/Library/Logs/discord-tv/server.log`                                                 |
 
-The same lines with `caddy` in place of `server` do the same for Caddy. Run `caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile` before restarting Caddy after a change.
+The same lines with `caddy` in place of `server` do the same for Caddy. A service you stop stays stopped until you start it again or the Mac starts. Run `caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile` before restarting Caddy after a change.
 
 While the home server is stopped, friends see "The TV is off right now" with your name. The page checks again every 30 seconds by itself, so it comes back without a reload once the server is running. A restart stops the picture for a few seconds for everyone watching.
 
@@ -25,6 +25,19 @@ While the home server is stopped, friends see "The TV is off right now" with you
 3. Send friends the new link: `https://tv.isaacmoore.me/#passcode=<the new passcode>`.
 
 Every old link shows "Sorry, Discord TV is private." from then on.
+
+## The logs
+
+The logs are in `~/Library/Logs/discord-tv/`.
+
+| File              | What is in it                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------- |
+| `server.log`      | The home server: one line of JSON for each event. No passcode, and nothing about who asked. |
+| `caddy.log`       | Caddy: certificates, and requests that failed.                                              |
+| `caddy-start.log` | What Caddy says before it has read your Caddyfile, such as why it could not.                |
+| `rotate.log`      | A line for each time a log could not be rotated. Empty when all is well.                    |
+
+Once an hour, `server.log` and `caddy-start.log` are set aside and compressed if they are over 10 MiB, and five old ones are kept: `server.log.1.gz` is the newest. Caddy does the same for `caddy.log` by itself. Read an old one with `gzip -dc`. "What the server's log says" below lists the events that matter when something is wrong.
 
 ## When a friend says it is down
 

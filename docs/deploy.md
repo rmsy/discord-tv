@@ -171,55 +171,11 @@ Nothing about a viewer is stored (A5). The home server keeps an address in memor
 
 Caddy's own log does hold the address of a request that failed. The example keeps `caddy.log` to five files of 10 MiB and at most 30 days (`roll_keep_for 720h`). Lower that if you want them gone sooner.
 
-## Day to day
+## After the install
+
+Restarting, stopping and starting the services, reading the logs and changing the passcode are in `docs/runbook.md`. This section is about changing what is installed.
 
 Every `launchctl` line needs `sudo`. The services are named `system/me.isaacmoore.discord-tv.server`, `…caddy` and `…logs`.
-
-### Restart
-
-```sh
-sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.server
-```
-
-Everyone watching sees the picture stop for a few seconds. The same line with `caddy` restarts Caddy. Run `caddy validate` on your Caddyfile first.
-
-### Stop and start
-
-```sh
-sudo launchctl bootout system/me.isaacmoore.discord-tv.server
-sudo launchctl bootstrap system /Library/LaunchDaemons/me.isaacmoore.discord-tv.server.plist
-```
-
-A service that is stopped this way stays stopped until the second line or the next start of the Mac.
-
-### Read the logs
-
-| File              | What is in it                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| `server.log`      | The home server: one line of JSON for each event. No passcode, and nothing about who asked. |
-| `caddy.log`       | Caddy: certificates, and requests that failed.                                              |
-| `caddy-start.log` | What Caddy says before it has read your Caddyfile, such as why it could not.                |
-| `rotate.log`      | A line for each time a log could not be rotated. Empty when all is well.                    |
-
-```sh
-tail -f ~/Library/Logs/discord-tv/server.log
-```
-
-A log over 10 MiB is set aside and compressed, and five old ones are kept: `server.log.1.gz` is the newest. Caddy does the same for `caddy.log` by itself. Read an old one with `gzip -dc`.
-
-To see whether a service is running, and how it last ended:
-
-```sh
-sudo launchctl print system/me.isaacmoore.discord-tv.server | grep -E "state|last exit"
-```
-
-### Change the passcode
-
-1. Change `PASSCODE` in `~/.config/discord-tv/env`.
-2. Restart the server, as above.
-3. Send friends the new link: `https://tv.isaacmoore.me/#passcode=<the new passcode>`.
-
-Every old link shows "Sorry, Discord TV is private." from then on. A passcode of letters, digits and hyphens needs no special care in the link or in the file.
 
 ### Update
 
@@ -234,7 +190,7 @@ sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.server
 
 The `git diff` line shows whether an example in `ops/` changed. If it did, carry the change into your own copy:
 
-- `discord-tv.env.example` or `Caddyfile`: edit your copy in `~/.config/discord-tv/`, then restart that service.
+- `discord-tv.env.example` or `Caddyfile`: edit your copy in `~/.config/discord-tv/`, then restart that service (`docs/runbook.md`).
 - A service file: install it again. This replaces the installed copy, so repeat any change you made to it ("Change a service file" below).
 
   ```sh
@@ -268,8 +224,8 @@ done
 
 ## If it does not start
 
-- **`server.log` is empty or missing.** The service could not run the script. `launchctl print`, above, shows its last exit code. Check the paths in the installed service file.
-- **`server.log` names a setting.** Fix it in the environment file and restart.
+- **`server.log` is empty or missing.** The service could not run the script. `launchctl print` ("Start, stop and restart" in `docs/runbook.md`) shows its last exit code. Check the paths in the installed service file.
+- **`server.log` names a setting.** Fix it in the environment file and restart the server (`docs/runbook.md`).
 - **`server.log` says the device cannot be reached.** The server stops when the device does not answer, and launchd starts it again every 10 seconds. If `curl <DEVICE_URL>/discover.json` in Terminal answers while the service still cannot reach it, macOS may be keeping the service off the home network. Apple says a service that launchd starts is let through by itself ([TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), "macOS considerations"), but one that runs as a user, as these do, has been [reported](https://developer.apple.com/forums/thread/772178) not to be. The same note gives the way out, on macOS 15.5 or later: tell macOS the HDHomeRun's address is always allowed, then restart the Mac. Put the device's address in place of `DEVICE_ADDRESS`. The first line is for a Mac on Ethernet and the second for one on Wi-Fi, and each replaces any list already set.
 
   ```sh
