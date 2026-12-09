@@ -119,23 +119,28 @@ jobs:
         run: ops/validate.sh
       - run: pnpm build
 
-  # One job for each browser, side by side, so the run takes as long as the
-  # slower browser and not both. Not more workers in one job: each spec starts
-  # its own Vite dev server, and some ffmpeg, so on a private repository's
-  # two-core runner two workers took longer than one and failed video tests.
+  # Each browser's specs are shared out between four machines, side by side,
+  # so the run takes as long as the slowest share and not all of them.
+  # playwright.config.ts decides which specs are whose, by how long each
+  # takes. Not more workers on one machine: each spec starts its own Vite
+  # dev server, and some a home server on port 8080 and ffmpeg, so two
+  # workers took longer than one and failed video tests.
   e2e:
-    name: End to end (${{ matrix.browser }})
+    name: End to end (${{ matrix.browser }} ${{ matrix.shard }}/4)
     needs: changes
     if: needs.changes.outputs.run == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      # A failure in one browser does not hide what the other finds.
+      # A failure in one share does not hide what the others find.
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        # As many as the 4 in E2E_SHARD and the name above.
+        shard: [1, 2, 3, 4]
     env:
       E2E_BROWSER: ${{ matrix.browser }}
+      E2E_SHARD: ${{ matrix.shard }}/4
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -166,7 +171,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces-${{ matrix.browser }}
+          name: playwright-traces-${{ matrix.browser }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
