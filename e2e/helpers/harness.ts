@@ -394,20 +394,32 @@ export async function startHarness(
  * froze gets one more try (`retryWhenWebKitFreezes`). Call it once, at the
  * top of the file or of a `describe`.
  *
+ * A context a test makes for another viewer goes to `harness.follow`, and
+ * is closed after the test. The test must not close it itself: the freeze
+ * check would then miss a page of it that froze.
+ *
  * What it returns is filled in when the harness has started, so read it
  * inside a test or a hook, not beside the call.
  */
 export function useHarness(options: HarnessOptions = {}): Harness {
   const harness = {} as Harness;
   let started: Harness | undefined;
+  /** Contexts a test made for other viewers, given to `follow`. */
+  const others: BrowserContext[] = [];
   // Every test here starts a video sooner or later.
   retryWhenWebKitFreezes();
 
   test.beforeAll(async () => {
     // The fake device's first start on a machine makes the sample streams.
     test.setTimeout(240_000);
-    started = await startHarness(options);
-    Object.assign(harness, started);
+    const harnessed = await startHarness(options);
+    started = harnessed;
+    Object.assign(harness, harnessed, {
+      follow(context: BrowserContext) {
+        harnessed.follow(context);
+        others.push(context);
+      },
+    });
   });
 
   test.beforeEach(({ context }) => {
@@ -417,12 +429,13 @@ export function useHarness(options: HarnessOptions = {}): Harness {
   // After the hook above that looks for a frozen page, which needs the pages
   // open: a file's hooks run in the order they were made.
   test.afterEach(async ({ browser }) => {
-    // The pages go first. One left open asks to watch again as soon as it
-    // finds its viewer gone, and that viewer would keep the channel on into
-    // the next test. A page that is closed may not get its own goodbye out.
+    // The pages go first, with the contexts the test opened for other
+    // viewers. A page left open asks to watch again as soon as it finds its
+    // viewer gone, and that viewer would keep the channel on into the next
+    // test. A page that is closed may not get its own goodbye out.
     await Promise.all(
-      openPages(browser).map((page) =>
-        within(PAGE_CLOSE_MS, page.close(), null),
+      [...openPages(browser), ...others.splice(0)].map((closing) =>
+        within(PAGE_CLOSE_MS, closing.close(), null),
       ),
     );
     if (!started) return;

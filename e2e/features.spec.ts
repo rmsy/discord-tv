@@ -1,6 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { channelAt, useHarness, type Channel } from "./helpers/harness";
-import { within } from "./helpers/processes";
 import {
   channelRow,
   escaped,
@@ -20,18 +19,6 @@ const harness = useHarness();
 
 // Tuning takes a few seconds, and each test tunes two channels.
 test.describe.configure({ timeout: 120_000 });
-
-/** Browsers a test opened for another viewer. */
-const others: BrowserContext[] = [];
-// Closed only once the harness has looked for a frozen WebKit page among
-// every page still open (issue 208). Closed in the test, a friend's page
-// that froze was never seen, and the test was not tried again.
-test.afterEach(async () => {
-  await Promise.all(
-    // A frozen page can keep its browser from closing.
-    others.splice(0).map((context) => within(5_000, context.close(), null)),
-  );
-});
 
 /** A channel's row header in the guide: its number, then its name. */
 const rowName = ({ number, name }: Channel) =>
@@ -127,7 +114,6 @@ test("two viewers on a channel are counted on both pages, and the guide changes 
 }) => {
   const first = channelAt(harness, 0);
   const other = await browser.newContext();
-  others.push(other);
   harness.follow(other);
   const friend = await other.newPage();
   // Side by side: the second joins the channel the first is tuning.

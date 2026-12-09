@@ -186,26 +186,23 @@ test.describe("The live page", () => {
     await expectWatching(page, first);
   });
 
-  test("the tuning handoff moves nothing when less motion is asked for, and plays otherwise", async ({
-    browser,
-  }) => {
-    const first = channelAt(harness, 0);
-    for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  // A test each, so that both tune a channel nobody is on.
+  for (const reducedMotion of ["reduce", "no-preference"] as const) {
+    const less = reducedMotion === "reduce";
+    test(`the tuning handoff ${less ? "moves nothing when less motion is asked for" : "plays when motion is fine"}`, async ({
+      browser,
+    }) => {
       const context = await browser.newContext({ reducedMotion });
       harness.follow(context);
-      try {
-        const page = await context.newPage();
-        await page.addInitScript(recordMotion);
-        await page.goto(harness.link);
-        await expectWatching(page, first);
-        const moved = await page.evaluate(() => window.moved ?? []);
-        if (reducedMotion === "reduce") expect(moved).toEqual([]);
-        else expect(moved).not.toEqual([]);
-      } finally {
-        await context.close();
-      }
-    }
-  });
+      const page = await context.newPage();
+      await page.addInitScript(recordMotion);
+      await page.goto(harness.link);
+      await expectWatching(page, channelAt(harness, 0));
+      const moved = await page.evaluate(() => window.moved ?? []);
+      if (less) expect(moved).toEqual([]);
+      else expect(moved).not.toEqual([]);
+    });
+  }
 });
 
 test.describe("The live page, asking whether anyone is still watching", () => {
