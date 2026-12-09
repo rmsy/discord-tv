@@ -39,8 +39,15 @@ const picture = (page: Page) =>
 /** T5's tolerance: how far apart two viewers of a channel may be. */
 const IN_STEP_MS = 500;
 
-/** As close to the target as sync itself brings a picture before leaving it alone. */
-const ARRIVED_MS = 100;
+/**
+ * As far from the target as sync leaves a picture alone in the page's
+ * browser (site/src/video/sync.ts). Where a change of speed is free, as in
+ * Chromium, that is `DRIFTED_MS`. Where it costs the browser a moment, as in
+ * WebKit on Linux, sync lets a picture rest as far off as a change costs, up
+ * to `MOST_LEFT_ALONE_MS`.
+ */
+const arrivedMs = (page: Page) =>
+  page.context().browser()?.browserType().name() === "webkit" ? 200 : 100;
 
 /**
  * Waits for the picture to arrive at the delay the server asks for. Its speed
@@ -73,7 +80,7 @@ async function expectArrived(
         },
         { timeout, intervals: [250] },
       )
-      .toBeLessThan(ARRIVED_MS);
+      .toBeLessThanOrEqual(arrivedMs(page));
   } finally {
     console.log(`${who} on the way to the target:\n  ${readings.join("\n  ")}`);
   }
