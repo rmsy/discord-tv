@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { VideoEngine, VideoError } from "..";
 import { Picture, useVideoState } from "..";
-import styles from "./Player.module.css";
+import styles from "./EnginePlayer.module.css";
 
-export interface PlayerProps {
+export interface EnginePlayerProps {
   engine: VideoEngine;
   /** What the page is doing about the home server, in a few words. */
   status: string;
@@ -11,7 +11,7 @@ export interface PlayerProps {
 }
 
 /** The picture, and a plain button for everything the engine can be asked. */
-export function Player({ engine, status, errors }: PlayerProps) {
+export function EnginePlayer({ engine, status, errors }: EnginePlayerProps) {
   const state = useVideoState(engine);
   const delay = useDelay(engine);
   const tracks = state.stream?.tracks;
