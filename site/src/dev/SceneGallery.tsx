@@ -1,7 +1,7 @@
 import { scenes } from "@discord-tv/shared/fixtures";
 import { useState, type MouseEvent } from "react";
 import { frames } from "./frames";
-import styles from "./Gallery.module.css";
+import styles from "./SceneGallery.module.css";
 import {
   isPresentationName,
   presentations,
@@ -11,7 +11,7 @@ import {
   type SceneName,
 } from "./sceneList";
 
-export interface GalleryProps {
+export interface SceneGalleryProps {
   /** The scene to open on. */
   initial?: SceneName;
   /** What the browser is doing with the picture, to open on. */
@@ -23,10 +23,10 @@ export interface GalleryProps {
  * and a small desktop window. Each frame is a page of its own, so a screen
  * is laid out exactly as it would be in a window of that size.
  */
-export function Gallery({
+export function SceneGallery({
   initial = "playing",
   initialPicture = "inThePage",
-}: GalleryProps) {
+}: SceneGalleryProps) {
   const [selected, setSelected] = useState(initial);
   const [picture, setPicture] = useState(initialPicture);
   const scene = scenes[selected];

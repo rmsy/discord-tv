@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseLayout } from "../App";
 import { frames } from "./frames";
-import { Gallery } from "./Gallery";
+import { SceneGallery } from "./SceneGallery";
 import { ScenePage } from "./ScenePage";
 import { sceneNames } from "./sceneList";
 import { SceneView } from "./SceneView";
@@ -41,7 +41,7 @@ describe("the gallery", () => {
     screen.getAllByTitle(/: /).map((frame) => frame.getAttribute("src"));
 
   it("lists every fixture scene", () => {
-    render(<Gallery />);
+    render(<SceneGallery />);
     const list = within(screen.getByRole("navigation", { name: "Scenes" }));
     expect(sceneNames.length).toBeGreaterThan(25);
     expect(list.getAllByRole("link")).toHaveLength(sceneNames.length);
@@ -53,7 +53,7 @@ describe("the gallery", () => {
   });
 
   it("shows the scene in a desktop frame, two phone frames and two small windows", () => {
-    render(<Gallery initial="noSignal" />);
+    render(<SceneGallery initial="noSignal" />);
     expect(screen.getByRole("heading", { name: "No signal" })).toBeVisible();
 
     const sizes = screen
@@ -81,19 +81,19 @@ describe("the gallery", () => {
   });
 
   it("says which screens in design/ draw the scene", () => {
-    render(<Gallery initial="muted" />);
+    render(<SceneGallery initial="muted" />);
     expect(
       screen.getByText(/Muted-A\.dc\.html, Phone-player\.dc\.html/),
     ).toBeVisible();
   });
 
   it("says when design/ does not draw the scene", () => {
-    render(<Gallery initial="tuneFailed" />);
+    render(<SceneGallery initial="tuneFailed" />);
     expect(screen.getByText(/Not drawn in design/)).toBeVisible();
   });
 
   it("shows the picture as the browser would have it", async () => {
-    render(<Gallery initial="playing" />);
+    render(<SceneGallery initial="playing" />);
     const picture = screen.getByRole("combobox", { name: "The picture" });
     expect(picture).toHaveDisplayValue("In the page");
 
@@ -121,7 +121,7 @@ describe("the gallery", () => {
   });
 
   it("opens on the picture the address names", () => {
-    render(<Gallery initial="playing" initialPicture="neither" />);
+    render(<SceneGallery initial="playing" initialPicture="neither" />);
     expect(
       screen.getByRole("combobox", { name: "The picture" }),
     ).toHaveDisplayValue("In a browser with neither");
@@ -129,7 +129,7 @@ describe("the gallery", () => {
   });
 
   it("changes scene from the list and keeps the address in step", async () => {
-    render(<Gallery />);
+    render(<SceneGallery />);
     await userEvent.click(screen.getByRole("link", { name: "Server offline" }));
 
     expect(sources()[0]).toBe("scene.html?scene=offline");

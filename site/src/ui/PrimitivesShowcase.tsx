@@ -15,7 +15,7 @@ import {
   ViewerBadge,
 } from "./index";
 import { iconNames } from "./iconPaths";
-import styles from "./Showcase.module.css";
+import styles from "./PrimitivesShowcase.module.css";
 
 type Overlay = "drawer" | "peek" | "sheet" | "popover" | "scrim";
 
@@ -68,7 +68,7 @@ const captionChoices = [
   "Spanish, with descriptions of sounds and music",
 ] as const;
 
-export interface ShowcaseProps {
+export interface PrimitivesShowcaseProps {
   /** The overlays that start open. */
   open?: readonly Overlay[];
 }
@@ -78,7 +78,7 @@ export interface ShowcaseProps {
  * It is what the checks in this folder run against, and the page to look at
  * when a primitive changes: `pnpm dev`, then `/src/ui/showcase.html`.
  */
-export function Showcase({ open = [] }: ShowcaseProps) {
+export function PrimitivesShowcase({ open = [] }: PrimitivesShowcaseProps) {
   const [shown, setShown] = useState<ReadonlySet<Overlay>>(new Set(open));
   const [tab, setTab] = useState<(typeof drawerTabs)[number]["id"]>("all");
   const [captions, setCaptions] =

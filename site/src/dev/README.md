@@ -11,6 +11,8 @@ Run `pnpm dev`, then open:
 
 The name of a scene is its key in `shared/fixtures/scenes.ts`.
 
+Either address works with or without `.html`: the Cloudflare plugin redirects `gallery.html` to `gallery`. So no script beside a development page may share its name in any case, nor may a folder holding an index (`Gallery.tsx` did, and a Mac's case-insensitive disk served it in the page's place). `pageNames.test.ts` checks the pages here and in `site/src/ui/`.
+
 ## What it shows
 
 - Each frame is a page of its own, so viewport units, media queries and safe areas behave as they do in a window of that size. The layout comes from the rule in `App.tsx`, as it does on the live pages.

@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 // The font, the tokens and the page defaults.
 import "../ui";
-import { Gallery } from "./Gallery";
+import { SceneGallery } from "./SceneGallery";
 import { isPresentationName, isSceneName } from "./sceneList";
 
 // Development only: `pnpm dev`, then open /src/dev/gallery.html. The built
@@ -16,7 +16,7 @@ const picture = asked.get("picture");
 
 createRoot(root).render(
   <StrictMode>
-    <Gallery
+    <SceneGallery
       initial={isSceneName(scene) ? scene : undefined}
       initialPicture={isPresentationName(picture) ? picture : undefined}
     />
