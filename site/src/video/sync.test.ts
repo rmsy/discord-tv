@@ -52,6 +52,25 @@ test("further off the speed changes more, and never by more than a tenth", () =>
   }
 });
 
+test("once on the smaller change a picture keeps to it until it is a second off", () => {
+  // Coming down from further off, the change drops at half a second.
+  expect(sync(input(501, { playbackRate: 1.1 })).playbackRate).toBe(1.1);
+  expect(sync(input(499, { playbackRate: 1.1 })).playbackRate).toBe(1.05);
+  expect(sync(input(-499, { playbackRate: 0.9 })).playbackRate).toBe(0.95);
+  // Put back over that line, by the change of speed itself in a browser it
+  // costs a moment, the picture does not go back to the larger one.
+  for (const behindMs of [501, 650, 1000]) {
+    expect(sync(input(behindMs, { playbackRate: 1.05 })).playbackRate).toBe(
+      1.05,
+    );
+    expect(sync(input(-behindMs, { playbackRate: 0.95 })).playbackRate).toBe(
+      0.95,
+    );
+  }
+  expect(sync(input(1001, { playbackRate: 1.05 })).playbackRate).toBe(1.1);
+  expect(sync(input(-1001, { playbackRate: 0.95 })).playbackRate).toBe(0.9);
+});
+
 test("a picture that overshot turns round", () => {
   expect(sync(input(-200, { playbackRate: 1.05 }))).toEqual({
     playbackRate: 0.95,
@@ -128,7 +147,11 @@ const REPORT_MS = 250;
 /** How far the newest loaded part of the stream is behind the server's clock. */
 const EDGE_BEHIND_MS = 1000;
 
-function viewer(startDelayMs: number) {
+/**
+ * `changeCostsMs` is for a browser where a change of speed is not free: the
+ * picture falls that much further behind at each one.
+ */
+function viewer(startDelayMs: number, changeCostsMs = 0) {
   let now = NOW;
   let playingAt = NOW - startDelayMs;
   let loadedTo = NOW - EDGE_BEHIND_MS;
@@ -136,6 +159,7 @@ function viewer(startDelayMs: number) {
   /** Every speed sync asked for, and how much was loaded ahead when it did. */
   const asked: { playbackRate: number; bufferedAheadMs: number }[] = [];
   const jumps: number[] = [];
+  let changes = 0;
 
   /** Plays on for this long. Cut off, nothing new arrives from the home server. */
   function play(ms: number, cutOff = false): void {
@@ -155,6 +179,10 @@ function viewer(startDelayMs: number) {
         playbackRate,
       });
       asked.push({ playbackRate: step.playbackRate, bufferedAheadMs });
+      if (step.playbackRate !== playbackRate) {
+        changes += 1;
+        playingAt -= changeCostsMs;
+      }
       playbackRate = step.playbackRate;
       if (step.jumpMs !== null) {
         jumps.push(step.jumpMs);
@@ -169,6 +197,8 @@ function viewer(startDelayMs: number) {
     delayMs: () => now - playingAt,
     asked,
     jumps,
+    /** How many times the speed changed. */
+    changes: () => changes,
     play,
   };
 }
@@ -193,6 +223,20 @@ test("two viewers who start apart settle within a tenth of a second of each othe
     expect(jumps).toEqual([]);
     expect(asked.at(-1)?.playbackRate).toBe(1);
   }
+});
+
+test("a browser that loses a moment at each change of speed still arrives", () => {
+  // WebKit on Linux seeks at each change of speed, and in CI the picture fell
+  // most of a tenth of a second further behind each time. Joining 1.8 s
+  // behind, as a second viewer did there, it comes in a tenth faster, drops
+  // to a twentieth at half a second, and is put back over that line.
+  const joined = viewer(TARGET + 1800, 60);
+  joined.play(40_000);
+  expect(joined.offMs()).toBeLessThanOrEqual(100);
+  expect(joined.jumps).toEqual([]);
+  // Faster, less fast, and normal again: it never went back up.
+  expect(joined.changes()).toBe(3);
+  expect(joined.asked.at(-1)?.playbackRate).toBe(1);
 });
 
 test("a picture that waited catches up once the stream is back, and not before", () => {

@@ -41,6 +41,16 @@ const SLIGHT_CHANGE = 0.05;
 const MOST_CHANGE = 0.1;
 
 /**
+ * A picture already on the smaller change keeps to it until it is this far
+ * off. A change of speed costs some browsers a moment: WebKit on Linux seeks
+ * for each one, and the picture falls most of a tenth of a second further
+ * behind. With one line between the two speeds, a picture that crossed it
+ * was put back over it by the change itself, and the two speeds took turns
+ * with the picture held half a second behind.
+ */
+const WORSE_AGAIN_MS = 1000;
+
+/**
  * Further behind than this is far off: speed alone would take half a minute
  * or more, so the picture jumps.
  */
@@ -75,6 +85,8 @@ const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
  * catches up from there.
  *
  * - Behind or ahead by a little: a small change of speed until it is back.
+ *   Each line it goes by has another further out for going back, so that a
+ *   browser a change of speed costs a moment is not held at the line.
  * - Far behind: one jump forward, once the stream is loaded where it lands.
  * - Ahead, however far: slower, and never a jump back. Only the first viewer
  *   of a channel that has just started is far ahead, and there the stream
@@ -100,7 +112,12 @@ export function sync({
     if (behindMs >= FAR_OFF_MS) return jump;
   }
 
-  const change = offMs > WELL_OFF_MS ? MOST_CHANGE : SLIGHT_CHANGE;
+  const onSlightChange =
+    Math.abs(Math.abs(playbackRate - 1) - SLIGHT_CHANGE) < SLIGHT_CHANGE / 2;
+  const change =
+    offMs > (onSlightChange ? WORSE_AGAIN_MS : WELL_OFF_MS)
+      ? MOST_CHANGE
+      : SLIGHT_CHANGE;
   return {
     playbackRate: behindMs > 0 ? 1 + change : 1 - change,
     jumpMs: null,
