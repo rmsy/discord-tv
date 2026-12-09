@@ -61,7 +61,7 @@ A session running in the cloud reaches GitHub only through `gh api repos/rmsy/di
 - Follow the pull request's checks and comments through the session's own pull request subscription instead of `gh pr checks --watch`.
 - If PushNotification is not available, the notification is the reply in the session's thread.
 - Run the end to end tests as `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium pnpm test:e2e --project=chromium`. WebKit is not installed, so CI checks it.
-- A failure that happens only in WebKit cannot be reproduced here. CI uploads the failing test's trace as the `playwright-traces-webkit` artifact. If that is not enough to fix it, stop and tell Isaac.
+- A failure that happens only in WebKit cannot be reproduced here. CI uploads the failing test's trace as the `playwright-traces-webkit-<n>` artifact, where n is the share of the specs that machine ran. If that is not enough to fix it, stop and tell Isaac.
 - That variable, which `playwright.config.ts` reads, points the Chromium project at the Chromium already in the container (look under `$PLAYWRIGHT_BROWSERS_PATH` if that path has moved). The Playwright this repo installs expects a newer build than the container ships.
 
 ### Rules that keep parallel agents apart

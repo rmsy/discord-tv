@@ -1,7 +1,63 @@
+import { globSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * About how many seconds each spec file takes in CI, hooks included, by its
+ * path under e2e/. Only for sharing the files out between machines: a figure
+ * that is wrong, or a file missing here, makes one machine finish later but
+ * never leaves a test out. Measured on GitHub's four-core runners, the slower
+ * of Chromium and WebKit.
+ */
+const SPEC_SECONDS: Record<string, number> = {
+  "videoEngine.spec.ts": 107,
+  "watch.spec.ts": 68,
+  "smallWindows.spec.ts": 57,
+  "features.spec.ts": 48,
+  "idle.spec.ts": 45,
+  "tracks.spec.ts": 44,
+  "busy.spec.ts": 32,
+  "primitives.spec.ts": 30,
+  "wordmark.spec.ts": 18,
+  "helpers/harness.spec.ts": 16,
+  "access.spec.ts": 12,
+  "captionsAudioMenu.spec.ts": 8,
+  "playerShades.spec.ts": 4,
+  "viewerBadge.spec.ts": 1,
+};
+/** For a spec not measured yet. */
+const NEW_SPEC_SECONDS = 30;
+
+/**
+ * The spec files that are other machines' to run, when `E2E_SHARD` is set,
+ * such as "2/4": this machine is the second of four. Playwright's own
+ * `--shard` shares tests out by how many there are, and a file of quick
+ * tests weighs more than a slow one there. Here each file goes in turn,
+ * longest first, to the machine with the least to do so far.
+ */
+function otherShardsSpecs(shard: string | undefined): string[] {
+  if (!shard) return [];
+  const [current, total] = shard.split("/").map(Number);
+  if (!current || !total || current > total) {
+    throw new Error(`E2E_SHARD is "${shard}", not a shard such as "2/4"`);
+  }
+  const seconds = (file: string) => SPEC_SECONDS[file] ?? NEW_SPEC_SECONDS;
+  const files = globSync("**/*.spec.ts", {
+    cwd: `${import.meta.dirname}/e2e`,
+  }).sort((a, b) => seconds(b) - seconds(a) || a.localeCompare(b));
+  const loads = Array.from({ length: total }, () => 0);
+  return files.filter((file) => {
+    const least = loads.indexOf(Math.min(...loads));
+    loads[least]! += seconds(file);
+    return least !== current - 1;
+  });
+}
 
 export default defineConfig({
   testDir: "e2e",
+  // Only those named: anything else is still run, wherever it falls.
+  testIgnore: otherShardsSpecs(process.env.E2E_SHARD).map(
+    (file) => `e2e/${file}`,
+  ),
   forbidOnly: !!process.env.CI,
   // The built site reads one home server address from /config, so every test
   // shares one home server and its tuners. One worker keeps them apart.
