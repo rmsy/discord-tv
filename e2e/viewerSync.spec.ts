@@ -300,57 +300,81 @@ test.beforeEach(() => {
   test.setTimeout(180_000);
 });
 
-test("two viewers of one channel settle on the same moment and stay there", async ({
-  page,
-  context,
-}) => {
-  // The first viewer of a channel that has just started is ahead of the
-  // target: the stream does not reach far enough back yet. Speed alone
-  // brings that back, at a tenth of a second for each second.
-  const targetDelayMs = await watch(page);
-  const started = await picture(page);
-  console.log(
-    `The first viewer starts ${started.delayMs} ms behind the server's clock (target ${targetDelayMs}).`,
-  );
-
-  // One who joins once the stream reaches further back starts a little
-  // behind it.
-  await page.waitForTimeout(targetDelayMs + 2000);
-  const second = await context.newPage();
-  await watch(second);
-  const joined = await picture(second);
-  console.log(`A second viewer starts ${joined.delayMs} ms behind it.`);
-
-  await expectArrived(page, targetDelayMs, 90_000, "The first viewer");
-  await expectArrived(second, targetDelayMs, 60_000, "The second viewer");
-
-  // From there they stay in step. Each is read against the server's clock,
-  // so the two delays differ by as much as the two pictures do.
-  let furthestApart = 0;
-  const readings: string[] = [];
-  for (let reading = 0; reading < 10; reading++) {
-    await page.waitForTimeout(1000);
-    const [one, other] = await Promise.all([picture(page), picture(second)]);
-    furthestApart = Math.max(
-      furthestApart,
-      Math.abs(one.delayMs - other.delayMs),
+// TEMPORARY, to be taken out before review: the test is run six times over,
+// and the second viewer is read every two seconds from the moment it joins,
+// to catch what CI's WebKit does on the runs where it does not arrive.
+for (const round of [1, 2, 3, 4, 5, 6])
+  test(`two viewers of one channel settle on the same moment and stay there (round ${round})`, async ({
+    page,
+    context,
+  }) => {
+    // The first viewer of a channel that has just started is ahead of the
+    // target: the stream does not reach far enough back yet. Speed alone
+    // brings that back, at a tenth of a second for each second.
+    const targetDelayMs = await watch(page);
+    const started = await picture(page);
+    console.log(
+      `The first viewer starts ${started.delayMs} ms behind the server's clock (target ${targetDelayMs}).`,
     );
-    readings.push(
-      [one, other]
-        .map(({ delayMs, playbackRate }) => `${delayMs} ms at ${playbackRate}`)
-        .join(" and "),
-    );
-  }
-  console.log(
-    `Once both had arrived the two were never more than ${Math.round(furthestApart)} ms apart:\n  ${readings.join("\n  ")}`,
-  );
-  expect(furthestApart).toBeLessThan(IN_STEP_MS);
 
-  for (const viewer of [page, second]) {
-    expect(await playback(viewer)).toBe("playing");
-    expect(await errors(viewer)).toEqual([]);
-  }
-});
+    // One who joins once the stream reaches further back starts a little
+    // behind it.
+    await page.waitForTimeout(targetDelayMs + 2000);
+    const second = await context.newPage();
+    await watch(second);
+    const joined = await picture(second);
+    console.log(`A second viewer starts ${joined.delayMs} ms behind it.`);
+
+    const joinedAt = Date.now();
+    const sampled: string[] = [];
+    const sampler = setInterval(() => {
+      void picture(second)
+        .then(({ delayMs, playbackRate, loadedAheadMs }) =>
+          sampled.push(
+            `${Math.round((Date.now() - joinedAt) / 1000)} s in: ${delayMs} ms at ${playbackRate}, ${loadedAheadMs} ms loaded`,
+          ),
+        )
+        .catch(() => {});
+    }, 2000);
+    try {
+      await expectArrived(page, targetDelayMs, 90_000, "The first viewer");
+      await expectArrived(second, targetDelayMs, 60_000, "The second viewer");
+    } finally {
+      clearInterval(sampler);
+      console.log(
+        `The second viewer since it joined (round ${round}):\n  ${sampled.join("\n  ")}`,
+      );
+    }
+
+    // From there they stay in step. Each is read against the server's clock,
+    // so the two delays differ by as much as the two pictures do.
+    let furthestApart = 0;
+    const readings: string[] = [];
+    for (let reading = 0; reading < 10; reading++) {
+      await page.waitForTimeout(1000);
+      const [one, other] = await Promise.all([picture(page), picture(second)]);
+      furthestApart = Math.max(
+        furthestApart,
+        Math.abs(one.delayMs - other.delayMs),
+      );
+      readings.push(
+        [one, other]
+          .map(
+            ({ delayMs, playbackRate }) => `${delayMs} ms at ${playbackRate}`,
+          )
+          .join(" and "),
+      );
+    }
+    console.log(
+      `Once both had arrived the two were never more than ${Math.round(furthestApart)} ms apart:\n  ${readings.join("\n  ")}`,
+    );
+    expect(furthestApart).toBeLessThan(IN_STEP_MS);
+
+    for (const viewer of [page, second]) {
+      expect(await playback(viewer)).toBe("playing");
+      expect(await errors(viewer)).toEqual([]);
+    }
+  });
 
 test("a picture that waited for the stream catches up once it is back", async ({
   page,
