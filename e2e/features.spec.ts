@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { channelAt, useHarness, type Channel } from "./helpers/harness";
 import {
   channelRow,
@@ -20,6 +20,15 @@ const harness = useHarness();
 
 // Tuning takes a few seconds, and each test tunes two channels.
 test.describe.configure({ timeout: 120_000 });
+
+/** Browsers a test opened for another viewer. */
+const others: BrowserContext[] = [];
+// Closed only once the harness has looked for a frozen WebKit page among
+// every page still open (issue 208). Closed in the test, a friend's page
+// that froze was never seen, and the test was not tried again.
+test.afterEach(async () => {
+  await Promise.all(others.splice(0).map((context) => context.close()));
+});
 
 /** A channel's row header in the guide: its number, then its name. */
 const rowName = ({ number, name }: Channel) =>
@@ -115,57 +124,54 @@ test("two viewers on a channel are counted on both pages, and the guide changes 
 }) => {
   const first = channelAt(harness, 0);
   const other = await browser.newContext();
+  others.push(other);
   harness.follow(other);
-  try {
-    const friend = await other.newPage();
-    // Side by side: the second joins the channel the first is tuning.
-    await Promise.all(
-      [page, friend].map(async (viewer) => {
-        await viewer.goto(harness.link);
-        await expectWatching(viewer, first);
-      }),
-    );
+  const friend = await other.newPage();
+  // Side by side: the second joins the channel the first is tuning.
+  await Promise.all(
+    [page, friend].map(async (viewer) => {
+      await viewer.goto(harness.link);
+      await expectWatching(viewer, first);
+    }),
+  );
 
-    const count = (on: Page, viewers: number) =>
-      on.getByRole("button", { name: `${viewers} watching` });
-    await expect(count(page, 2)).toBeVisible();
-    await expect(count(friend, 2)).toBeVisible();
+  const count = (on: Page, viewers: number) =>
+    on.getByRole("button", { name: `${viewers} watching` });
+  await expect(count(page, 2)).toBeVisible();
+  await expect(count(friend, 2)).toBeVisible();
 
-    // G opens the guide. Choosing what is on now on another channel changes
-    // to it.
-    const watched = watchRequests(page, harness.homeServer.url);
-    await page.keyboard.press("g");
-    const guide = page.getByRole("dialog", { name: "Guide" });
-    await expect(guide).toBeVisible();
-    // Not every channel has something on in the guide.
-    const programme = page.getByRole("button", { disabled: false });
-    const row = guide
-      .getByRole("row")
-      .filter({ has: programme })
-      .filter({ hasNot: page.getByRole("rowheader", { name: rowName(first) }) })
-      .first();
-    const header = (await row.getByRole("rowheader").textContent()) ?? "";
-    const next = harness.channels.find((channel) =>
-      rowName(channel).test(header),
-    );
-    if (!next) throw new Error(`No channel is listed as ${header}`);
-    const onNow = row.getByRole("button", { disabled: false });
-    const title = await onNow.textContent();
-    await onNow.click();
-    await expect(
-      tuningScreen(page).getByText(`Tuning ${next.name}, ${title}`),
-    ).toBeVisible();
-    await expectWatching(page, next);
-    expect(watched).toEqual([next.number]);
+  // G opens the guide. Choosing what is on now on another channel changes
+  // to it.
+  const watched = watchRequests(page, harness.homeServer.url);
+  await page.keyboard.press("g");
+  const guide = page.getByRole("dialog", { name: "Guide" });
+  await expect(guide).toBeVisible();
+  // Not every channel has something on in the guide.
+  const programme = page.getByRole("button", { disabled: false });
+  const row = guide
+    .getByRole("row")
+    .filter({ has: programme })
+    .filter({ hasNot: page.getByRole("rowheader", { name: rowName(first) }) })
+    .first();
+  const header = (await row.getByRole("rowheader").textContent()) ?? "";
+  const next = harness.channels.find((channel) =>
+    rowName(channel).test(header),
+  );
+  if (!next) throw new Error(`No channel is listed as ${header}`);
+  const onNow = row.getByRole("button", { disabled: false });
+  const title = await onNow.textContent();
+  await onNow.click();
+  await expect(
+    tuningScreen(page).getByText(`Tuning ${next.name}, ${title}`),
+  ).toBeVisible();
+  await expectWatching(page, next);
+  expect(watched).toEqual([next.number]);
 
-    // Still two in all, now one on each channel.
-    await expect(count(page, 2)).toBeVisible();
-    const drawer = await openChannels(friend);
-    const onChannel = (channel: Channel) =>
-      channelRow(drawer, channel).getByText(/^\d+ watching$/);
-    await expect(onChannel(first)).toHaveText("1 watching");
-    await expect(onChannel(next)).toHaveText("1 watching");
-  } finally {
-    await other.close();
-  }
+  // Still two in all, now one on each channel.
+  await expect(count(page, 2)).toBeVisible();
+  const drawer = await openChannels(friend);
+  const onChannel = (channel: Channel) =>
+    channelRow(drawer, channel).getByText(/^\d+ watching$/);
+  await expect(onChannel(first)).toHaveText("1 watching");
+  await expect(onChannel(next)).toHaveText("1 watching");
 });
