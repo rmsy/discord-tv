@@ -138,7 +138,7 @@ function useTopmostKeys(
       const opener = target.closest('[aria-expanded="true"]');
       const controls = opener?.getAttribute("aria-controls");
       if (opener && (!controls || controls === id)) return;
-      if (close() && modal && event.button === 0) swallowNextClick();
+      if (close() && modal) swallowNextClick(event);
     }
 
     function onFocusIn(event: FocusEvent) {
@@ -164,17 +164,23 @@ function useTopmostKeys(
 /** How long after a press lifts its click may still come. */
 const CLICK_AFTER_LIFT_MS = 1000;
 
+/** Ends the wait for the click being kept from the page, if any. */
+let endWait: (() => void) | undefined;
+
 /**
- * Keeps the click that ends a press from the control under it. A press
- * outside closes the overlay as it goes down, so a press that outlasts the
- * overlay's leaving fade lifts, and clicks, where nothing covers the page.
+ * Keeps the click that ends a primary press from the control under it. A
+ * press outside closes the overlay as it goes down, so a press that outlasts
+ * the overlay's leaving fade lifts, and clicks, where nothing covers the page.
  *
  * Listeners on the document that heard the click on the way down before
  * this one still hear it. What comes next without a click, a new press, a
  * key or a scroll that took the press over, ends the wait, and so does a
- * press that lifted a while ago with no click after it.
+ * press that lifted a while ago with no click after it. Call it from the
+ * press's `pointerdown`; called again for the same press, it waits once.
  */
-function swallowNextClick() {
+export function swallowNextClick(press: PointerEvent) {
+  if (press.button !== 0) return;
+  endWait?.();
   const waiting = new AbortController();
   const options = { capture: true, signal: waiting.signal };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -182,6 +188,7 @@ function swallowNextClick() {
     clearTimeout(timer);
     waiting.abort();
   };
+  endWait = stop;
   document.addEventListener(
     "click",
     (event) => {
@@ -197,6 +204,7 @@ function swallowNextClick() {
   document.addEventListener(
     "pointerup",
     () => {
+      clearTimeout(timer);
       timer = setTimeout(stop, CLICK_AFTER_LIFT_MS);
     },
     options,
