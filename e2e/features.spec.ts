@@ -10,7 +10,6 @@ import {
   hlsRequests,
   openChannels,
   readPicture,
-  tuningScreen,
   watchRequests,
 } from "./helpers/page";
 
@@ -162,12 +161,10 @@ test("two viewers on a channel are counted on both pages, and the guide changes 
     rowName(channel).test(header),
   );
   if (!next) throw new Error(`No channel is listed as ${header}`);
-  const onNow = row.getByRole("button", { disabled: false });
-  const title = await onNow.textContent();
-  await onNow.click();
-  await expect(
-    tuningScreen(page).getByText(`Tuning ${next.name}, ${title}`),
-  ).toBeVisible();
+  // Not its title on the tuning screen: a programme that ends as it tunes
+  // gives way to the next there.
+  await row.getByRole("button", { disabled: false }).click();
+  await expectTuning(page, next);
   await expectWatching(page, next);
   expect(watched).toEqual([next.number]);
 
