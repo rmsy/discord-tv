@@ -241,7 +241,7 @@ function screenOf(live: Live): ScreenState | null {
   return {
     access: "granted",
     now,
-    channels: live.channels,
+    channels: movedOnTo(live.channels, now),
     viewers: live.viewers,
     availability: live.availability,
     remembered: { volume: remembered.volume, favorites: remembered.favorites },
@@ -280,6 +280,26 @@ function retryOf({ stillWatching }: Live): WatchRequest["retry"] {
 /** The contract's refusals the viewer is shown, and "could not be tuned" for the rest. */
 function tuneFailureOf(error: Refusal): TuneFailure {
   return tuneFailureSchema.safeParse(error).data ?? { error: "tune_failed" };
+}
+
+/**
+ * What is on now and next at `at`. A programme can end a minute before the
+ * list is asked for again, and in that minute the one after it is on: the
+ * guide says so by the clock, and so does every other screen.
+ */
+function movedOnTo(channels: ChannelNowNext[], at: Timestamp) {
+  const moved = channels.map((channel) => {
+    const { now, next } = channel;
+    if (now && at < now.endsAt) return channel;
+    if (!next || at < next.startsAt) {
+      return now ? { ...channel, now: null } : channel;
+    }
+    return { ...channel, now: at < next.endsAt ? next : null, next: null };
+  });
+  // Unchanged until a programme ends.
+  return moved.every((channel, i) => channel === channels[i])
+    ? channels
+    : moved;
 }
 
 /** When what is on now and next has to be asked for again. */
