@@ -113,7 +113,7 @@ The dev Mac is a MacBook Pro with an M2 Max (12 cores, 64 GB) on macOS 27.2.1, w
 What the numbers mean:
 
 - **Four channels are easy for the dev Mac** with either encoder: the hardware encoder used under a tenth of it, and x264 about a quarter.
-- **Upload is the limit, not the Mac.** Every viewer downloads their own copy of the stream, about 6 Mbit/s with the hardware encoder. Ten viewers need about 60 Mbit/s of the home upload.
+- **Upload is the limit, not the Mac.** Every viewer downloads their own copy of the stream, about 6 Mbit/s with the hardware encoder. Ten viewers need about 60 Mbit/s of the home upload, and 100 Mbit/s carries about 16. There is no limit on viewers: past what the upload carries, everyone's picture may stall (decided 9 December, issue 292).
 - **Delay behind live.** The page plays 8.0 seconds behind the home server's clock. ffmpeg writes each piece of picture 1.0 to 1.3 seconds before that clock says it ends (0.2 to 1.1 s with x264), so the picture is about 9.2 seconds behind the moment the Mac encoded it, plus whatever the broadcast and the HDHomeRun add. Not yet compared with the HDHomeRun app side by side.
 - **The first viewer of a channel** starts about 3 seconds behind the server's clock rather than 8, and plays slightly slow for about 50 seconds until it is 8 behind. A viewer joining a channel already on settles in about 8 seconds.
 
