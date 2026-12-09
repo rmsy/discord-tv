@@ -10,6 +10,28 @@ import type { Failure } from "./outcome";
 /** What counts as interaction (T6): a key, a click or tap, or the pointer moving. */
 const INTERACTIONS = ["keydown", "pointerdown", "pointermove"] as const;
 
+/**
+ * Calls `listener` at each interaction that counts (T6), until `signal`
+ * aborts. While "Still watching?" is showing, which is from `asksAt()` on
+ * this browser's clock, none does: only "Keep watching" counts then.
+ */
+export function onInteraction(
+  listener: () => void,
+  asksAt: () => Timestamp,
+  signal: AbortSignal,
+) {
+  const counted = () => {
+    if (Date.now() < asksAt()) listener();
+  };
+  for (const type of INTERACTIONS) {
+    window.addEventListener(type, counted, {
+      capture: true,
+      passive: true,
+      signal,
+    });
+  }
+}
+
 export interface HeartbeatOptions {
   client: Pick<HomeServerClient, "heartbeat">;
   /** `sessionId` from the watch answer. */
@@ -54,6 +76,13 @@ export interface Heartbeat {
    * even if the server sends the same two again.
    */
   keepWatching(): void;
+  /**
+   * True when the viewer has interacted since the last heartbeat the server
+   * answered, so the server may not have heard of it. A heartbeat called off
+   * in flight counts as unheard. It is still true after `stop()`, for
+   * whatever starts next to report.
+   */
+  unreported(): boolean;
   /** Call when the channel closes. No handler is called after this. */
   stop(): void;
 }
@@ -82,6 +111,8 @@ export function startHeartbeat({
   /** `keepWatching()` was pressed while a heartbeat was in flight. */
   let sendAgain = false;
   let interacted = false;
+  /** What the heartbeat in flight reports, until it is answered. */
+  let reporting = false;
   /**
    * The two moments as the server last sent them, until `keepWatching()`.
    * While the server sends the same two, the first reading of them stands,
@@ -121,12 +152,16 @@ export function startHeartbeat({
     // Cleared now, so interaction during the flight counts toward the next.
     const carried = interacted;
     interacted = false;
+    reporting = carried;
 
     const outcome = await client.heartbeat(
       { sessionId, interacted: carried },
       { signal: stopping.signal },
     );
     if (stopping.signal.aborted) return;
+    reporting = false;
+    // The server never heard it, so it is still to report.
+    if (!outcome.ok) interacted ||= carried;
 
     try {
       if (outcome.ok) {
@@ -142,8 +177,6 @@ export function startHeartbeat({
         stop();
         onSessionEnded(Date.now() >= stopsAt ? "idle" : "lost");
       } else {
-        // The server never heard it, so the next heartbeat still reports it.
-        interacted ||= carried;
         onFailure?.(outcome.failure);
       }
     } catch (error) {
@@ -175,16 +208,11 @@ export function startHeartbeat({
     clearTimeout(timer);
   }
 
-  for (const type of INTERACTIONS) {
-    window.addEventListener(
-      type,
-      () => {
-        // While "Still watching?" is showing, only `keepWatching()` counts.
-        if (Date.now() < asksAt) interacted = true;
-      },
-      { capture: true, passive: true, signal: stopping.signal },
-    );
-  }
+  onInteraction(
+    () => (interacted = true),
+    () => asksAt,
+    stopping.signal,
+  );
   timer = setTimeout(() => void send(), intervalMs);
 
   return {
@@ -199,6 +227,7 @@ export function startHeartbeat({
       if (inFlight) sendAgain = true;
       else void send();
     },
+    unreported: () => interacted || reporting,
     stop,
   };
 }

@@ -483,6 +483,46 @@ test("a clock set back does not hold the next heartbeat up", async () => {
   expect(heartbeat).toHaveBeenCalledTimes(3);
 });
 
+test("says whether there is interaction the server has not heard of", async () => {
+  const { running, interact } = start(
+    () => new Promise((resolve) => setTimeout(() => resolve(answer()), 3_000)),
+  );
+  expect(running.unreported()).toBe(false);
+
+  interact();
+  expect(running.unreported()).toBe(true);
+  // Reported, but not answered yet.
+  await beats();
+  expect(running.unreported()).toBe(true);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(running.unreported()).toBe(false);
+
+  // Still said after stopping, even of the heartbeat it called off.
+  interact();
+  await vi.advanceTimersByTimeAsync(intervalMs - 3_000);
+  running.stop();
+  expect(running.unreported()).toBe(true);
+});
+
+test("interaction a dropped session never heard of is still unreported", async () => {
+  const { running, interact, onSessionEnded } = start(() => unknownSession);
+
+  interact();
+  await beats();
+
+  expect(onSessionEnded).toHaveBeenCalledWith("lost");
+  expect(running.unreported()).toBe(true);
+});
+
+test('interaction while "Still watching?" is showing is not unreported', async () => {
+  const { running, interact } = start(() => answer(0, -1_000));
+
+  await beats();
+  interact();
+
+  expect(running.unreported()).toBe(false);
+});
+
 test("stops when the channel closes", async () => {
   const { heartbeat, running, interact, reported } = start();
   await beats();

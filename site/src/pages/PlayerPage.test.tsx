@@ -804,6 +804,63 @@ describe("Still watching?", () => {
     expect(title()).toHaveTextContent("Friday Night Football");
   });
 
+  it.each([
+    ["the heartbeat had not reported", -1],
+    ["while the page waits to ask again", 1000],
+    ["while the channel is being asked for again", 3000],
+  ])(
+    "counts interaction %s when the page asks again by itself",
+    async (_, movesAt) => {
+      const asksAt = NOW + IDLE_MS;
+      const moves = () => fireEvent.pointerMove(document.body);
+      await watching("7.1");
+      // Just after a heartbeat, so the next is 10 seconds off.
+      await pass(IDLE_MS - 25_000);
+      if (movesAt < 0) moves();
+      await video.stops("ended");
+      if (movesAt >= 0) {
+        await pass(movesAt);
+        moves();
+      }
+      await pass(3000 - Math.max(movesAt, 0));
+
+      expect(server.asked[0]?.request.retry).toEqual({
+        asksInMs: asksAt - Date.now(),
+      });
+      await server.answers();
+      await video.plays();
+      // The first heartbeat reports it at once, so the idle time starts again.
+      expect(server.client.heartbeat).toHaveBeenLastCalledWith(
+        { sessionId, interacted: true },
+        expect.anything(),
+      );
+      await pass(2 * MINUTE);
+      expect(asking()).toBeNull();
+      expect(title()).toHaveTextContent("Friday Night Football");
+    },
+  );
+
+  it("counts only Keep watching while it shows and the page asks again", async () => {
+    const stopsAt = NOW + IDLE_MS + GRACE_MS;
+    await watching("7.1");
+    await pass(IDLE_MS + 10_000);
+    await video.stops("ended");
+    fireEvent.pointerMove(document.body);
+    await pass(3000);
+    fireEvent.pointerMove(document.body);
+    server.client.heartbeat.mockClear();
+    await server.answers();
+    await video.plays();
+
+    expect(server.client.heartbeat).not.toHaveBeenCalledWith(
+      { sessionId, interacted: true },
+      expect.anything(),
+    );
+    expect(asking()).toBeVisible();
+    await pass(stopsAt - Date.now());
+    expect(title()).toBeNull();
+  });
+
   it("starts again from a channel the viewer picks", async () => {
     await watching("7.1");
     await pass(IDLE_MS);
