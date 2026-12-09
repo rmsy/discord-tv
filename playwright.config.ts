@@ -10,6 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const SPEC_SECONDS: Record<string, number> = {
   "videoEngine.spec.ts": 107,
+  "viewerSync.spec.ts": 79,
   "watch.spec.ts": 68,
   "smallWindows.spec.ts": 57,
   "features.spec.ts": 48,
