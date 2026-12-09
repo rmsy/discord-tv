@@ -1,6 +1,7 @@
 // The size of what a finger is asked to hit: 44 by 44 pixels at least.
 //
 //     expect(tooSmall(await page.evaluate(touchTargets))).toEqual([]);
+import { withChecks } from "./seen";
 
 interface Target {
   /** Its label or its words, cut short. */
@@ -14,8 +15,8 @@ interface Target {
  * press, with the size it is drawn at. One drawn at no size at all is too
  * small, not hidden; one behind an open prompt cannot be pressed.
  */
-export function touchTargets(): Target[] {
-  return Array.from(
+export const touchTargets = withChecks(({ named }): Target[] =>
+  Array.from(
     document.querySelectorAll(
       'button, a[href], input, [role="button"], [role="link"], [role="tab"], [role="slider"]',
     ),
@@ -27,12 +28,9 @@ export function touchTargets(): Target[] {
     )
     .map((target) => {
       const { width, height } = target.getBoundingClientRect();
-      const name = (target.getAttribute("aria-label") ?? target.textContent)
-        ?.trim()
-        .slice(0, 30);
-      return { name: name ?? "", width, height };
-    });
-}
+      return { name: named(target), width, height };
+    }),
+);
 
 /** Those under 44 by 44 pixels, the least a finger can be asked to hit, in words. */
 export const tooSmall = (targets: Target[]) =>

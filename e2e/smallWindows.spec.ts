@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { frames } from "../site/src/dev/frames";
 import { useDevServer } from "./helpers/devServer";
 import { GALLERY, sceneAddresses, sceneOf, showScene } from "./helpers/scenes";
-import { evaluateWithSeen, type Seen } from "./helpers/seen";
+import { withChecks, type Box, type Checks } from "./helpers/seen";
 
 // A window on a computer keeps the desktop layout however small it is (D31),
 // so every scene must still fit one. Only a real browser lays a page out, so
@@ -33,7 +33,7 @@ for (const { name, width, height } of windows) {
 
     for (const address of await sceneAddresses(page, devServer.origin)) {
       const found = await showScene(page, address, () =>
-        evaluateWithSeen(page, unreachable),
+        page.evaluate(withChecks(unreachable)),
       );
       problems.push(
         ...found.map((problem) => `${sceneOf(address)}: ${problem}`),
@@ -58,7 +58,7 @@ for (const { name, width, height } of windows) {
  * under it is not looked at. Anything less lying over a part of the screen
  * is two parts that do not fit together.
  */
-function unreachable(seen: Seen): string[] {
+function unreachable({ seen, covered, named }: Checks): string[] {
   const problems: string[] = [];
   const page = document.scrollingElement ?? document.documentElement;
   if (page.scrollWidth > page.clientWidth) {
@@ -67,7 +67,6 @@ function unreachable(seen: Seen): string[] {
     );
   }
 
-  type Box = { left: number; top: number; right: number; bottom: number };
   const intersect = (a: Box, b: Box): Box => ({
     left: Math.max(a.left, b.left),
     top: Math.max(a.top, b.top),
@@ -99,35 +98,10 @@ function unreachable(seen: Seen): string[] {
       : null;
   };
 
-  const shown = (element: Element) =>
-    !element.closest("[inert]") && seen(element);
-
-  /** Whether what is at this point of the window hides `element` on purpose. */
-  const coveredAt = (element: Element, x: number, y: number) => {
-    for (
-      let at = document.elementFromPoint(x, y);
-      at && at !== document.body;
-      at = at.parentElement
-    ) {
-      const box = at.getBoundingClientRect();
-      if (
-        box.left <= 0 &&
-        box.top <= 0 &&
-        box.right >= innerWidth &&
-        box.bottom >= innerHeight &&
-        getComputedStyle(at).pointerEvents !== "none"
-      ) {
-        return !at.contains(element);
-      }
-    }
-    return false;
-  };
   const middle = (box: Box) =>
     [(box.left + box.right) / 2, (box.top + box.bottom) / 2] as const;
-  const named = (element: Element) =>
-    (element.getAttribute("aria-label") ?? element.textContent ?? "")
-      .trim()
-      .slice(0, 30);
+  const shown = (element: Element) =>
+    !element.closest("[inert]") && seen(element);
 
   // Each line of text, as far as it is seen. This comes before the
   // controls are scrolled into view, which slides some under others.
@@ -146,7 +120,7 @@ function unreachable(seen: Seen): string[] {
     for (const line of range.getClientRects()) {
       // A line box can be taller than the glyphs its element makes room for.
       const box = showing(element, intersect(line, own));
-      if (box && !coveredAt(element, ...middle(box))) {
+      if (box && !covered(element, box)) {
         lines.push({ element, text: text.slice(0, 30), box });
       }
     }
@@ -170,7 +144,7 @@ function unreachable(seen: Seen): string[] {
       problems.push(`"${named(control)}" is out of the window`);
       continue;
     }
-    if (coveredAt(control, ...middle(box))) continue;
+    if (covered(control, box)) continue;
 
     // A programme can be wider than the timeline showing it, and slide under
     // the channel names, so a few points across the control are tried.

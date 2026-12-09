@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { useDevServer } from "./helpers/devServer";
+import { GALLERY, sceneAddress, settle } from "./helpers/scenes";
 
 // The player's chrome is drawn over the channel drawer, so that its top bar
 // stays usable there. Its two shades must not come with it: they belong
@@ -9,17 +10,16 @@ import { useDevServer } from "./helpers/devServer";
 // It looks at a fixture scene, which is a development page: the built site
 // does not have it, and this file starts the site's dev server to reach it.
 
-/** The drawer open on a lineup long enough to run under the bottom shade. */
-const SCENE = "/src/dev/scene.html?scene=fullLineupDrawer";
 const HEIGHT = 800;
 
-const devServer = useDevServer(SCENE);
+const devServer = useDevServer(GALLERY);
 
 test("the chrome's shades do not dim the last row of the channel drawer", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: HEIGHT });
-  await page.goto(devServer.origin + SCENE);
+  // The drawer open on a lineup long enough to run under the bottom shade.
+  await page.goto(sceneAddress(devServer.origin, "fullLineupDrawer"));
   const drawer = page.getByRole("dialog", { name: "Channels" });
 
   // A row is named from its channel number on. Its star is "Favorite 68.8".
@@ -33,7 +33,7 @@ test("the chrome's shades do not dim the last row of the channel drawer", async 
   // The chrome is showing, and its bottom block with it.
   await expect(page.getByRole("group", { name: "Controls" })).toBeVisible();
 
-  await page.evaluate(() => document.fonts.ready);
+  await settle(page);
   // Under that shade its white text would come out at about 40.
   expect(await whitest(page, row)).toBeGreaterThan(200);
 });
