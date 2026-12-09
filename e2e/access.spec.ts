@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { useHarness } from "./helpers/harness";
+import { channelAt, useHarness } from "./helpers/harness";
 import { expectTuning, watchRequests } from "./helpers/page";
 
 // The two ways the page cannot show TV: a link that does not let the viewer
@@ -35,8 +35,7 @@ test("with the home server off the page names who to ask, and Check now finds it
   const { contactName } = (await (
     await fetch(`${harness.site}/config`)
   ).json()) as { contactName: string };
-  const [first] = harness.channels;
-  if (!first) throw new Error("The home server lists no channels");
+  const first = channelAt(harness, 0);
 
   await harness.homeServer.stop();
   await page.goto(harness.link);

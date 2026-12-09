@@ -168,7 +168,10 @@ export interface FakeDeviceControls {
   guideRequests(): GuideRequest[];
   /** What `status.json` says now. */
   tuners(): TunerStatus[];
-  /** Undoes every control above. Streams that are playing keep playing. */
+  /**
+   * Undoes every control above, the guide back to the time it started with.
+   * Streams that are playing keep playing.
+   */
   reset(): void;
 }
 
@@ -206,6 +209,11 @@ export interface FakeDeviceOptions {
   port?: number;
   /** The port for streams. Defaults to a free one. */
   streamPort?: number;
+  /**
+   * Where the guide starts, as `setGuideTime` takes it, and where `reset`
+   * puts it back. Defaults to the time the fixture was downloaded.
+   */
+  guideTime?: string;
 }
 
 interface TunerUse {
@@ -307,6 +315,19 @@ function loadStreams(): Promise<Streams> {
   return streams;
 }
 
+/**
+ * How far to move the guide so it reads as if downloaded at `time`: whole
+ * half hours, so programmes still start on the hour and half hour.
+ */
+function guideShift(time: string): number {
+  const ms = Date.parse(time);
+  if (Number.isNaN(ms)) throw new Error(`Not a time: ${time}`);
+  return (
+    (Math.floor(ms / HALF_HOUR) - Math.floor(GUIDE_DOWNLOADED / HALF_HOUR)) *
+    HALF_HOUR
+  );
+}
+
 export class FakeDevice implements FakeDeviceControls {
   readonly #device = createServer();
   readonly #streamServer = createServer();
@@ -325,11 +346,14 @@ export class FakeDevice implements FakeDeviceControls {
   #deviceAuth = DISCOVER.DeviceAuth;
   #rotations = 0;
   #guideFailing = false;
-  #guideShiftMs = 0;
+  /** Where `reset` puts the guide back: the guide time it started with. */
+  readonly #startGuideShiftMs: number;
+  #guideShiftMs: number;
   #guideRequests: GuideRequest[] = [];
 
-  private constructor(streams: Streams) {
+  private constructor(streams: Streams, guideShiftMs: number) {
     this.#streams = streams;
+    this.#startGuideShiftMs = this.#guideShiftMs = guideShiftMs;
     // A request the fake cannot read is not found. It must not end the test.
     this.#device.on("request", (req, res) => {
       this.#answer(req, res).catch(() => refuse(res, 404));
@@ -345,9 +369,12 @@ export class FakeDevice implements FakeDeviceControls {
 
   /** Use `startFakeDevice`. */
   static async start(options: FakeDeviceOptions): Promise<FakeDevice> {
+    // Before the streams, so a time it cannot read stops it at once.
+    const guideShiftMs =
+      options.guideTime === undefined ? 0 : guideShift(options.guideTime);
     // Both servers have their handlers before either is listening, so no
     // request can arrive too early to be answered.
-    const fake = new FakeDevice(await loadStreams());
+    const fake = new FakeDevice(await loadStreams(), guideShiftMs);
     const port = async (server: Server, port = 0) => {
       server.listen(port, "127.0.0.1");
       await once(server, "listening");
@@ -461,12 +488,7 @@ export class FakeDevice implements FakeDeviceControls {
   }
 
   setGuideTime(time: string): void {
-    const ms = Date.parse(time);
-    if (Number.isNaN(ms)) throw new Error(`Not a time: ${time}`);
-    // Whole half hours, so programmes still start on the hour and half hour.
-    this.#guideShiftMs =
-      (Math.floor(ms / HALF_HOUR) - Math.floor(GUIDE_DOWNLOADED / HALF_HOUR)) *
-      HALF_HOUR;
+    this.#guideShiftMs = guideShift(time);
   }
 
   guideRequests(): GuideRequest[] {
@@ -504,7 +526,7 @@ export class FakeDevice implements FakeDeviceControls {
     this.#deviceAuth = DISCOVER.DeviceAuth;
     this.#rotations = 0;
     this.#guideFailing = false;
-    this.#guideShiftMs = 0;
+    this.#guideShiftMs = this.#startGuideShiftMs;
     this.#guideRequests = [];
   }
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bearer, useHarness, type Channel } from "./helpers/harness";
+import { bearer, channelAt, useHarness, type Channel } from "./helpers/harness";
 import {
   channelRow,
   expectWatching,
@@ -16,12 +16,7 @@ const harness = useHarness();
 test.describe.configure({ timeout: 120_000 });
 
 /** The channel at this place in the home server's list. */
-function channel(index: number): Channel {
-  const found = harness.channels[index];
-  if (!found)
-    throw new Error(`The home server lists ${index} channels or fewer`);
-  return found;
-}
+const channel = (index: number) => channelAt(harness, index);
 
 /** "9.1 isn't available right now", over the page. */
 const unavailable = (page: Page, { number }: Channel) =>

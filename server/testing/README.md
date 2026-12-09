@@ -176,7 +176,7 @@ The end to end tests cannot import server code, so they run the fake as a proces
 cd server && node --import tsx testing/main.ts
 ```
 
-It prints one line of JSON with the four addresses above and stops on SIGINT or SIGTERM. Start it with `node` as shown: behind `pnpm exec` the signal may never reach it. `--port` and `--stream-port` fix the ports.
+It prints one line of JSON with the four addresses above and stops on SIGINT or SIGTERM. Start it with `node` as shown: behind `pnpm exec` the signal may never reach it. `--port` and `--stream-port` fix the ports. `--guide-time` starts the guide at a time of its own, as `setGuideTime` does, and `reset` keeps it: `--guide-time "$(date -u +%FT%TZ)"` gives a guide that is on now, whatever the date.
 
 Every control below is also a `POST` to `controlUrl`, with the control's name and arguments as JSON:
 
@@ -202,7 +202,7 @@ await fetch(controlUrl, {
 | `setGuideTime(time)`                             | Moves the guide's four hours so they read as if downloaded at `time`                                 |
 | `guideRequests()`                                | Every guide download so far, with the `DeviceAuth` it carried and the status it got                  |
 | `tuners()`                                       | What `status.json` says now                                                                          |
-| `reset()`                                        | Undoes all of the above. Streams that are playing keep playing                                       |
+| `reset()`                                        | Undoes all of the above, the guide back to its start time. Streams that are playing keep playing     |
 
 All four tuners are in use when four streams are open, or four tuners are taken at home, or any mix. The next stream request then gets `805 All Tuners In Use` at once.
 

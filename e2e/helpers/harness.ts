@@ -106,15 +106,40 @@ export interface Harness {
   stop: () => Promise<void>;
 }
 
+/**
+ * The channel at this place in the home server's list, counted from 0.
+ *
+ * @throws When the list is too short.
+ */
+export function channelAt(
+  { channels }: Pick<Harness, "channels">,
+  index: number,
+): Channel {
+  const found = channels[index];
+  if (!found) {
+    throw new Error(
+      `The home server lists no channel at ${index}: it has ${channels.length}`,
+    );
+  }
+  return found;
+}
+
 /** The passcode as the contract sends it in a header. */
 export const bearer = (passcode: string) => ({
   Authorization: `Bearer ${encodeURIComponent(passcode)}`,
 });
 
-/** Runs the fake device and reads the addresses it prints once it is ready. */
+/**
+ * Runs the fake device and reads the addresses it prints once it is ready.
+ * Its guide is moved to now, and stays there whatever a test does, so that
+ * something is on whatever the date.
+ */
 async function startFakeDevice() {
   // Its first start on a machine makes the sample streams.
-  const fake = run("server", ["--import", "tsx", "testing/main.ts"]);
+  const fake = run("server", [
+    ...["--import", "tsx", "testing/main.ts"],
+    ...["--guide-time", new Date().toISOString()],
+  ]);
   const addresses = await until("The fake device", fake, () => {
     // A warning may come before it, so not simply the first line.
     const line = fake
@@ -202,8 +227,11 @@ export async function startHarness(
     }
 
     let homeServer: Running | null = null;
-    /** Starts one and gives the channels it lists. */
-    const startHomeServer = async (): Promise<Channel[]> => {
+    /**
+     * Starts one and gives the channels it lists. The first start downloads
+     * the guide, and is not ready until it has. Later ones read it back.
+     */
+    const startHomeServer = async (first = false): Promise<Channel[]> => {
       const started = run("server", ["--import", "tsx", "index.ts"], {
         PASSCODE: passcode,
         DEVICE_URL: device.url,
@@ -221,16 +249,27 @@ export async function startHarness(
       // Its own word that it is listening, and then what the page asks
       // first, where the page will look. The answer alone could be a home
       // server left over on the port, with this one unable to start.
-      const listed = await until("The home server", started, () =>
-        started.said().includes('"event":"listening"')
+      const listed = await until("The home server", started, () => {
+        const said = started.said();
+        // It would try again only minutes later.
+        if (first && said.includes('"event":"guide_download_failed"')) {
+          throw new Error(
+            `The home server could not download the guide:\n${said.slice(-2000)}`,
+          );
+        }
+        const ready =
+          said.includes('"event":"listening"') &&
+          (!first || said.includes('"event":"guide_downloaded"'));
+        return ready
           ? answers(`${homeServerUrl}/channels`, { headers: bearer(passcode) })
-          : undefined,
-      );
+          : undefined;
+      });
       const { channels } = (await listed.json()) as { channels?: Channel[] };
       if (!Array.isArray(channels)) {
         throw new Error(`${homeServerUrl}/channels did not list the channels`);
       }
-      return channels;
+      // What is on changes as the clock goes, and is not the channel.
+      return channels.map(({ number, name }) => ({ number, name }));
     };
     const stopHomeServer = async () => {
       await homeServer?.stop();
@@ -238,7 +277,7 @@ export async function startHarness(
     // It is the last started, so the first stopped: its ffmpegs go while the
     // device they read from is still there.
     stops.push(stopHomeServer);
-    const channels = await startHomeServer();
+    const channels = await startHomeServer(true);
 
     /** Each a viewer's session id, once the home server has answered. */
     const viewers: Promise<string | undefined>[] = [];
@@ -360,10 +399,11 @@ export function useHarness(options: HarnessOptions = {}): Harness {
     );
     if (!started) return;
     await started.leaveAll();
-    // The next test starts from a home server that is running and a device
-    // as it first was, whatever this one did to either.
-    await started.homeServer.start();
+    // The next test starts from a device as it first was and a home server
+    // that is running, whatever this one did to either. The device first, so
+    // a home server that starts on it finds the guide it started with.
     await started.device.control("reset");
+    await started.homeServer.start();
   });
 
   test.afterAll(() => started?.stop());

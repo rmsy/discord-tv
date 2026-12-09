@@ -1,11 +1,23 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
-import { bearer, HOME_SERVER_PORT, startHarness, useHarness } from "./harness";
+import {
+  bearer,
+  channelAt,
+  HOME_SERVER_PORT,
+  startHarness,
+  useHarness,
+} from "./harness";
 import { expectWatching } from "./page";
 
 // The parts of the harness that the main path (e2e/watch.spec.ts) does not
 // lean on, checked here so that the specs that do find them working.
+
+/** A programme as `/channels` and `/guide` give it, times in milliseconds. */
+interface Programme {
+  startsAt: number;
+  endsAt: number;
+}
 
 /** For a test that opens no page. */
 const ONE_BROWSER = "No page is opened, so one browser is enough.";
@@ -21,8 +33,7 @@ test.describe("as it starts by itself", () => {
 
   test("takes every viewer it noted off their channel", async ({ page }) => {
     test.setTimeout(90_000);
-    const [first] = harness.channels;
-    if (!first) throw new Error("The home server lists no channel");
+    const first = channelAt(harness, 0);
     await page.goto(harness.link);
     await expectWatching(page, first);
     expect(await tunersInUse()).toEqual([first.number]);
@@ -52,25 +63,65 @@ test.describe("as it starts by itself", () => {
   });
 
   test("lets a test leave the home server stopped and the device changed", async () => {
-    const [first] = harness.channels;
-    await harness.device.control("useAtHome", first?.number);
+    await harness.device.control("useAtHome", channelAt(harness, 0).number);
+    await harness.device.control("setGuideTime", "2027-01-01T00:00:00Z");
     await harness.homeServer.stop();
   });
 
-  test("and gives the next test both as they first were", async ({
+  test("and gives the next test both as they first were, with a guide on now", async ({
     request,
   }) => {
-    const answer = await request.get(`${harness.homeServer.url}/channels`, {
-      headers: bearer(harness.passcode),
-    });
+    const { url } = harness.homeServer;
+    const headers = bearer(harness.passcode);
+    const now = Date.now();
+    const onNow = ({ startsAt, endsAt }: Programme) =>
+      startsAt <= now && now < endsAt;
+
+    const answer = await request.get(`${url}/channels`, { headers });
     expect(answer.status()).toBe(200);
     expect(await tunersInUse()).toEqual([]);
+    // Whatever the date: the fake's guide was moved to the harness's start.
+    const { channels } = (await answer.json()) as {
+      channels: { now: Programme | null }[];
+    };
+    expect(channels.some(({ now: on }) => on !== null && onNow(on))).toBe(true);
+    const guide = await request.get(`${url}/guide?from=${now}&to=${now + 1}`, {
+      headers,
+    });
+    const { channels: rows } = (await guide.json()) as {
+      channels: { programmes: Programme[] }[];
+    };
+    expect(rows.some(({ programmes }) => programmes.some(onNow))).toBe(true);
+
+    // And the device's guide is back at that time, should it be downloaded
+    // again.
+    const { DeviceAuth } = (await (
+      await request.get(`${harness.device.url}/discover.json`)
+    ).json()) as { DeviceAuth: string };
+    const xmltv = await (
+      await request.get(`${harness.device.guideUrl}?DeviceAuth=${DeviceAuth}`)
+    ).text();
+    /** "20261208050000 +0000" in milliseconds. */
+    const xmltvTime = (time: string) =>
+      Date.parse(
+        time.replace(/^(.{4})(..)(..)(..)(..)(..) .*/, "$1-$2-$3T$4:$5:$6Z"),
+      );
+    const programmes = [
+      ...xmltv.matchAll(/<programme start="([^"]+)" stop="([^"]+)"/g),
+    ].map(([, start = "", stop = ""]) => ({
+      startsAt: xmltvTime(start),
+      endsAt: xmltvTime(stop),
+    }));
+    expect(programmes.length, "programmes read from the guide").toBeGreaterThan(
+      0,
+    );
+    expect(programmes.some(onNow)).toBe(true);
   });
 
   test("passes a control on to the fake device", async () => {
-    const [first] = harness.channels;
-    const tuner = await harness.device.control("useAtHome", first?.number);
-    expect(await tunersInUse()).toEqual([first?.number]);
+    const first = channelAt(harness, 0);
+    const tuner = await harness.device.control("useAtHome", first.number);
+    expect(await tunersInUse()).toEqual([first.number]);
     await harness.device.control("releaseAtHome", tuner);
     expect(await tunersInUse()).toEqual([]);
 
