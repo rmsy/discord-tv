@@ -304,6 +304,22 @@ describe("useTracks", () => {
       expect(page.picture?.captionTrack).toBeNull();
     });
 
+    it("is not taken from the engine's answer to the page arriving late", () => {
+      const page = fakePage();
+      page.carries({
+        captions: [threeCaptions.captions[0]!],
+        audio: threeCaptions.audio,
+      });
+      // The engine is told the first track while the viewer's is not listed,
+      // and its answer is drawn together with the stream listing it.
+      act(() => page.result.actions.setCaptionTrack("cc3"));
+      expect(page.engine.setCaptionTrack).toHaveBeenLastCalledWith("cc1");
+      page.carries(threeCaptions);
+
+      expect(page.picture?.captionTrack).toBe("cc3");
+      expect(page.engine.setCaptionTrack).toHaveBeenLastCalledWith("cc3");
+    });
+
     it("leaves the page's own choices working after", () => {
       const page = fakePage();
       page.carries(threeCaptions);

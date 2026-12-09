@@ -241,6 +241,8 @@ export function createVideoEngine({
   let heldForViewer = false;
   /** True while the captions were last set for the video shown on its own. */
   let captionsAlone = false;
+  /** The track the engine itself showed there, if any. */
+  let shownAlone: TextTrack | null = null;
 
   // --- Starting and stopping ---
 
@@ -462,7 +464,7 @@ export function createVideoEngine({
    * While Safari shows the video on its own, its player has a captions menu
    * of its own, and what the viewer picks there is their new choice, back on
    * the page too (issue 243). The engine shows only the chosen track there,
-   * so another track showing, or none while the chosen one is listed, is the
+   * so another track showing, or the one it showed no longer showing, is the
    * viewer's doing. No event may tell of it, so the tracks are read each
    * time before they are set.
    */
@@ -476,9 +478,9 @@ export function createVideoEngine({
     if (picked) {
       state.set({ captionTrack: captionTrackId(picked) });
     } else if (
-      tracks.some(
-        (track) => captionTrackId(track) === chosen && track.mode !== "showing",
-      )
+      shownAlone &&
+      shownAlone.mode !== "showing" &&
+      tracks.includes(shownAlone)
     ) {
       state.set({ captionTrack: null });
     }
@@ -494,10 +496,12 @@ export function createVideoEngine({
     const chosen = state.get().captionTrack;
     const alone = presentation.alone();
     let rows: string[] = [];
+    shownAlone = null;
     for (const track of captionTextTracks(video)) {
       const isChosen = captionTrackId(track) === chosen;
       const mode = isChosen && alone ? "showing" : "hidden";
       if (track.mode !== mode) track.mode = mode;
+      if (isChosen && alone) shownAlone = track;
       if (isChosen && !alone) rows = captionRows(track);
     }
     captionsAlone = alone;
