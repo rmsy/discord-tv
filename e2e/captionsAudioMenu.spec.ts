@@ -1,9 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
-import { createServer } from "node:net";
-import { setTimeout } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { useDevServer } from "./helpers/devServer";
 
 // The captions and audio menu is placed a fixed distance up from the bottom
 // of the screen, and the controls sit lower on a channel with no programme,
@@ -19,71 +15,11 @@ const SCENE = "captionsAudio";
 const NO_PROGRAMME = "fullLineupCaptionsAudio";
 const sceneUrl = (scene: string) => `/src/dev/scene.html?scene=${scene}`;
 
-let server: ChildProcess | undefined;
-/** Settles when the dev server has stopped, or could not be started. */
-let stopped: Promise<void> | undefined;
-let origin: string;
-
-test.beforeAll(async () => {
-  test.setTimeout(90_000);
-
-  const port = await freePort();
-  origin = `http://localhost:${port}`;
-  // Vite itself, not `pnpm dev`: pnpm does not pass the signal that stops it.
-  server = spawn(
-    process.execPath,
-    ["node_modules/vite/bin/vite.js", "--port", String(port), "--strictPort"],
-    {
-      cwd: fileURLToPath(new URL("../site/", import.meta.url)),
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  let said = "";
-  for (const stream of [server.stdout, server.stderr]) {
-    stream?.on("data", (chunk) => (said += String(chunk)));
-  }
-  let running = true;
-  stopped = once(server, "exit")
-    .catch((error) => void (said += String(error)))
-    .then(() => void (running = false));
-
-  const deadline = Date.now() + 60_000;
-  const answers = () =>
-    fetch(origin + sceneUrl(SCENE), {
-      signal: AbortSignal.timeout(5_000),
-    }).then(
-      (answer) => answer.ok,
-      () => false,
-    );
-  while (!(await answers())) {
-    if (!running || Date.now() > deadline) {
-      throw new Error(`The dev server did not answer:\n${said}`);
-    }
-    await setTimeout(250);
-  }
-});
-
-test.afterAll(async () => {
-  server?.kill();
-  await stopped;
-});
-
-/** A port nothing is listening on. */
-async function freePort(): Promise<number> {
-  const probe = createServer().listen(0, "localhost");
-  await once(probe, "listening");
-  const address = probe.address();
-  probe.close();
-  await once(probe, "close");
-  if (address === null || typeof address === "string") {
-    throw new Error("Could not find a free port for the dev server");
-  }
-  return address.port;
-}
+const devServer = useDevServer(sceneUrl(SCENE));
 
 /** Opens a scene and waits for its menu to be still. */
 async function openMenu(page: Page, scene: string) {
-  await page.goto(origin + sceneUrl(scene));
+  await page.goto(devServer.origin + sceneUrl(scene));
   const menu = page.getByRole("dialog", { name: "Captions and audio" });
   await expect(menu).toBeVisible();
 
