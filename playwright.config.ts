@@ -36,8 +36,10 @@ const NEW_SPEC_SECONDS = 30;
  */
 function otherShardsSpecs(shard: string | undefined): string[] {
   if (!shard) return [];
-  const [current, total] = shard.split("/").map(Number);
-  if (!current || !total || current > total) {
+  const [current = 0, total = 0] = (/^(\d+)\/(\d+)$/.exec(shard) ?? [])
+    .slice(1)
+    .map(Number);
+  if (current < 1 || current > total) {
     throw new Error(`E2E_SHARD is "${shard}", not a shard such as "2/4"`);
   }
   const seconds = (file: string) => SPEC_SECONDS[file] ?? NEW_SPEC_SECONDS;
@@ -45,11 +47,13 @@ function otherShardsSpecs(shard: string | undefined): string[] {
     cwd: `${import.meta.dirname}/e2e`,
   }).sort((a, b) => seconds(b) - seconds(a) || a.localeCompare(b));
   const loads = Array.from({ length: total }, () => 0);
-  return files.filter((file) => {
+  const others: string[] = [];
+  for (const file of files) {
     const least = loads.indexOf(Math.min(...loads));
     loads[least]! += seconds(file);
-    return least !== current - 1;
-  });
+    if (least !== current - 1) others.push(file);
+  }
+  return others;
 }
 
 export default defineConfig({

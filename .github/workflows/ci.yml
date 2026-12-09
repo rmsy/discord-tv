@@ -126,7 +126,7 @@ jobs:
   # dev server, and some a home server on port 8080 and ffmpeg, so two
   # workers took longer than one and failed video tests.
   e2e:
-    name: End to end (${{ matrix.browser }} ${{ matrix.shard }}/4)
+    name: End to end (${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: changes
     if: needs.changes.outputs.run == 'all'
     runs-on: ubuntu-latest
@@ -136,11 +136,11 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
-        # As many as the 4 in E2E_SHARD and the name above.
         shard: [1, 2, 3, 4]
+        shards: [4]
     env:
       E2E_BROWSER: ${{ matrix.browser }}
-      E2E_SHARD: ${{ matrix.shard }}/4
+      E2E_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
