@@ -1,12 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { useHarness } from "./helpers/harness";
-import { channelDrawer, expectPictureMoving } from "./helpers/page";
+import { channelAt, useHarness } from "./helpers/harness";
+import { channelDrawer, escaped, expectPictureMoving } from "./helpers/page";
 
 // "Still watching?" (T6), minutes shortened to seconds. The page hears of
 // it in a heartbeat, one every 10 seconds, so the question is up by the
 // first heartbeat and the stream runs a few seconds after that.
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const harness = useHarness({
   homeServer: { IDLE_TIMEOUT_MS: "5000", IDLE_GRACE_MS: "12000" },
@@ -16,8 +14,7 @@ test("Still watching? keeps the stream on when answered, and stops it when not",
   page,
 }) => {
   test.setTimeout(120_000);
-  const [first] = harness.channels;
-  if (!first) throw new Error("The home server lists no channels");
+  const first = channelAt(harness, 0);
 
   // Nothing here moves the mouse or presses a key until the question. The
   // idle time runs from the channel being ready, when the page says "Live",

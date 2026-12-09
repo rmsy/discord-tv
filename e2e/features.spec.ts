@@ -1,10 +1,8 @@
-import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { bearer, useHarness, type Channel } from "./helpers/harness";
+import { channelAt, useHarness, type Channel } from "./helpers/harness";
 import {
   channelRow,
+  escaped,
   expectPictureMoving,
   expectTuning,
   expectWatching,
@@ -17,47 +15,11 @@ import {
 
 // What the main path does not touch: the keyboard (P5) with captions and
 // the second sound (P3, P4), the guide (C2), and the viewer count (T5).
-//
-// The fake device's guide reads as if downloaded early on 2026-12-08, and
-// the home server downloads it as it starts. So the guide is moved to now
-// and the home server started again on an empty guide folder of its own.
 
-/** Where the home server keeps the guide: named before the harness starts. */
-const guideFolder = join(tmpdir(), `discord-tv-e2e-guide-${process.pid}`);
-const harness = useHarness({ homeServer: { GUIDE_CACHE_DIR: guideFolder } });
+const harness = useHarness();
 
 // Tuning takes a few seconds, and each test tunes two channels.
 test.describe.configure({ timeout: 120_000 });
-
-// The harness puts the fake device back as it was after each test, guide
-// time included, so this holds only while nothing here makes the home server
-// download the guide again: no test in this file stops it.
-test.beforeAll(async () => {
-  test.setTimeout(60_000);
-  await harness.device.control("setGuideTime", new Date().toISOString());
-  await harness.homeServer.stop();
-  await rm(guideFolder, { recursive: true, force: true });
-  await harness.homeServer.start();
-  // Downloaded once the home server has started, a moment later.
-  await expect
-    .poll(
-      async () => {
-        const listed = await fetch(`${harness.homeServer.url}/channels`, {
-          headers: bearer(harness.passcode),
-        });
-        const { channels } = (await listed.json()) as {
-          channels: { now: unknown }[];
-        };
-        return channels.some(({ now }) => now !== null);
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
-});
-
-test.afterAll(() => rm(guideFolder, { recursive: true, force: true }));
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A channel's row header in the guide: its number, then its name. */
 const rowName = ({ number, name }: Channel) =>
@@ -81,13 +43,6 @@ async function withTracks(not: Channel): Promise<Channel> {
   return found;
 }
 
-/** The channel a new viewer opens on. */
-function firstChannel(): Channel {
-  const [first] = harness.channels;
-  if (!first) throw new Error("The home server lists no channels");
-  return first;
-}
-
 const menu = (page: Page) =>
   page.getByRole("dialog", { name: "Captions and audio" });
 const choice = (page: Page, column: "Captions" | "Audio", name: string) =>
@@ -99,7 +54,7 @@ const captionRow = (page: Page) => page.getByText(/^TEST CAPTION \d\d$/);
 test("the keyboard changes channel by number, and works captions, sound and the lists", async ({
   page,
 }) => {
-  const first = firstChannel();
+  const first = channelAt(harness, 0);
   const target = await withTracks(first);
   await page.goto(harness.link);
   await expectWatching(page, first);
@@ -158,7 +113,7 @@ test("two viewers on a channel are counted on both pages, and the guide changes 
   page,
   browser,
 }) => {
-  const first = firstChannel();
+  const first = channelAt(harness, 0);
   const other = await browser.newContext();
   harness.follow(other);
   try {

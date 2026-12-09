@@ -41,7 +41,9 @@ export async function expectPictureMoving(page: Page) {
   expect((await readPicture(page)).paused).toBe(false);
 }
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The text, to be matched as it stands inside a regular expression. */
+export const escaped = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The whole page while a channel is tuned. */
 export const tuningScreen = (page: Page) =>
