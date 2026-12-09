@@ -1,6 +1,4 @@
 import { onTestFinished, vi } from "vitest";
-// A test helper, so it may use ui/'s test helpers as the tests do.
-// eslint-disable-next-line no-restricted-imports
 import { stubAnimations } from "../ui/testing";
 
 /**

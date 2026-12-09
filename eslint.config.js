@@ -16,20 +16,24 @@ const serverImportMessage =
 /**
  * Code outside site/src/ui/ reaches the primitives only through the folder's
  * index, which loads the font, the tokens and the page defaults first and so
- * keeps the `base` CSS layer under `ui`. Tests may also use ui/'s test
- * helpers. `glob` names the linted files without their extension. Only the
- * text of the import is seen, so `up` matches how they write the way to
- * site/src/. `also` names more files in ui/ that they may import.
+ * keeps the `base` CSS layer under `ui`. Tests, and test helpers named
+ * testing, may also use ui/'s test helpers. `glob` names the linted files
+ * without their extension. Only the text of the import is seen, so `up`
+ * matches how they write the way to site/src/. `also` names more files in
+ * ui/ that they may import.
  */
 function primitivesOnlyFromIndex({ glob, ignores = [], up, also = [] }) {
-  const tests = `${glob}.test.{ts,tsx}`;
+  const tests = [
+    `${glob}.test.{ts,tsx}`,
+    `${glob.replace(/\*$/u, "testing")}.{ts,tsx}`,
+  ];
   return [
     {
       files: [`${glob}.{ts,tsx}`],
-      ignores: [...ignores, tests],
+      ignores: [...ignores, ...tests],
       rules: importsFromUi(up, also),
     },
-    { files: [tests], ignores, rules: importsFromUi(up, [...also, "testing"]) },
+    { files: tests, ignores, rules: importsFromUi(up, [...also, "testing"]) },
   ];
 }
 
