@@ -10,6 +10,7 @@ import {
   picture,
   readPicture,
 } from "./helpers/page";
+import { seen } from "./helpers/seen";
 
 // The live page on a phone (P6), held upright at 390 by 844 and turned
 // sideways at 844 by 390, worked by touch: open the link, unmute, change
@@ -42,15 +43,6 @@ test.beforeAll(async () => {
     throw new Error("The fake device has no second channel with captions");
   withCaptions = found;
 });
-
-/** Whether the viewer can see it: drawn, and not faded out. */
-const seen = (control: Locator) =>
-  control.evaluate((element) =>
-    element.checkVisibility({
-      opacityProperty: true,
-      visibilityProperty: true,
-    }),
-  );
 
 /**
  * Taps a control, as a viewer does. Sideways the controls fade over the

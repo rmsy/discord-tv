@@ -1,6 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
-import { useDevServer } from "./helpers/devServer";
+import { expect, test } from "@playwright/test";
 import { frames } from "../site/src/dev/frames";
+import { useDevServer } from "./helpers/devServer";
+import { GALLERY, sceneAddresses, sceneOf, showScene } from "./helpers/scenes";
+import { evaluateWithSeen, type Seen } from "./helpers/seen";
 
 // A window on a computer keeps the desktop layout however small it is (D31),
 // so every scene must still fit one. Only a real browser lays a page out, so
@@ -11,27 +13,12 @@ import { frames } from "../site/src/dev/frames";
 // The scenes are development pages: the built site does not have them, and
 // this file starts the site's dev server to reach them.
 
-const GALLERY = "/src/dev/gallery.html";
-
 /** The gallery's desktop windows smaller than the artboards. */
 const windows = frames.filter(
   ({ touch, width, height }) => !touch && (width < 1280 || height < 800),
 );
 
 const devServer = useDevServer(GALLERY);
-
-/** The address of every scene, as the gallery lists them. */
-async function sceneAddresses(page: Page): Promise<string[]> {
-  await page.goto(devServer.origin + GALLERY);
-  const links = page
-    .getByRole("navigation", { name: "Scenes" })
-    .getByRole("link");
-  const queries = await links.evaluateAll((all) =>
-    all.map((link) => (link as HTMLAnchorElement).search),
-  );
-  expect(queries.length).toBeGreaterThan(25);
-  return queries.map((query) => `/src/dev/scene.html${query}`);
-}
 
 // The overlays arrive at once, as they do for anyone who asks for less motion.
 test.use({ reducedMotion: "reduce" });
@@ -44,50 +31,16 @@ for (const { name, width, height } of windows) {
     await page.setViewportSize({ width, height });
     const problems: string[] = [];
 
-    for (const address of await sceneAddresses(page)) {
-      const found = await check(page, devServer.origin + address);
-      problems.push(...found.map((problem) => `${address}: ${problem}`));
+    for (const address of await sceneAddresses(page, devServer.origin)) {
+      const found = await showScene(page, address, () =>
+        evaluateWithSeen(page, unreachable),
+      );
+      problems.push(
+        ...found.map((problem) => `${sceneOf(address)}: ${problem}`),
+      );
     }
 
     expect(problems).toEqual([]);
-  });
-}
-
-/**
- * Draws a scene and says what is wrong with it. The dev server reloads the
- * page if it finds a dependency it has not bundled yet, which ends the
- * check part way, so then it is tried again.
- */
-async function check(page: Page, address: string): Promise<string[]> {
-  for (let tries = 1; ; tries++) {
-    try {
-      await page.goto(address);
-      await settle(page);
-      return await page.evaluate(unreachable);
-    } catch (error) {
-      const reloaded = String(error).includes("context was destroyed");
-      if (!reloaded || tries === 2) throw error;
-    }
-  }
-}
-
-/**
- * Waits for the fonts and for whatever still moves. Motion is reduced, so
- * this is only a guard; the tuning sweep never ends and is not waited for.
- */
-async function settle(page: Page) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.allSettled(
-      document
-        .getAnimations()
-        .filter(
-          (animation) =>
-            animation.playState === "running" &&
-            animation.effect?.getComputedTiming().endTime !== Infinity,
-        )
-        .map((animation) => animation.finished),
-    );
   });
 }
 
@@ -105,7 +58,7 @@ async function settle(page: Page) {
  * under it is not looked at. Anything less lying over a part of the screen
  * is two parts that do not fit together.
  */
-function unreachable(): string[] {
+function unreachable(seen: Seen): string[] {
   const problems: string[] = [];
   const page = document.scrollingElement ?? document.documentElement;
   if (page.scrollWidth > page.clientWidth) {
@@ -127,8 +80,8 @@ function unreachable(): string[] {
     return both.right - both.left > 2 && both.bottom - both.top > 2;
   };
 
-  /** What of a box is seen: inside the window and every box that clips it. */
-  const seen = (element: Element, box: Box): Box | null => {
+  /** What of a box shows: inside the window and every box that clips it. */
+  const showing = (element: Element, box: Box): Box | null => {
     let shows = intersect(box, {
       left: 0,
       top: 0,
@@ -147,11 +100,7 @@ function unreachable(): string[] {
   };
 
   const shown = (element: Element) =>
-    !element.closest("[inert]") &&
-    element.checkVisibility({
-      opacityProperty: true,
-      visibilityProperty: true,
-    });
+    !element.closest("[inert]") && seen(element);
 
   /** Whether what is at this point of the window hides `element` on purpose. */
   const coveredAt = (element: Element, x: number, y: number) => {
@@ -196,7 +145,7 @@ function unreachable(): string[] {
     range.selectNodeContents(node);
     for (const line of range.getClientRects()) {
       // A line box can be taller than the glyphs its element makes room for.
-      const box = seen(element, intersect(line, own));
+      const box = showing(element, intersect(line, own));
       if (box && !coveredAt(element, ...middle(box))) {
         lines.push({ element, text: text.slice(0, 30), box });
       }
@@ -216,7 +165,7 @@ function unreachable(): string[] {
   for (const control of controls) {
     if (!shown(control)) continue;
     control.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const box = seen(control, control.getBoundingClientRect());
+    const box = showing(control, control.getBoundingClientRect());
     if (box === null) {
       problems.push(`"${named(control)}" is out of the window`);
       continue;
