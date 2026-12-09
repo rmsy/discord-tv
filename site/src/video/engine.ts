@@ -24,7 +24,7 @@ import {
 } from "./errors";
 import { watchPresentation, type PresentationState } from "./presentation";
 import { createStore, type Readable } from "./store";
-import { sync } from "./sync";
+import { sync, timeSpeedChange, UNTIMED } from "./sync";
 
 /**
  * What sync needs from the home server (T5). Every `WatchResponse` and
@@ -240,6 +240,14 @@ export function createVideoEngine({
   /** The mute the engine or the viewer last asked for. */
   let wantMuted = video.muted;
   let speedChangedAt = -Infinity;
+  /** What a change of speed costs this browser, kept from stream to stream. */
+  let speedCost = UNTIMED;
+  /**
+   * True once the picture waited, was paused or was moved by anything but
+   * its speed, or the clock it is measured by was read afresh, until sync is
+   * next asked: what it lost was not lost to a change of speed.
+   */
+  let interrupted = false;
   let decoderRestartedAt = -Infinity;
   let lastResumeAt = -Infinity;
   let resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -303,6 +311,7 @@ export function createVideoEngine({
     stuckCheck = null;
     forgetStuck();
     setSpeed(1);
+    interrupted = true;
     captions.set({ rows: [] });
     state.set({ playback: "idle", stream: null });
   }
@@ -602,6 +611,7 @@ export function createVideoEngine({
       now - clock.takenAt > CLOCK_READING_GOOD_FOR_MS
     ) {
       clock = reading;
+      interrupted = true;
     }
 
     if (targetDelayMs === answer.targetDelayMs) return;
@@ -625,12 +635,16 @@ export function createVideoEngine({
   function keepInStep(): void {
     const now = moment();
     if (!hls || targetDelayMs === null || !now) return;
-    const step = sync({
+    const asked = {
       ...now,
       targetDelayMs,
       bufferedAheadMs: (hls.mainForwardBufferInfo?.len ?? 0) * 1000,
       playbackRate: video.playbackRate,
-    });
+      speedCost,
+    };
+    const step = sync(asked);
+    speedCost = timeSpeedChange(asked, step, interrupted);
+    interrupted = false;
     setSpeed(step.playbackRate);
     if (step.jumpMs) video.currentTime += step.jumpMs / 1000;
   }
@@ -638,6 +652,8 @@ export function createVideoEngine({
   // --- What the video and the page report ---
 
   function onPresentationChange(): void {
+    // An iPhone's picture stands still a moment on its way out of full screen.
+    interrupted = true;
     state.set(presentation.read());
     applyCaptions();
   }
@@ -656,6 +672,7 @@ export function createVideoEngine({
   video.addEventListener(
     "waiting",
     () => {
+      interrupted = true;
       if (state.get().playback === "playing") {
         state.set({ playback: "waiting" });
       }
@@ -665,6 +682,7 @@ export function createVideoEngine({
   video.addEventListener(
     "pause",
     () => {
+      interrupted = true;
       // The end of a stream pauses too, and "ended" follows.
       if (!hls || video.ended) return;
       state.set({ playback: "paused" });
@@ -674,6 +692,8 @@ export function createVideoEngine({
   );
   // A stream that says it is over, as ffmpeg's does when it is stopped.
   video.addEventListener("ended", () => hls && fail("ended"), listening);
+  // A step on from a stuck picture, or hls.js over a gap in the stream.
+  video.addEventListener("seeking", () => (interrupted = true), listening);
   video.addEventListener("volumechange", onVolumeChange, listening);
   video.addEventListener("timeupdate", keepInStep, listening);
   video.textTracks.addEventListener(
