@@ -13,14 +13,7 @@ import {
   type WatchRequest,
   type WatchResponse,
 } from "@discord-tv/shared";
-import {
-  beforeAll,
-  describe,
-  expect,
-  test,
-  vi,
-  type TestContext,
-} from "vitest";
+import { beforeAll, describe, expect, test, type TestContext } from "vitest";
 import type { Config } from "../config";
 import {
   createTunerState,
@@ -42,17 +35,10 @@ import {
   TEST_PASSCODE,
   type TestServer,
 } from "../testing/harness";
+import { soon } from "../testing/wait";
 
 /** Long enough for ffmpeg to write its first segments on a busy machine. */
 const START_MS = 60_000;
-
-/**
- * Waits for what a moment brings, for longer than `vi.waitFor` does by
- * itself: on a busy machine ffmpeg can use the 2 seconds it is given to
- * stop.
- */
-const soon = <Result>(check: () => Result | Promise<Result>): Promise<Result> =>
-  vi.waitFor(check, { timeout: 10_000 });
 
 // The first start on a machine makes the sample streams.
 beforeAll(() => ensureSamples(), 120_000);

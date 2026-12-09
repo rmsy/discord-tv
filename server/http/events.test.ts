@@ -1,9 +1,9 @@
 import {
   errorStatus,
-  pushedEventSchema,
   routes,
   withPasscodeQuery,
   type ChannelNumber,
+  type PushedEvent,
 } from "@discord-tv/shared";
 import { Hono } from "hono";
 import {
@@ -22,73 +22,28 @@ import {
   watchChannel,
 } from "../core";
 import { loadConfig } from "../config";
-import { STATUS_POLL_MS } from "../device/poller";
 import { createRuntime } from "../runtime";
 import { ensureSamples } from "../testing";
 import { captureLog } from "../testing/capture-log";
+import { readEventStream, type EventStream } from "../testing/event-stream";
 import { FakeClock } from "../testing/fake-clock";
 import {
   startTestServer,
   TEST_PASSCODE,
   type TestServer,
 } from "../testing/harness";
+import { pollerReadsUntil } from "../testing/wait";
 import type { ServerContext } from "./app";
 import { createEventsRoute, KEEP_ALIVE_MS } from "./events";
 
-/** One page's event stream, read one server-sent event at a time. */
-interface OpenStream {
-  response: Response;
-  /** The next thing sent, as sent: an event's lines, or a comment's. */
-  raw: () => Promise<string>;
-  /** The next event's data, read as JSON. Comments on the way are skipped. */
-  event: () => Promise<unknown>;
-  /** Closes the connection, as a page that goes away does. */
-  close: () => Promise<void>;
-}
-
-const open: OpenStream[] = [];
+const open: EventStream[] = [];
 afterEach(async () => {
   await Promise.all(open.splice(0).map((stream) => stream.close()));
 });
 
-function reading(response: Response): OpenStream {
-  if (!response.body) throw new Error("The answer has no body");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let unread = "";
-  const stream: OpenStream = {
-    // Kept, so that the connection stays open for as long as the test reads.
-    response,
-    raw: async () => {
-      for (;;) {
-        const end = unread.indexOf("\n\n");
-        if (end !== -1) {
-          const sent = unread.slice(0, end);
-          unread = unread.slice(end + 2);
-          // Whatever it is, it never counts the tuners or says who watches.
-          expect(sent).not.toMatch(/tuner|session|\d+\.\d+\.\d+\.\d+/i);
-          return sent;
-        }
-        const { done, value } = await reader.read();
-        if (done) throw new Error("The stream ended");
-        unread += value;
-      }
-    },
-    event: async () => {
-      for (;;) {
-        const sent = await stream.raw();
-        if (sent.startsWith(":")) continue;
-        // No event name, no id: one line of data and nothing else.
-        expect(sent).toMatch(/^data: .*$/);
-        const event = JSON.parse(sent.slice("data: ".length)) as unknown;
-        // One of the contract's events and nothing more: the schema drops
-        // what it does not name, so equal means there was nothing else.
-        expect(pushedEventSchema.parse(event)).toEqual(event);
-        return event;
-      }
-    },
-    // A stream the server ended has nothing left to close.
-    close: () => reader.cancel().catch(() => {}),
-  };
+/** Reads a page's stream, and closes it once the test is over. */
+function reading(response: Response): EventStream {
+  const stream = readEventStream(response);
   open.push(stream);
   return stream;
 }
@@ -117,7 +72,7 @@ describe("the event stream, on the whole server", () => {
   afterEach(() => server.stop());
 
   /** A page opening its stream, as the site's origin with the passcode. */
-  const connect = async (): Promise<OpenStream> => {
+  const connect = async (): Promise<EventStream> => {
     const response = await server.fetch(routes.events);
     expect(response.status).toBe(200);
     return reading(response);
@@ -135,21 +90,9 @@ describe("the event stream, on the whole server", () => {
     runtime.applySessions(leaveSession(runtime.state.sessions, id));
   };
 
-  /**
-   * The next event, with the clock moved one reading of the device's status
-   * at a time until it comes. One move is not always enough: the poller
-   * reads again only once its last reading is over, and believes a tuner
-   * taken at home the second time it sees it.
-   */
-  const afterReading = async (stream: OpenStream): Promise<unknown> => {
-    let pushed = false;
-    const event = stream.event().finally(() => (pushed = true));
-    while (!pushed) {
-      server.clock.advance(STATUS_POLL_MS);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    return event;
-  };
+  /** The next event, with the clock moved until the poller pushes it. */
+  const afterReading = (stream: EventStream): Promise<PushedEvent> =>
+    pollerReadsUntil((ms) => server.clock.advance(ms), stream.event());
 
   /** The server takes a tuner for a channel, as the watch route will. */
   const serverTakes = (channel: ChannelNumber): void => {

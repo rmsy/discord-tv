@@ -8,12 +8,10 @@
 // fake device follow the real one.
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { isDeepStrictEqual } from "node:util";
 import {
   errorResponseSchema,
   errorStatus,
   heartbeatResponseSchema,
-  pushedEventSchema,
   routes,
   watchResponseSchema,
   type Availability,
@@ -24,24 +22,17 @@ import {
   type ViewerCounts,
   type WatchResponse,
 } from "@discord-tv/shared";
-import { beforeAll, expect, test, vi } from "vitest";
-import { STATUS_POLL_MS } from "./device/poller";
+import { beforeAll, expect, test } from "vitest";
 import { ensureSamples, ffmpegsWriting, tunersInUse } from "./testing";
+import { readEventStream } from "./testing/event-stream";
 import {
   quickChannels,
   startQuickServer,
   type TestServer,
 } from "./testing/harness";
+import { pollerReadsUntil, soon } from "./testing/wait";
 
 const HOUR_MS = 60 * 60 * 1000;
-
-/**
- * Waits for what a moment brings, for longer than `vi.waitFor` does by
- * itself: on a busy machine ffmpeg can use the 2 seconds it is given to
- * stop.
- */
-const soon = <Result>(check: () => Result | Promise<Result>): Promise<Result> =>
-  vi.waitFor(check, { timeout: 10_000, interval: 100 });
 
 const sorted = (channels: readonly string[]): string[] => [...channels].sort();
 
@@ -57,41 +48,17 @@ interface Page {
 }
 
 /**
- * Opens `GET /events` as a page does, and keeps reading it. Every event must
- * be one of the contract's and nothing more, and the stream must stay open:
- * the test reads what the page shows only while the server runs.
+ * Opens `GET /events` as a page does, and keeps reading it. The stream must
+ * stay open: the test reads what the page shows only while the server runs.
  */
 async function openPage(server: TestServer): Promise<Page> {
   const response = await server.fetch(routes.events);
   expect(response.status).toBe(200);
-  if (!response.body) throw new Error("The event stream has no body");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const stream = readEventStream(response);
   const pushed: PushedEvent[] = [];
   let problem: Error | null = null;
-
-  const read = (sent: string): void => {
-    // A keep-alive comment, which a page ignores.
-    if (sent.startsWith(":")) return;
-    // No event name, no id: one line of data and nothing else.
-    expect(sent).toMatch(/^data: [^\n]*$/);
-    const data = JSON.parse(sent.slice("data: ".length)) as unknown;
-    const event = pushedEventSchema.parse(data);
-    // The schema drops what it does not name: equal means nothing else.
-    expect(event).toEqual(data);
-    pushed.push(event);
-  };
   void (async () => {
-    let unread = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) throw new Error("The event stream ended");
-      unread += value;
-      let end: number;
-      while ((end = unread.indexOf("\n\n")) !== -1) {
-        read(unread.slice(0, end));
-        unread = unread.slice(end + 2);
-      }
-    }
+    for (;;) pushed.push(await stream.event());
   })().catch((error: unknown) => {
     problem = error instanceof Error ? error : new Error(String(error));
   });
@@ -275,27 +242,17 @@ test(
       soon(() => expect(on.shows()).toEqual({ viewers, availability }));
 
     /**
-     * The same, letting the poller read the device's status on the way: it
-     * believes a tuner taken at home the second time it sees it, and reads
-     * again only once its last reading is over. Time passes outside the
-     * wait, so that a heartbeat that fails is not taken for a retry.
+     * The same, letting the poller read the device's status on the way.
+     * Heartbeats go on time as the clock moves.
      */
-    const pageShowsAfterReading = async (
+    const pageShowsAfterReading = (
       on: Page,
       viewers: ViewerCounts,
       availability: Availability,
-    ): Promise<void> => {
-      const expected = { viewers, availability };
-      const deadline = Date.now() + 10_000;
-      while (
-        !isDeepStrictEqual(on.shows(), expected) &&
-        Date.now() < deadline
-      ) {
-        await passTime(STATUS_POLL_MS);
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-      expect(on.shows()).toEqual(expected);
-    };
+    ): Promise<void> =>
+      pollerReadsUntil(passTime, () =>
+        expect(on.shows()).toEqual({ viewers, availability }),
+      );
 
     // The first page opens before anyone watches.
     const page = await openPage(server);

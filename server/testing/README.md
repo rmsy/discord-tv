@@ -117,6 +117,35 @@ test("puts a channel on", async ({ onTestFinished }) => {
 });
 ```
 
+### Reading the event stream, and waiting
+
+| Helper                             | Where             | What it does                                                                                                   |
+| ---------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `readEventStream(response)`        | `event-stream.ts` | Reads the answer to `GET /events` as a page does: `event()`, `raw()`, `close()`                                |
+| `soon(check)`                      | `wait.ts`         | `vi.waitFor` with 10 seconds, for what ffmpeg or the fake device does on the real clock                        |
+| `pollerReadsUntil(advance, until)` | `wait.ts`         | Moves the server's clock one status reading at a time until `until` passes or comes, for up to 10 real seconds |
+
+They use Vitest's `expect` and `vi`, so they are imported from their own files and only a test can use them. `event()` is the next event, with keep-alive comments skipped, and `raw()` the next thing sent exactly as sent, a comment included. Each checks what it reads: nothing sent names a tuner, a session or an address, and an event is one line of data holding one of the contract's events and nothing more. Keep hold of the stream until the test is over, and `close()` it then, as a page that goes away does.
+
+The poller reads the device's status only when the server's clock moves, so a test waits for a tuner taken or freed at home with `pollerReadsUntil`. One move is not always enough: the poller reads again only once its last reading is over, and believes a tuner taken at home the second time it sees it. `until` is a check, retried until it passes, or a promise, such as `stream.event()`, whose value it returns once it comes. `advance` is `server.clock.advance`, or a function of the test's own that moves the clock and sends heartbeats on the way. It runs outside the check, so a request it makes is never retried.
+
+```ts
+const stream = readEventStream(await server.fetch(routes.events));
+onTestFinished(() => stream.close());
+expect(await stream.event()).toMatchObject({ type: "snapshot" });
+
+const advance = (ms: number) => server.clock.advance(ms);
+const tuner = server.fake.useAtHome(channel);
+expect(await pollerReadsUntil(advance, stream.event())).toMatchObject({
+  type: "availability",
+});
+
+server.fake.releaseAtHome(tuner);
+await pollerReadsUntil(advance, () =>
+  expect(server.runtime.state.tuners.home).toEqual([]),
+);
+```
+
 ### The fake clock
 
 `FakeClock` in `fake-clock.ts` is the server's `Clock` (`server/runtime.ts`), and it moves only when a test calls `advance(ms)`. Every task that comes due on the way runs at its own moment and in order, a task set by one that ran included. `pending` is how many tasks still wait.
