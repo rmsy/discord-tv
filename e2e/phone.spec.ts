@@ -47,11 +47,17 @@ test.beforeAll(async () => {
 /**
  * Taps a control, as a viewer does. Sideways the controls fade over the
  * picture once the viewer is still, and a tap on the picture brings them
- * back.
+ * back (and, while they show, hides them).
  */
 async function tapControl(page: Page, control: Locator) {
+  // Not while they are only fading in: a tap then would hide them.
+  const hidden = controlsLayer(page).and(
+    page.locator('[data-controls="hidden"]'),
+  );
   await expect(async () => {
-    if (!(await seen(control))) await picture(page).tap({ timeout: 1_000 });
+    if (!(await seen(control)) && (await hidden.count()) > 0) {
+      await picture(page).tap({ timeout: 1_000 });
+    }
     await control.tap({ trial: true, timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   await control.tap({ timeout: 5_000 });
@@ -59,6 +65,13 @@ async function tapControl(page: Page, control: Locator) {
 
 const button = (within: Page | Locator, name: string) =>
   within.getByRole("button", { name, exact: true });
+
+/**
+ * Sideways, the layer of the controls over the picture, which says whether
+ * they are asked to show in `data-controls`.
+ */
+const controlsLayer = (page: Page) =>
+  page.locator("[data-controls]").filter({ has: button(page, "Guide") });
 
 /** Opens the link and waits for the first channel to play. */
 async function open(page: Page) {
@@ -213,5 +226,46 @@ test.describe("turned sideways", () => {
     await change(page, page.getByRole("tabpanel"), first);
     await turn(page, SIDEWAYS);
     expect((await readPicture(page)).muted).toBe(false);
+  });
+
+  test("a tap on the picture hides the controls, and the next brings them back", async ({
+    page,
+  }) => {
+    await open(page);
+    const guide = button(page, "Guide");
+    const controls = controlsLayer(page);
+    const state = () => controls.getAttribute("data-controls");
+    // Hidden to start with, whether by a tap or by fading on their own.
+    if ((await state()) === "shown") await picture(page).tap();
+    await expect(controls).toHaveAttribute("data-controls", "hidden");
+
+    // Before the tap: they cannot fade on their own sooner than 3 seconds
+    // (`IDLE_MS`) after it.
+    const shownAt = Date.now();
+    await picture(page).tap();
+    await expect(controls).toHaveAttribute("data-controls", "shown");
+    await expect.poll(() => seen(guide)).toBe(true);
+    await picture(page).tap();
+    await expect(controls).toHaveAttribute("data-controls", "hidden");
+    // So hidden by the tap, at once.
+    expect(Date.now() - shownAt).toBeLessThan(3_000);
+    await expect.poll(() => seen(guide)).toBe(false);
+
+    await picture(page).tap();
+    await expect(controls).toHaveAttribute("data-controls", "shown");
+
+    // A tap on a control keeps them up.
+    await button(page, "Tap to unmute").tap();
+    await expect(button(page, "Mute")).toBeVisible();
+    await expect(controls).toHaveAttribute("data-controls", "shown");
+
+    // A tap on the dimmed page over the picture closes the sheet, and only
+    // that: the controls stay.
+    await tapControl(page, button(page, "Captions"));
+    const sheet = page.getByRole("dialog", { name: "Captions and audio" });
+    await expect(sheet).toBeVisible();
+    await page.touchscreen.tap(SIDEWAYS.width / 2, 40);
+    await expect(sheet).toBeHidden();
+    await expect(controls).toHaveAttribute("data-controls", "shown");
   });
 });

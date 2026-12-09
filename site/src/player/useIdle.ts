@@ -10,23 +10,30 @@ export interface IdleOptions {
   /** Stay shown however still the viewer is, as while a panel is open. */
   hold: boolean;
   setControls: (controls: Controls) => void;
+  /**
+   * A finger's tap on the picture, where there is no control, hides the
+   * chrome at once while it shows, as the same tap brings it back. Left
+   * out, as on a desktop, a click on the picture only keeps it up.
+   */
+  tapHides?: boolean;
 }
 
 /**
  * Asks for the chrome to hide once the viewer has been still for `IDLE_MS`,
  * and to come back when the pointer moves or presses, a key is pressed or
- * focus moves.
+ * focus moves. With `tapHides`, a finger's tap on the picture also hides it.
  *
  * It does not ask to hide while the mouse rests on a control inside `root`:
  * the viewer is about to use it.
  */
 export function useIdle(
   root: RefObject<HTMLElement | null>,
-  { controls, hold, setControls }: IdleOptions,
+  { controls, hold, setControls, tapHides = false }: IdleOptions,
 ) {
-  // Where the pointer last was. It outlives the effect below, which starts
-  // again each time the chrome shows or hides.
-  const pointer = useRef({ at: "", onControl: false });
+  // Where the pointer last was, and whether its last press, as a tap on
+  // the picture, would hide the chrome. It outlives the effect below, which
+  // starts again each time the chrome shows or hides or is let go.
+  const pointer = useRef({ at: "", onControl: false, hidesOnClick: false });
   const ask = useEffectEvent(setControls);
 
   useEffect(() => {
@@ -74,6 +81,37 @@ export function useIdle(
       if (controls === "shown" || mouse) stir();
     }
 
+    // Decided as the finger goes down: by the time its click arrives the
+    // chrome may have hidden on its own, or been let go by a menu or panel
+    // that the press closed, and the click may then land on the picture.
+    function onPointerDown(event: PointerEvent) {
+      last.hidesOnClick =
+        tapHides &&
+        event.pointerType !== "mouse" &&
+        controls === "shown" &&
+        !hold;
+    }
+
+    // A press that ends in no click, as a drag or a long press does, is
+    // forgotten, so that it cannot decide a later click.
+    function forgetPress() {
+      last.hidesOnClick = false;
+    }
+
+    function onClick(event: MouseEvent) {
+      const hides = last.hidesOnClick;
+      forgetPress();
+      // The picture itself: a control, a panel or a prompt over it is not.
+      // Only those take a press over the picture, and the captions pass it
+      // on (`pointer-events` in the phone's and the picture's styles), so a
+      // tap where there is no control lands on the video.
+      if (hides && event.target instanceof HTMLVideoElement) {
+        if (controls === "shown") ask("hidden");
+      } else {
+        stir();
+      }
+    }
+
     function onLeave() {
       last.onControl = false;
     }
@@ -83,7 +121,9 @@ export function useIdle(
     // On the way down, so a control that keeps an event to itself still counts.
     const options = { capture: true, signal };
     document.addEventListener("pointermove", onPointerMove, options);
-    document.addEventListener("click", stir, options);
+    document.addEventListener("pointerdown", onPointerDown, options);
+    document.addEventListener("pointercancel", forgetPress, options);
+    document.addEventListener("click", onClick, options);
     document.addEventListener("keydown", stir, options);
     // Not the page itself taking focus for a moment as a layer leaves with
     // nothing to hand it back to (`handFocusBack`): that is not the viewer.
@@ -104,5 +144,5 @@ export function useIdle(
       clearTimeout(timer);
       listening.abort();
     };
-  }, [root, controls, hold]);
+  }, [root, controls, hold, tapHides]);
 }

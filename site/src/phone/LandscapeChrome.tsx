@@ -46,7 +46,7 @@ export function LandscapeShades({
 /**
  * What sits over the picture on a phone turned sideways: the top bar, what
  * is playing and the controls. It hides when the viewer is still, as the
- * desktop's does.
+ * desktop's does, or at a tap on the picture.
  */
 export function LandscapeChrome({
   channel,
@@ -62,6 +62,7 @@ export function LandscapeChrome({
     controls,
     hold: open !== null,
     setControls: actions.setControls,
+    tapHides: true,
   });
 
   // "Mute" and the invitation to unmute take each other's place. Focus that
