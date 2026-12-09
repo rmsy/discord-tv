@@ -4,10 +4,16 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-test("the fake runs as a process of its own, takes every control over HTTP and stops on SIGTERM", async () => {
+test("the fake runs as a process of its own, starts its guide at the time given, takes every control over HTTP and stops on SIGTERM", async () => {
   const child = spawn(
     process.execPath,
-    ["--import", "tsx", fileURLToPath(new URL("./main.ts", import.meta.url))],
+    [
+      "--import",
+      "tsx",
+      fileURLToPath(new URL("./main.ts", import.meta.url)),
+      "--guide-time",
+      "2026-12-26T11:52:00Z",
+    ],
     {
       // tsx is a dependency of the server package, so it resolves from there.
       cwd: fileURLToPath(new URL("..", import.meta.url)),
@@ -48,8 +54,19 @@ test("the fake runs as a process of its own, takes every control over HTTP and s
       (await tune(channel)).headers.get("X-HDHomeRun-Error");
 
     const discover = await fetch(`${url}/discover.json`);
-    expect(await discover.json()).toMatchObject({ BaseURL: url });
+    const device = (await discover.json()) as Record<string, string>;
+    expect(device).toMatchObject({
+      BaseURL: url,
+      DeviceAuth: expect.any(String) as unknown,
+    });
+    const startAuth = device.DeviceAuth!;
     expect(guideUrl).toBe(`${url}/api/xmltv`);
+    const guideAt = async (deviceAuth: string) =>
+      (await fetch(`${guideUrl}?DeviceAuth=${deviceAuth}`)).text();
+    // Moved to 11:52, the guide has a programme at 11:00; the fixture's runs
+    // from 05:00 to 13:00 on 2026-12-08.
+    const startTime = 'start="20261226110000 +0000"';
+    expect(await guideAt(startAuth)).toContain(startTime);
 
     // A slow tune.
     await control("setTiming", { tuneMs: 150 });
@@ -84,11 +101,13 @@ test("the fake runs as a process of its own, takes every control over HTTP and s
     expect(await errorOf("2.2")).toBe("801 Unknown Channel");
     const deviceAuth = await control("rotateDeviceAuth");
     await control("setGuideTime", "2027-01-01T00:00:00Z");
-    const guide = await fetch(`${guideUrl}?DeviceAuth=${String(deviceAuth)}`);
-    expect(await guide.text()).toContain('start="20270101000000 +0000"');
+    expect(await guideAt(String(deviceAuth))).toContain(
+      'start="20270101000000 +0000"',
+    );
     await control("setGuideFailing", true);
     expect((await fetch(`${guideUrl}?DeviceAuth=x`)).status).toBe(500);
     expect(await control("guideRequests")).toEqual([
+      { deviceAuth: startAuth, status: 200 },
       { deviceAuth, status: 200 },
       { deviceAuth: "x", status: 500 },
     ]);
@@ -98,6 +117,7 @@ test("the fake runs as a process of its own, takes every control over HTTP and s
     ).rejects.toThrow();
     await control("reset");
     expect(await control("guideRequests")).toEqual([]);
+    expect(await guideAt(startAuth)).toContain(startTime);
     expect(await control("tuners")).toMatchObject([
       { VctNumber: "21.1" },
       { Resource: "tuner1" },
