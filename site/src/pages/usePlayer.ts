@@ -24,6 +24,7 @@ import {
   browserMemory,
   createHomeServerClient,
   loadSiteConfig,
+  onInteraction,
   startHeartbeat,
   takePasscode,
   type EventStream,
@@ -834,8 +835,8 @@ function createPlayer() {
   function restart(afterMs: number, checkFirst = false) {
     const channel = live.tuning ?? live.channel;
     // A request that is on its way already answers for this.
-    const underWay = asking !== null || againTimer !== undefined;
-    if (live.access !== "granted" || channel === null || underWay) return;
+    const underWay = () => asking !== null || againTimer !== undefined;
+    if (live.access !== "granted" || channel === null || underWay()) return;
 
     // A picture that played a good while had not stopped straight away.
     const steady =
@@ -845,6 +846,24 @@ function createPlayer() {
       return giveUp(channel, { error: "tune_failed" });
     }
     asksAgain += 1;
+    // What the viewer did that the server has not heard of still counts
+    // (T6), and so does what they do until a heartbeat runs again: the
+    // first heartbeat of the channel asked for reports it at once, as it
+    // does "Keep watching".
+    if (heartbeat?.unreported()) keptWatching = true;
+    const noticing = new AbortController();
+    lifetime.signal.addEventListener("abort", () => noticing.abort(), {
+      signal: noticing.signal,
+    });
+    onInteraction(
+      () => {
+        // Answered or called off, it is the heartbeat's to report again.
+        if (!heartbeat && underWay()) keptWatching = true;
+        noticing.abort();
+      },
+      () => live.stillWatching?.asksAt ?? Infinity,
+      noticing.signal,
+    );
     // The session may be gone. A watch request starts another if so.
     halt();
     // "Still watching?" stays: asking again is not the viewer's doing.
