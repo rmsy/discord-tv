@@ -4,11 +4,10 @@ import { expect, it } from "vitest";
 // answers `gallery` with a file of that name and any of the extensions it
 // tries, or with a folder of that name holding an index. A Mac's disk does
 // not tell `Gallery.tsx` from `gallery.tsx`, so a component named like its
-// page is served in the page's place there.
-const files = Object.keys(import.meta.glob(["./**/*", "../ui/**/*"]));
-const pages = files.filter((file) =>
-  /^(\.\/|\.\.\/ui\/)[^/]+\.html$/.test(file),
-);
+// page is served in the page's place there. This checks every development
+// page under site/src; the site's own page, site/index.html, is not here.
+const files = Object.keys(import.meta.glob("./**/*"));
+const pages = files.filter((file) => file.endsWith(".html"));
 
 /** The address Vite answers with a script, in lower case; none for others. */
 function addressOf(file: string) {
@@ -22,5 +21,12 @@ it.each(pages)("leaves the address of %s to the page", (page) => {
 });
 
 it("finds the pages", () => {
-  expect(pages.length).toBeGreaterThanOrEqual(3);
+  expect(pages).toEqual(
+    expect.arrayContaining([
+      "./dev/gallery.html",
+      "./dev/scene.html",
+      "./ui/showcase.html",
+      "./video/dev/player.html",
+    ]),
+  );
 });
