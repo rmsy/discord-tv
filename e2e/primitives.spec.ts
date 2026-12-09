@@ -98,3 +98,86 @@ test("asks no other origin for anything, and loads Hanken Grotesk", async ({
     "Hanken Grotesk Variable",
   );
 });
+
+// The phone's modal sheet dims the page above it, and a press on the dim
+// closes the sheet without pressing what is under it. jsdom does no
+// hit-testing, so only a real browser can tell the dim takes the press.
+test.describe("the phone sheet's dimmed page, on a touch screen", () => {
+  // An upright phone, as in phone.spec.ts.
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  interface Point {
+    x: number;
+    y: number;
+  }
+
+  /**
+   * Opens the phone sheet, presses the dim over a control in the top bar,
+   * and checks the sheet closed and the control heard nothing.
+   */
+  async function pressAboveSheet(
+    page: Page,
+    press: (at: Point) => Promise<void>,
+  ) {
+    await show(page, "Phone menu");
+    const sheet = page.getByRole("dialog", { name: "Captions" });
+    const under = page.getByRole("button", { name: "5 watching", exact: true });
+    const [box, sheetBox] = await Promise.all([
+      under.boundingBox(),
+      sheet.boundingBox(),
+    ]);
+    if (!box || !sheetBox)
+      throw new Error("The control or sheet is not laid out");
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    expect(at.y).toBeLessThan(sheetBox.y);
+
+    // What the control itself hears, and every click on the page: the window
+    // hears a click first, even one the sheet keeps from the page.
+    await under.evaluate((control) => {
+      for (const type of ["pointerdown", "click"]) {
+        control.addEventListener(type, () =>
+          control.setAttribute("data-heard", type),
+        );
+      }
+      window.addEventListener(
+        "click",
+        () => document.body.setAttribute("data-clicked", ""),
+        true,
+      );
+    });
+
+    await press(at);
+    // The click has come, and with it anything the control would do.
+    await expect(page.locator("body")).toHaveAttribute("data-clicked");
+    // Neither the sheet nor the popover the control opens.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(under).not.toHaveAttribute("data-heard");
+  }
+
+  test("a tap above the sheet closes it and presses nothing under it", ({
+    page,
+  }) => pressAboveSheet(page, ({ x, y }) => page.touchscreen.tap(x, y)));
+
+  test("a touch held until the sheet has gone does the same", async ({
+    page,
+    browserName,
+  }) => {
+    // Playwright can hold a touch down only through Chromium's own protocol.
+    test.skip(browserName !== "chromium", "Only Chromium can hold a touch");
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchEnd", touchPoints: Point[]) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+
+    await pressAboveSheet(page, async (at) => {
+      await touch("touchStart", [at]);
+      // So it lifts where nothing covers the page, but no later: a long
+      // press ends in no click.
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await touch("touchEnd", []);
+    });
+  });
+});
