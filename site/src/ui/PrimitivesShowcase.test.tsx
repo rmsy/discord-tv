@@ -1,13 +1,16 @@
 import { render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it } from "vitest";
-import { Showcase, type ShowcaseProps } from "./Showcase";
+import {
+  PrimitivesShowcase,
+  type PrimitivesShowcaseProps,
+} from "./PrimitivesShowcase";
 
 // jsdom lays nothing out, so axe cannot measure contrast here. Contrast is
 // checked from the tokens instead, in `styles/tokens.test.ts`.
 const options = { rules: { "color-contrast": { enabled: false } } };
 
-const states: [string, ShowcaseProps["open"]][] = [
+const states: [string, PrimitivesShowcaseProps["open"]][] = [
   ["nothing", []],
   ["the drawer", ["drawer"]],
   ["the guide sheet", ["peek"]],
@@ -18,7 +21,7 @@ const states: [string, ShowcaseProps["open"]][] = [
 
 describe("the page showing every primitive", () => {
   it.each(states)("passes axe with %s open", async (_name, open) => {
-    const { container } = render(<Showcase open={open} />);
+    const { container } = render(<PrimitivesShowcase open={open} />);
     const { violations } = await axe.run(container, options);
     expect(
       violations.map((violation) => ({
@@ -29,7 +32,7 @@ describe("the page showing every primitive", () => {
   });
 
   it("names every control", () => {
-    render(<Showcase open={["drawer", "popover"]} />);
+    render(<PrimitivesShowcase open={["drawer", "popover"]} />);
     const controls = [
       ...screen.getAllByRole("button"),
       ...screen.getAllByRole("tab"),
