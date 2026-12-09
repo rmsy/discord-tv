@@ -9,7 +9,9 @@ import { defineConfig, devices } from "@playwright/test";
  * of Chromium and WebKit.
  */
 const SPEC_SECONDS: Record<string, number> = {
+  "a11y.spec.ts": 210,
   "videoEngine.spec.ts": 107,
+  "phone.spec.ts": 100,
   "viewerSync.spec.ts": 79,
   "watch.spec.ts": 68,
   "smallWindows.spec.ts": 57,

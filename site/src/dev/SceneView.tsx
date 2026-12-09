@@ -58,7 +58,12 @@ export function SceneView({
       actions={logged}
       presentation={presentation}
       video={
-        <div className={styles.still} data-on={picture !== null || undefined}>
+        // `data-still` lets a check put another picture in its place.
+        <div
+          className={styles.still}
+          data-still
+          data-on={picture !== null || undefined}
+        >
           <CaptionBox
             rows={picture?.captionLine ? [picture.captionLine] : []}
           />
