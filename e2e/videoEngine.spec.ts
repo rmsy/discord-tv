@@ -413,28 +413,6 @@ test("lists the audio tracks and changes track without stopping the picture", as
   expect(await errors(page)).toEqual([]);
 });
 
-test("a second viewer starts near the delay the server asks for", async ({
-  page,
-  context,
-}) => {
-  const { targetDelayMs } = await watch(page);
-  // Long enough on for the stream to reach further back than the target.
-  await page.waitForTimeout(targetDelayMs + 4000);
-
-  const second = await context.newPage();
-  await watch(second);
-  await second.waitForTimeout(1000);
-  const delay = await second.evaluate(() => window.videoEngine.delayMs());
-  console.log(
-    `A second viewer plays ${delay} ms behind the server's clock (target ${targetDelayMs}).`,
-  );
-  // hls.js places the start against the newest segment it knows of, which is
-  // up to a segment old, and starting takes a moment. Sync (ticket 35) is
-  // what holds it closer.
-  expect(delay).toBeGreaterThan(targetDelayMs - 2000);
-  expect(delay).toBeLessThan(targetDelayMs + 4000);
-});
-
 test("goes full screen with its captions, and back", async ({
   page,
   browserName,

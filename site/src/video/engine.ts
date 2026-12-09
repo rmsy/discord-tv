@@ -137,8 +137,13 @@ export interface VideoEngine {
   destroy: () => void;
 }
 
-/** How much already played picture is kept: room for sync to step back. */
-const BACK_BUFFER_SECONDS = 30;
+/**
+ * How much already played picture is kept. Nothing goes back to it: sync only
+ * slows a picture that is ahead, and a stuck picture is stepped forward. The
+ * few seconds are a margin, not a need: hls.js never removes the segment
+ * playing or the one before it.
+ */
+const BACK_BUFFER_SECONDS = 6;
 
 /** How long a paused picture is left alone after the last try to start it. */
 const RESUME_AGAIN_AFTER_MS = 1000;
