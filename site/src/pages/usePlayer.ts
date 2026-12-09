@@ -612,7 +612,19 @@ function createPlayer() {
   // --- Watching a channel ---
 
   function tune(channel: ChannelNumber) {
-    if (live.access !== "granted" || channel === live.tuning) return;
+    if (live.access !== "granted") return;
+    // Choosing is interaction (T6), and the heartbeat does not count it
+    // while "Still watching?" is up. So it answers the prompt as "Keep
+    // watching" does, whether or not the channel can be had. By the
+    // heartbeat's clock, not the last drawing's.
+    const { stillWatching } = live;
+    if (stillWatching && Date.now() >= stillWatching.asksAt) {
+      // Unless it ran out before its tick came: the home server has let go,
+      // so the pick starts afresh.
+      if (Date.now() >= stillWatching.stopsAt) leave();
+      else actions.keepWatching();
+    }
+    if (channel === live.tuning) return;
     asksAgain = 0;
     left = false;
     if (channel !== live.channel) return void watch(channel);
