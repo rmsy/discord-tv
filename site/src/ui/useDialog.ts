@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
+import { handFocusBack } from "./focus";
 import { useHeld, usePresence } from "./usePresence";
 
 /** What Tab stops on. A control with `tabindex="-1"` is not a stop. */
@@ -73,7 +74,10 @@ export function useDialog({
   } as const;
 }
 
-/** Moves focus into the overlay when it opens, and back when it closes. */
+/**
+ * Moves focus into the overlay when it opens, and back when it closes. With
+ * nothing to go back to, the next Tab starts from the top of the page.
+ */
 function useFocusHandoff(ref: RefObject<HTMLElement | null>, open: boolean) {
   useEffect(() => {
     const panel = ref.current;
@@ -85,14 +89,7 @@ function useFocusHandoff(ref: RefObject<HTMLElement | null>, open: boolean) {
       (first ?? panel).focus({ preventScroll: true });
     }
 
-    return () => {
-      // Focus that has already gone somewhere else is left where it is.
-      const active = document.activeElement;
-      const stranded = active === document.body || panel.contains(active);
-      if (stranded && opener instanceof HTMLElement && opener.isConnected) {
-        opener.focus({ preventScroll: true });
-      }
-    };
+    return () => handFocusBack(opener, panel);
   }, [ref, open]);
 }
 

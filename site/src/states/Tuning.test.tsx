@@ -155,6 +155,23 @@ describe("Tuning", () => {
     expect(screen.getByRole("button", { name: "Under" })).toHaveFocus();
   });
 
+  it("with nothing focused before it, has the next Tab start from the top of the page", () => {
+    const { change } = draw({ tuning });
+    expect(status()).toHaveFocus();
+    const reached: EventTarget[] = [];
+    const onFocus = (event: FocusEvent) => reached.push(event.target!);
+    document.addEventListener("focusin", onFocus);
+    try {
+      change({ tuning: null });
+    } finally {
+      document.removeEventListener("focusin", onFocus);
+    }
+    // Focused and let go, so the browser starts Tab from there.
+    expect(reached).toContain(document.body);
+    expect(document.body).toHaveFocus();
+    expect(document.body).not.toHaveAttribute("tabindex");
+  });
+
   it("leaves even if the fade never reports its end, by twice its length", () => {
     vi.useFakeTimers();
     try {

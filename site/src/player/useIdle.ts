@@ -85,7 +85,15 @@ export function useIdle(
     document.addEventListener("pointermove", onPointerMove, options);
     document.addEventListener("click", stir, options);
     document.addEventListener("keydown", stir, options);
-    document.addEventListener("focusin", stir, options);
+    // Not the page itself taking focus for a moment as a layer leaves with
+    // nothing to hand it back to (`handFocusBack`): that is not the viewer.
+    document.addEventListener(
+      "focusin",
+      (event) => {
+        if (event.target !== document.body) stir();
+      },
+      options,
+    );
     // Not on the way down: that would hear the pointer leave any element.
     document.documentElement.addEventListener("pointerleave", onLeave, {
       signal,

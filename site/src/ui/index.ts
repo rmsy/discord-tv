@@ -15,6 +15,7 @@ import "../styles/index.css";
 
 export { BottomSheet, type BottomSheetProps } from "./BottomSheet";
 export { cx } from "./cx";
+export { handFocusBack } from "./focus";
 export { Drawer, type DrawerProps } from "./Drawer";
 export { Icon, type IconProps } from "./Icon";
 export { IconButton, type IconButtonProps } from "./IconButton";

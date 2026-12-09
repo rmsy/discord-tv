@@ -90,6 +90,13 @@ describe("when the viewer is still", () => {
     expect(setControls).toHaveBeenCalledExactlyOnceWith("hidden");
   });
 
+  it("does not take the page itself taking focus for the viewer", () => {
+    render(<Page start="hidden" />);
+    // As when a layer leaves with nothing to hand focus back to.
+    fireEvent.focusIn(document.body);
+    expect(setControls).not.toHaveBeenCalled();
+  });
+
   it("does not take a pointer that has not moved for the viewer", () => {
     render(<Page />);
     movePointer();

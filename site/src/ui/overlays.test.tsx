@@ -96,6 +96,25 @@ describe.each(Object.entries(overlays))("%s", (_name, overlay) => {
     expect(opener()).toHaveFocus();
   });
 
+  it("with nothing to hand focus back to, has the next Tab start from the top of the page", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlay} startOpen />);
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    const reached: EventTarget[] = [];
+    const onFocus = (event: FocusEvent) => reached.push(event.target!);
+    document.addEventListener("focusin", onFocus);
+    try {
+      await user.keyboard("{Escape}");
+    } finally {
+      document.removeEventListener("focusin", onFocus);
+    }
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // Focused and let go, so the browser starts Tab from there.
+    expect(reached).toContain(document.body);
+    expect(document.body).toHaveFocus();
+    expect(document.body).not.toHaveAttribute("tabindex");
+  });
+
   it("keeps the Esc that closed it from the page", async () => {
     const user = userEvent.setup();
     const onPageKey = pageKeys();
