@@ -327,11 +327,16 @@ export function createVideoEngine({
   }
 
   function setAudioTrack(id: string): void {
-    const index = state
-      .get()
-      .stream?.tracks.audio.findIndex((track) => track.id === id);
+    const stream = state.get().stream;
+    const index = stream?.tracks.audio.findIndex((track) => track.id === id);
     if (!hls || index === undefined || index === -1) return;
-    hls.audioTrack = index;
+    // hls.js would fetch the same sound again.
+    if (id === stream?.audioTrack) return;
+    // `nextAudioTrack` keeps the sound that is playing and replaces it from
+    // a quarter second ahead. `audioTrack` would empty all the sound
+    // buffered, under the picture too, and Linux WebKit then never starts
+    // the picture again (issue 238).
+    hls.nextAudioTrack = index;
   }
 
   /**
