@@ -11,7 +11,7 @@ Run `pnpm dev`, then open:
 
 The name of a scene is its key in `shared/fixtures/scenes.ts`.
 
-Either address works with or without `.html`: the Cloudflare plugin redirects `gallery.html` to `gallery`. So no script beside a development page may share its name in any case, nor may a folder holding an index (`Gallery.tsx` did, and a Mac's case-insensitive disk served it in the page's place). `pageNames.test.ts` checks the pages here and in `site/src/ui/`.
+Either address works with or without `.html`: the Cloudflare plugin redirects `gallery.html` to `gallery`. So no script beside a development page may share its name in any case, nor may a folder holding an index (`Gallery.tsx` did, and a Mac's case-insensitive disk served it in the page's place). `site/src/pageNames.test.ts` checks every page under `site/src/`.
 
 ## What it shows
 
