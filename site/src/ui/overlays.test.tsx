@@ -1,7 +1,15 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { BottomSheet } from "./BottomSheet";
 import { Drawer } from "./Drawer";
 import { Popover } from "./Popover";
@@ -50,9 +58,11 @@ const overlays = {
 function Page({
   overlay,
   startOpen = false,
+  onElsewhere,
 }: {
   overlay: Render;
   startOpen?: boolean;
+  onElsewhere?: () => void;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
@@ -60,7 +70,7 @@ function Page({
       <button aria-expanded={open} onClick={() => setOpen(!open)}>
         Opener
       </button>
-      <button>Elsewhere</button>
+      <button onClick={onElsewhere}>Elsewhere</button>
       {overlay(open, () => setOpen(false))}
     </>
   );
@@ -191,6 +201,21 @@ describe.each(["Popover", "BottomSheet, modal"] as const)("%s", (name) => {
     expect(elsewhere()).toHaveFocus();
   });
 
+  // A popover leaves the press to what is under it, so a press on another
+  // menu's control swaps menus in one go. A modal sheet's dimmed page does not.
+  const pressesThrough = name === "Popover";
+
+  it(`${pressesThrough ? "presses" : "presses nothing"} under a press outside`, async () => {
+    const user = userEvent.setup();
+    const onElsewhere = vi.fn();
+    render(<Page overlay={overlay} startOpen onElsewhere={onElsewhere} />);
+
+    await user.click(elsewhere());
+    expect(onElsewhere).toHaveBeenCalledTimes(pressesThrough ? 1 : 0);
+    await user.click(elsewhere());
+    expect(onElsewhere).toHaveBeenCalledTimes(pressesThrough ? 2 : 1);
+  });
+
   it("stays open on a press inside", async () => {
     const user = userEvent.setup();
     render(<Page overlay={overlay} startOpen />);
@@ -207,6 +232,65 @@ describe.each(["Popover", "BottomSheet, modal"] as const)("%s", (name) => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await user.click(opener());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("BottomSheet, modal", () => {
+  const overlay = overlays["BottomSheet, modal"];
+
+  it("presses nothing that comes under the finger once it has left", () => {
+    // A press held past the sheet's leaving fade lifts, and clicks, after
+    // the sheet and its dimmed page have gone.
+    const onElsewhere = vi.fn();
+    const onPageClick = vi.fn();
+    document.addEventListener("click", onPageClick, true);
+    onTestFinished(() =>
+      document.removeEventListener("click", onPageClick, true),
+    );
+    render(<Page overlay={overlay} startOpen onElsewhere={onElsewhere} />);
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.pointerUp(elsewhere());
+    fireEvent.click(elsewhere());
+
+    expect(onElsewhere).not.toHaveBeenCalled();
+    // What listens to the whole page on the way down still hears it.
+    expect(onPageClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("presses what comes next when the press outside makes no click", () => {
+    const onElsewhere = vi.fn();
+    render(<Page overlay={overlay} startOpen onElsewhere={onElsewhere} />);
+
+    // A finger that scrolls instead of tapping.
+    fireEvent.pointerDown(document.body);
+    fireEvent.pointerCancel(document.body);
+    fireEvent.click(elsewhere());
+    expect(onElsewhere).toHaveBeenCalledTimes(1);
+  });
+
+  it("presses what comes a while after a press that lifted with no click", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const onElsewhere = vi.fn();
+    render(<Page overlay={overlay} startOpen onElsewhere={onElsewhere} />);
+
+    fireEvent.pointerDown(document.body);
+    fireEvent.pointerUp(document.body);
+    vi.advanceTimersByTime(1000);
+    // As a screen reader presses, with no pointer before it.
+    fireEvent.click(elsewhere());
+    expect(onElsewhere).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the click to a press with another button", () => {
+    const onElsewhere = vi.fn();
+    render(<Page overlay={overlay} startOpen onElsewhere={onElsewhere} />);
+
+    fireEvent.pointerDown(document.body, { button: 2 });
+    fireEvent.click(elsewhere());
+    expect(onElsewhere).toHaveBeenCalledTimes(1);
   });
 });
 

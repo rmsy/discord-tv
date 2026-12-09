@@ -28,6 +28,7 @@ export interface DialogOptions {
   onClose?: () => void;
   /** Keep focus inside while it is open. */
   modal?: boolean;
+  /** A press outside closes it. For a modal one, it presses nothing else. */
   closeOnOutsidePress?: boolean;
 }
 
@@ -137,7 +138,7 @@ function useTopmostKeys(
       const opener = target.closest('[aria-expanded="true"]');
       const controls = opener?.getAttribute("aria-controls");
       if (opener && (!controls || controls === id)) return;
-      close();
+      if (close() && modal && event.button === 0) swallowNextClick();
     }
 
     function onFocusIn(event: FocusEvent) {
@@ -158,6 +159,48 @@ function useTopmostKeys(
       openOverlays.splice(openOverlays.indexOf(self), 1);
     };
   }, [ref, open, id, modal, closeOnOutsidePress]);
+}
+
+/** How long after a press lifts its click may still come. */
+const CLICK_AFTER_LIFT_MS = 1000;
+
+/**
+ * Keeps the click that ends a press from the control under it. A press
+ * outside closes the overlay as it goes down, so a press that outlasts the
+ * overlay's leaving fade lifts, and clicks, where nothing covers the page.
+ *
+ * Listeners on the document that heard the click on the way down before
+ * this one still hear it. What comes next without a click, a new press, a
+ * key or a scroll that took the press over, ends the wait, and so does a
+ * press that lifted a while ago with no click after it.
+ */
+function swallowNextClick() {
+  const waiting = new AbortController();
+  const options = { capture: true, signal: waiting.signal };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(timer);
+    waiting.abort();
+  };
+  document.addEventListener(
+    "click",
+    (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      stop();
+    },
+    options,
+  );
+  for (const type of ["pointerdown", "pointercancel", "keydown"]) {
+    document.addEventListener(type, stop, options);
+  }
+  document.addEventListener(
+    "pointerup",
+    () => {
+      timer = setTimeout(stop, CLICK_AFTER_LIFT_MS);
+    },
+    options,
+  );
 }
 
 function keepTabInside(event: KeyboardEvent, panel: HTMLElement) {
