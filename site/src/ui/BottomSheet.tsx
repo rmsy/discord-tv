@@ -46,9 +46,15 @@ export function BottomSheet({
   if (!mounted) return null;
 
   return (
-    <div className={cx(overlay.root, modal && styles.blocking)}>
+    <div className={overlay.root}>
+      {/* The dim takes the presses. On the root, the rule that lets presses
+          through to the picture would win over `blocking`. */}
       <div
-        className={cx(overlay.backdrop, modal ? styles.dim : styles.shade)}
+        className={cx(
+          overlay.backdrop,
+          modal ? styles.dim : styles.shade,
+          modal && styles.blocking,
+        )}
         data-leaving={leaving || undefined}
       />
       <div
