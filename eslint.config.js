@@ -87,12 +87,6 @@ export default defineConfig(
     ignores: ["site/src/ui/**"],
     up: "(\\.\\./)+",
   }),
-  // The scene gallery shows the primitives' own showcase.
-  ...primitivesOnlyFromIndex({
-    glob: "site/src/dev/**/*",
-    up: "(\\.\\./)+",
-    also: ["Showcase"],
-  }),
   {
     // server/core/ stays pure: no I/O, no clock of its own, no environment.
     files: ["server/core/**/*.ts"],

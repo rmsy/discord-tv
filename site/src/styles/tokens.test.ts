@@ -208,8 +208,11 @@ describe("the font", () => {
 
 describe("the primitives", () => {
   it("take every colour from a token", () => {
+    // The page showing every primitive may use colours of its own.
+    const showcase = "../ui/PrimitivesShowcase.module.css";
+    expect(stylesheets).toHaveProperty([showcase]);
     const primitives = Object.entries(stylesheets).filter(
-      ([file]) => file.startsWith("../ui/") && !file.includes("Showcase"),
+      ([file]) => file.startsWith("../ui/") && file !== showcase,
     );
     expect(primitives.length).toBeGreaterThan(10);
     for (const [file, css] of primitives) {
