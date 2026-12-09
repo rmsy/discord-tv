@@ -1,9 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
-import { createServer } from "node:net";
-import { setTimeout } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { useDevServer } from "./helpers/devServer";
 
 // A prompt or a full page state draws the wordmark where the top bar has
 // it, so that over the player there is one wordmark and not two. Upright on
@@ -48,67 +44,7 @@ const SCENES = [
   "offline",
 ];
 
-let server: ChildProcess | undefined;
-/** Settles when the dev server has stopped, or could not be started. */
-let stopped: Promise<void> | undefined;
-let origin: string;
-
-test.beforeAll(async () => {
-  test.setTimeout(90_000);
-
-  const port = await freePort();
-  origin = `http://localhost:${port}`;
-  // Vite itself, not `pnpm dev`: pnpm does not pass the signal that stops it.
-  server = spawn(
-    process.execPath,
-    ["node_modules/vite/bin/vite.js", "--port", String(port), "--strictPort"],
-    {
-      cwd: fileURLToPath(new URL("../site/", import.meta.url)),
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  let said = "";
-  for (const stream of [server.stdout, server.stderr]) {
-    stream?.on("data", (chunk) => (said += String(chunk)));
-  }
-  let running = true;
-  stopped = once(server, "exit")
-    .catch((error) => void (said += String(error)))
-    .then(() => void (running = false));
-
-  const deadline = Date.now() + 60_000;
-  const answers = () =>
-    fetch(origin + sceneUrl("playing"), {
-      signal: AbortSignal.timeout(5_000),
-    }).then(
-      (answer) => answer.ok,
-      () => false,
-    );
-  while (!(await answers())) {
-    if (!running || Date.now() > deadline) {
-      throw new Error(`The dev server did not answer:\n${said}`);
-    }
-    await setTimeout(250);
-  }
-});
-
-test.afterAll(async () => {
-  server?.kill();
-  await stopped;
-});
-
-/** A port nothing is listening on. */
-async function freePort(): Promise<number> {
-  const probe = createServer().listen(0, "localhost");
-  await once(probe, "listening");
-  const address = probe.address();
-  probe.close();
-  await once(probe, "close");
-  if (address === null || typeof address === "string") {
-    throw new Error("Could not find a free port for the dev server");
-  }
-  return address.port;
-}
+const devServer = useDevServer(sceneUrl("playing"));
 
 for (const frame of FRAMES) {
   const where = frame.topBar ? "on the top bar's" : "in one place";
@@ -140,7 +76,7 @@ for (const frame of FRAMES) {
  * on it: the box of the text itself, which is what the viewer sees line up.
  */
 async function wordmarks(page: Page, url: string) {
-  await page.goto(origin + url);
+  await page.goto(devServer.origin + url);
   // The screen is drawn.
   await page.locator("[data-layout]").waitFor();
   return page.evaluate(async () => {
