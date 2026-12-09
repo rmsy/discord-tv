@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerActions } from "../player/PlayerScreen";
 import type { Player } from "./usePlayer";
 
@@ -16,6 +16,9 @@ import type { Player } from "./usePlayer";
  * viewer chose when it carries it, and its first caption track otherwise.
  * `captionTrack` names the track showing, so it is null while the channel
  * has none, and the menu then has "Off" chosen.
+ *
+ * A track or Off picked in the browser's own player, which the engine takes
+ * up, is the viewer's choice too.
  */
 export function useTracks(player: Player): Player {
   const { state, actions, engine, video } = player;
@@ -29,10 +32,18 @@ export function useTracks(player: Player): Player {
   // that track the moment it does arrive.
   const forEngine = showing ?? chosen;
   const engineHas = video?.captionTrack;
+  /** What the engine had when this last looked. */
+  const engineHad = useRef(engineHas);
   useEffect(() => {
-    if (engine && engineHas !== undefined && engineHas !== forEngine) {
-      engine.setCaptionTrack(forEngine);
-    }
+    const changed =
+      engineHad.current !== undefined && engineHas !== engineHad.current;
+    engineHad.current = engineHas;
+    if (!engine || engineHas === undefined || engineHas === forEngine) return;
+    // A change the page did not ask for: the viewer picked in the browser's
+    // own player, an iPhone's full screen one (issue 243). It is their new
+    // choice, so the old one is not written back.
+    if (changed) setChosen(engineHas);
+    else engine.setCaptionTrack(forEngine);
   }, [engine, engineHas, forEngine]);
 
   const withTracks = useMemo<PlayerActions>(

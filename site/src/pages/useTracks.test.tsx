@@ -262,6 +262,59 @@ describe("useTracks", () => {
     });
   });
 
+  describe("a pick in the browser's own player, which the engine takes up", () => {
+    it("is the viewer's new track, and the old one is not written back", () => {
+      const page = fakePage();
+      page.carries(threeCaptions);
+      page.choose("cc1");
+      const told = page.engine.setCaptionTrack.mock.calls.length;
+
+      page.set({ captionTrack: "cc3" });
+      expect(page.picture?.captionTrack).toBe("cc3");
+      expect(page.engine.setCaptionTrack).toHaveBeenCalledTimes(told);
+
+      // It is the choice from then on.
+      page.changeTo("11.1");
+      expect(page.engine.setCaptionTrack).toHaveBeenCalledTimes(told);
+      page.carries(threeCaptions);
+      expect(page.picture?.captionTrack).toBe("cc3");
+    });
+
+    it("turns captions on from off", () => {
+      const page = fakePage();
+      page.carries(threeCaptions);
+
+      page.set({ captionTrack: "cc2" });
+      expect(page.picture?.captionTrack).toBe("cc2");
+      expect(page.engine.setCaptionTrack).not.toHaveBeenCalled();
+    });
+
+    it("turns captions off with Off, and they stay off", () => {
+      const page = fakePage();
+      page.carries(threeCaptions);
+      page.choose("cc2");
+      const told = page.engine.setCaptionTrack.mock.calls.length;
+
+      page.set({ captionTrack: null });
+      expect(page.picture?.captionTrack).toBeNull();
+      expect(page.engine.setCaptionTrack).toHaveBeenCalledTimes(told);
+
+      page.changeTo("11.1");
+      page.carries(threeCaptions);
+      expect(page.picture?.captionTrack).toBeNull();
+    });
+
+    it("leaves the page's own choices working after", () => {
+      const page = fakePage();
+      page.carries(threeCaptions);
+      page.set({ captionTrack: "cc3" });
+
+      page.choose("cc1");
+      expect(page.engine.setCaptionTrack).toHaveBeenLastCalledWith("cc1");
+      expect(page.picture?.captionTrack).toBe("cc1");
+    });
+  });
+
   it("tells the engine nothing it already has", () => {
     const page = fakePage();
     page.carries(threeCaptions);
