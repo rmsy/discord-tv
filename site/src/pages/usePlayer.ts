@@ -821,6 +821,9 @@ function createPlayer() {
   }
 
   function onSessionEnded(why: "idle" | "lost") {
+    // What the viewer did that the lost session never heard of still counts
+    // (T6): `restart` cannot ask a heartbeat that is gone.
+    if (why === "lost" && heartbeat?.unreported()) keptWatching = true;
     heartbeat = null;
     session = null;
     if (why === "idle") leave();
