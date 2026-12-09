@@ -447,15 +447,50 @@ export function createVideoEngine({
   }
 
   /**
-   * Every caption track is kept loading and unseen, and the page draws the
-   * chosen one's words itself, in the design's look. The browser draws them
-   * only while Safari shows the video on its own, where the page's drawing
-   * does not follow.
+   * Sets the caption tracks to the choice, after taking up any the viewer
+   * made in the browser's own player.
    *
    * This runs again whenever the tracks report a change, because a browser
    * can turn a track on by itself a moment after hls.js adds it.
    */
   function applyCaptions(): void {
+    takeViewersChoice();
+    showCaptions();
+  }
+
+  /**
+   * While Safari shows the video on its own, its player has a captions menu
+   * of its own, and what the viewer picks there is their new choice, back on
+   * the page too (issue 243). The engine shows only the chosen track there,
+   * so another track showing, or none while the chosen one is listed, is the
+   * viewer's doing. No event may tell of it, so the tracks are read each
+   * time before they are set.
+   */
+  function takeViewersChoice(): void {
+    if (!captionsAlone) return;
+    const chosen = state.get().captionTrack;
+    const tracks = captionTextTracks(video);
+    const picked = tracks.find(
+      (track) => track.mode === "showing" && captionTrackId(track) !== chosen,
+    );
+    if (picked) {
+      state.set({ captionTrack: captionTrackId(picked) });
+    } else if (
+      tracks.some(
+        (track) => captionTrackId(track) === chosen && track.mode !== "showing",
+      )
+    ) {
+      state.set({ captionTrack: null });
+    }
+  }
+
+  /**
+   * Every caption track is kept loading and unseen, and the page draws the
+   * chosen one's words itself, in the design's look. The browser draws them
+   * only while Safari shows the video on its own, where the page's drawing
+   * does not follow.
+   */
+  function showCaptions(): void {
     const chosen = state.get().captionTrack;
     const alone = presentation.alone();
     let rows: string[] = [];
@@ -469,37 +504,10 @@ export function createVideoEngine({
     captions.set({ rows });
   }
 
-  /**
-   * While Safari shows the video on its own, its player has a captions menu
-   * of its own, and what the viewer picks there is their new choice, back on
-   * the page too (issue 243). The engine shows only the chosen track there,
-   * so another track showing, or none while the chosen one is listed, is the
-   * viewer's doing. Read before the engine sets the tracks again.
-   */
-  function takeViewersChoice(): void {
-    if (!captionsAlone) return;
-    const chosen = state.get().captionTrack;
-    const tracks = captionTextTracks(video);
-    const picked = tracks.find(
-      (track) => track.mode === "showing" && captionTrackId(track) !== chosen,
-    );
-    if (picked) return state.set({ captionTrack: captionTrackId(picked) });
-    const chosenTrack = tracks.find(
-      (track) => captionTrackId(track) === chosen,
-    );
-    if (chosenTrack && chosenTrack.mode !== "showing") {
-      state.set({ captionTrack: null });
-    }
-  }
-
-  function onCaptionModesChanged(): void {
-    takeViewersChoice();
-    applyCaptions();
-  }
-
+  /** The page's choice: it wins over what the tracks say. */
   function setCaptionTrack(id: string | null): void {
     state.set({ captionTrack: id });
-    applyCaptions();
+    showCaptions();
   }
 
   function onTracksChanged(): void {
@@ -581,9 +589,6 @@ export function createVideoEngine({
   // --- What the video and the page report ---
 
   function onPresentationChange(): void {
-    // A choice made in the phone's own player can be read only on the way
-    // out of it: no event may have told of it.
-    takeViewersChoice();
     state.set(presentation.read());
     applyCaptions();
   }
@@ -635,7 +640,7 @@ export function createVideoEngine({
     listening,
   );
   video.textTracks.addEventListener("removetrack", onTracksChanged, listening);
-  video.textTracks.addEventListener("change", onCaptionModesChanged, listening);
+  video.textTracks.addEventListener("change", applyCaptions, listening);
   page.addEventListener("visibilitychange", resumeIfPaused, listening);
 
   function destroy(): void {
