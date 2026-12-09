@@ -6,7 +6,7 @@ import {
   type VideoSource,
 } from "./engine";
 import type { VideoError } from "./errors";
-import { sync, type SyncStep } from "./sync";
+import { sync, UNTIMED, type SyncStep } from "./sync";
 import {
   fakeVideoElements,
   FakeTextTrack,
@@ -100,7 +100,12 @@ vi.mock("hls.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("hls.js")>()),
   default: FakeHls,
 }));
-vi.mock("./sync", () => ({ sync: vi.fn() }));
+// Only the decision is the test's to make: the timing of what a change of
+// speed costs is sync's own.
+vi.mock("./sync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./sync")>()),
+  sync: vi.fn(),
+}));
 
 const SOURCE: VideoSource = {
   url: "https://home.test/hls/7.1/index.m3u8",
@@ -1080,6 +1085,7 @@ test("sync is asked each time the video reports its position, with the server's 
     playingAt: SOURCE.serverTime - 6000,
     bufferedAheadMs: 4500,
     playbackRate: 1,
+    speedCost: UNTIMED,
   });
   expect(engine.delayMs()).toBe(9000);
 
@@ -1152,6 +1158,86 @@ test("the engine does to the picture what sync answers", () => {
 
   answer({ playbackRate: 1, jumpMs: -1500 });
   expect(engine.video.currentTime).toBe(22);
+});
+
+/**
+ * Sync hurries the picture, which then loses 200 ms to the change of speed.
+ * `meanwhile` happens half way through the second the change is timed over.
+ * Answers what sync is told a change costs once that second is up.
+ */
+function costOfAChange(meanwhile: (started: Playing) => void = () => {}) {
+  vi.useFakeTimers();
+  const started = playing();
+  const at = SOURCE.serverTime - 8300;
+  started.hls.playingDate = new Date(at);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  tell(started.engine.video, "timeupdate");
+
+  vi.advanceTimersByTime(500);
+  meanwhile(started);
+  vi.advanceTimersByTime(500);
+  started.hls.playingDate = new Date(at + 1050 - 200);
+  // The first report closes the timing, and the next one carries it.
+  tell(started.engine.video, "timeupdate");
+  tell(started.engine.video, "timeupdate");
+  const told = vi.mocked(sync).mock.lastCall?.[0].speedCost;
+  return { ...started, told };
+}
+
+test("sync is told what a change of speed cost the picture", () => {
+  const { engine, hls, told } = costOfAChange();
+  expect(told).toEqual({ ...UNTIMED, awayMs: 200 });
+
+  // The browser is the same one for the next stream.
+  engine.load(SOURCE);
+  latestHls().playingDate = hls.playingDate;
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].speedCost.awayMs).toBe(200);
+});
+
+test.each<[string, (started: Playing) => void]>([
+  ["waited for the stream", ({ engine }) => tell(engine.video, "waiting")],
+  ["was paused", ({ engine }) => tell(engine.video, "pause")],
+  ["was moved", ({ engine }) => tell(engine.video, "seeking")],
+  [
+    "went into the phone's own player",
+    ({ engine }) => present(engine.video, "fullscreen"),
+  ],
+  [
+    // A heartbeat's answer puts the clock 140 ms on: not time the picture lost.
+    "was measured by a clock read afresh",
+    ({ engine }) =>
+      engine.setClock({
+        serverTime: SOURCE.serverTime + 500 + 140,
+        targetDelayMs: SOURCE.targetDelayMs,
+      }),
+  ],
+])(
+  "what a picture lost while it %s is not put down to the change of speed",
+  (_what, meanwhile) => {
+    expect(costOfAChange(meanwhile).told).toEqual(UNTIMED);
+  },
+);
+
+test("a new stream is not measured against the one before", () => {
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 8300);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  tell(engine.video, "timeupdate");
+  // Back at normal speed, which a new stream starts at too: the speed
+  // alone does not tell the two apart.
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: null });
+  tell(engine.video, "timeupdate");
+
+  // Two seconds on, the new stream happens to show a moment that the old
+  // one might have reached, a little late.
+  engine.load(SOURCE);
+  latestHls().playingDate = new Date(SOURCE.serverTime - 8300 + 1900);
+  vi.advanceTimersByTime(2000);
+  tell(engine.video, "timeupdate");
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].speedCost).toEqual(UNTIMED);
 });
 
 test("a new stream starts at normal speed", () => {

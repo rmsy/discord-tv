@@ -15,6 +15,8 @@ export interface SyncInput {
   bufferedAheadMs: number;
   /** The speed the picture plays at now. 1 is normal. */
   playbackRate: number;
+  /** What `timeSpeedChange` last answered, or `UNTIMED` before it has. */
+  speedCost: SpeedCost;
 }
 
 /** What the engine then does to the picture. */
@@ -25,14 +27,50 @@ export interface SyncStep {
   jumpMs: number | null;
 }
 
+/**
+ * What is known of what a change of speed costs the picture in this browser.
+ * In most it is free. On an iPhone the picture stands still for about a
+ * quarter of a second at each one, and falls that much further behind.
+ */
+export interface SpeedCost {
+  /**
+   * How far a change away from normal speed, or from one other speed to
+   * another, sets the picture back. Null until one has been timed.
+   */
+  awayMs: number | null;
+  /**
+   * The same for a change back to normal speed. The two are kept apart
+   * because nothing says they cost a browser the same.
+   */
+  backMs: number | null;
+  /** The change being timed: the moment it was made, and the speed since. */
+  timing: {
+    serverNow: Timestamp;
+    playingAt: Timestamp;
+    playbackRate: number;
+  } | null;
+}
+
+export const UNTIMED: SpeedCost = { awayMs: null, backMs: null, timing: null };
+
 /** Closer to the target than this, a correction stops. */
 const ON_TARGET_MS = 25;
 
 /**
  * Further from the target than this, a correction starts. Between the two
- * the picture is left alone, so that the speed does not flutter.
+ * the picture is left alone, so that the speed does not flutter. Where
+ * going back to normal speed costs more than this, the cost is the line: it
+ * differs from one change to the next by about as much, so that is how far
+ * from the target a correction may leave the picture.
  */
 const DRIFTED_MS = 100;
+
+/**
+ * However much a change costs, a picture further off than this is brought
+ * back: T5 allows two viewers half a second between them, each may be off
+ * to its own side, and each reads the server's clock a little differently.
+ */
+const MOST_LEFT_ALONE_MS = 200;
 
 /** Up to this far off the speed changes a little, and beyond it by more. */
 const WELL_OFF_MS = 500;
@@ -73,6 +111,19 @@ const KEEP_AHEAD_MS = 2000;
  */
 const LEFT_BEHIND_MS = 20_000;
 
+/**
+ * How long after a change of speed the picture is compared with where that
+ * speed should have taken it. What a change cost an iPhone was spent within
+ * half a second.
+ */
+const TIMED_OVER_MS = 1000;
+
+/**
+ * A picture that lost more than this lost it to something else, a wait the
+ * video did not report for one, so the reading is dropped.
+ */
+const MOST_COST_MS = 500;
+
 const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
 
 /**
@@ -91,6 +142,14 @@ const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
  * - Ahead, however far: slower, and never a jump back. Only the first viewer
  *   of a channel that has just started is far ahead, and there the stream
  *   has nothing further back to jump to.
+ *
+ * Where a change of speed sets the picture back (`SpeedCost`), a correction
+ * aims for where the picture will be once it is back at normal speed: one
+ * that hurries carries on past the target by what stopping costs, and one
+ * that slows stops that much short. Without that, each stop left an iPhone a
+ * quarter of a second behind, which started the next correction, and the
+ * picture stuttered at every change for as long as it played (issue 295).
+ * And nothing is decided in the second after a change, while it is timed.
  */
 export function sync({
   serverNow,
@@ -98,12 +157,31 @@ export function sync({
   playingAt,
   bufferedAheadMs,
   playbackRate,
+  speedCost,
 }: SyncInput): SyncStep {
+  // One change at a time. What the last one cost may not all be spent yet,
+  // and where it leaves the picture is not known until it has been timed.
+  if (speedCost.timing) return { playbackRate, jumpMs: null };
+
   const behindMs = serverNow - playingAt - targetDelayMs;
   const offMs = Math.abs(behindMs);
+  // Until one kind of change has been timed, the other is the best guess.
+  const backMs = speedCost.backMs ?? speedCost.awayMs ?? 0;
+  const awayMs = speedCost.awayMs ?? backMs;
+  const leaveAloneMs = Math.min(
+    Math.max(DRIFTED_MS, backMs),
+    MOST_LEFT_ALONE_MS,
+  );
 
   const correcting = playbackRate !== 1;
-  if (offMs <= (correcting ? ON_TARGET_MS : DRIFTED_MS)) return STEADY;
+  // How far behind the picture comes to rest if it is back at normal speed
+  // as soon as can be: one change away while correcting, and two before.
+  const restMs = behindMs + backMs + (correcting ? 0 : awayMs);
+  if (correcting) {
+    // Past the target counts as there: turning round costs a change as well.
+    const pastMs = playbackRate > 1 ? -restMs : restMs;
+    if (pastMs >= -ON_TARGET_MS && pastMs <= leaveAloneMs) return STEADY;
+  } else if (offMs <= leaveAloneMs) return STEADY;
 
   if (behindMs > 0) {
     const jump: SyncStep = { playbackRate: 1, jumpMs: behindMs };
@@ -118,8 +196,51 @@ export function sync({
     offMs > (onSlightChange ? WORSE_AGAIN_MS : WELL_OFF_MS)
       ? MOST_CHANGE
       : SLIGHT_CHANGE;
+  // A picture ahead by less than its changes of speed will cost is brought
+  // to the target by hurrying, of all things.
   return {
-    playbackRate: behindMs > 0 ? 1 + change : 1 - change,
+    playbackRate: restMs > 0 ? 1 + change : 1 - change,
     jumpMs: null,
   };
+}
+
+/**
+ * Times what a change of speed costs the picture, for the next call of
+ * `sync`. The engine calls it after each call of `sync`, with what it asked
+ * and was answered, and keeps the answer. It is pure too.
+ *
+ * A second after a change, the picture is compared with where the new speed
+ * should have taken it. `interrupted` says the picture waited, was paused or
+ * was moved since the engine last called, or the server's clock was read
+ * afresh: what the picture seems to have lost then was not lost to the
+ * change, so that timing is given up.
+ */
+export function timeSpeedChange(
+  { serverNow, playingAt, playbackRate, speedCost }: SyncInput,
+  step: SyncStep,
+  interrupted: boolean,
+): SpeedCost {
+  const { timing } = speedCost;
+  const givenUp: SpeedCost = { ...speedCost, timing: null };
+  if (step.jumpMs !== null) return givenUp;
+  if (step.playbackRate !== playbackRate) {
+    return {
+      ...speedCost,
+      timing: { serverNow, playingAt, playbackRate: step.playbackRate },
+    };
+  }
+  if (!timing) return speedCost;
+  // A speed sync did not ask for is the engine's own for a new stream, or
+  // the browser's when the stream is attached to the video afresh.
+  if (interrupted || playbackRate !== timing.playbackRate) return givenUp;
+
+  const elapsedMs = serverNow - timing.serverNow;
+  if (elapsedMs < TIMED_OVER_MS) return speedCost;
+  const lostMs = elapsedMs * playbackRate - (playingAt - timing.playingAt);
+  if (lostMs > MOST_COST_MS) return givenUp;
+  // One reading is rough, and the cost differs from one change to the next.
+  const cost = Math.max(lostMs, 0);
+  const kind = playbackRate === 1 ? "backMs" : "awayMs";
+  const last = speedCost[kind];
+  return { ...givenUp, [kind]: last === null ? cost : (last + cost) / 2 };
 }

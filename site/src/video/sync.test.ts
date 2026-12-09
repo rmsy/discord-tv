@@ -1,9 +1,17 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { sync, type SyncInput, type SyncStep } from "./sync";
+import {
+  sync,
+  timeSpeedChange,
+  UNTIMED,
+  type SpeedCost,
+  type SyncInput,
+  type SyncStep,
+} from "./sync";
 
 const TARGET = 8000;
 const NOW = 1_800_000_000_000;
 const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
+const HURRYING: SyncStep = { playbackRate: 1.05, jumpMs: null };
 
 /** A picture `behindMs` further back than the target, with plenty loaded. */
 const input = (behindMs: number, rest: Partial<SyncInput> = {}): SyncInput => ({
@@ -12,7 +20,31 @@ const input = (behindMs: number, rest: Partial<SyncInput> = {}): SyncInput => ({
   playingAt: NOW - TARGET - behindMs,
   bufferedAheadMs: 6000 + Math.max(behindMs, 0),
   playbackRate: 1,
+  speedCost: UNTIMED,
   ...rest,
+});
+
+/** A browser where a change of speed has been timed at this much. */
+const costing = (awayMs: number | null, backMs = awayMs): SpeedCost => ({
+  awayMs,
+  backMs,
+  timing: null,
+});
+
+/**
+ * What the engine asks `ms` after `change`, of a picture that has played at
+ * `playbackRate` since and lost `lostMs` on the way.
+ */
+const later = (
+  change: SyncInput,
+  speedCost: SpeedCost,
+  { ms = 1000, lostMs = 200, playbackRate = 1.05 } = {},
+): SyncInput => ({
+  ...change,
+  serverNow: change.serverNow + ms,
+  playingAt: change.playingAt + ms * playbackRate - lostMs,
+  playbackRate,
+  speedCost,
 });
 
 afterEach(() => {
@@ -69,6 +101,13 @@ test("once on the smaller change a picture keeps to it until it is a second off"
   }
   expect(sync(input(1001, { playbackRate: 1.05 })).playbackRate).toBe(1.1);
   expect(sync(input(-1001, { playbackRate: 0.95 })).playbackRate).toBe(0.9);
+});
+
+test("a picture that overshot a little is left there", () => {
+  for (const pastMs of [26, 60, 100]) {
+    expect(sync(input(-pastMs, { playbackRate: 1.05 }))).toEqual(STEADY);
+    expect(sync(input(pastMs, { playbackRate: 0.95 }))).toEqual(STEADY);
+  }
 });
 
 test("a picture that overshot turns round", () => {
@@ -138,6 +177,193 @@ test("a page whose own clock is wrong gets the same answer", () => {
 });
 
 // ---------------------------------------------------------------------------
+// A browser where a change of speed sets the picture back
+// ---------------------------------------------------------------------------
+
+test("a correction ends where going back to normal speed will leave the picture on target", () => {
+  const speedCost = costing(250);
+  // Hurrying: on the target the stop would leave it a quarter second behind,
+  // so it carries on until it is that far past.
+  for (const behindMs of [20, 0, -200]) {
+    expect(sync(input(behindMs, { playbackRate: 1.05, speedCost }))).toEqual(
+      HURRYING,
+    );
+  }
+  expect(sync(input(-230, { playbackRate: 1.05, speedCost }))).toEqual(STEADY);
+  // Slowing: the stop itself brings it the last quarter second back.
+  expect(sync(input(-300, { playbackRate: 0.95, speedCost }))).toEqual({
+    playbackRate: 0.95,
+    jumpMs: null,
+  });
+  expect(sync(input(-270, { playbackRate: 0.95, speedCost }))).toEqual(STEADY);
+});
+
+test("it is what going back to normal speed costs that a correction allows for", () => {
+  // Free to start and 250 ms to stop, and the other way about.
+  const stopCosts = { playbackRate: 1.05, speedCost: costing(0, 250) };
+  expect(sync(input(0, stopCosts))).toEqual(HURRYING);
+  expect(sync(input(-230, stopCosts))).toEqual(STEADY);
+  const startCosts = { playbackRate: 1.05, speedCost: costing(250, 0) };
+  expect(sync(input(60, startCosts))).toEqual(HURRYING);
+  expect(sync(input(20, startCosts))).toEqual(STEADY);
+  // Until a stop has been timed, a start is the best guess at it.
+  const startTimed = { playbackRate: 1.05, speedCost: costing(250, null) };
+  expect(sync(input(0, startTimed))).toEqual(HURRYING);
+  expect(sync(input(-230, startTimed))).toEqual(STEADY);
+});
+
+test("no correction starts for less than going back to normal speed costs", () => {
+  const speedCost = costing(200);
+  for (const behindMs of [150, 200, -150, -200]) {
+    expect(sync(input(behindMs, { speedCost }))).toEqual(STEADY);
+  }
+  expect(sync(input(210, { speedCost }))).toEqual(HURRYING);
+  // A cost under a tenth of a second leaves the line where it was.
+  expect(sync(input(100, { speedCost: costing(60) }))).toEqual(STEADY);
+  expect(sync(input(101, { speedCost: costing(60) }))).toEqual(HURRYING);
+  // And however much it costs, more than a fifth of a second off is not
+  // left: two viewers off to either side must stay inside T5's half second.
+  for (const costsMs of [340, 500]) {
+    const speedCost = costing(costsMs);
+    expect(sync(input(200, { speedCost }))).toEqual(STEADY);
+    expect(sync(input(201, { speedCost }))).toEqual(HURRYING);
+    expect(sync(input(-201, { speedCost }))).toEqual(HURRYING);
+  }
+});
+
+test("the speed is left as it is while the last change is being timed", () => {
+  // What the change cost may not all be spent yet, and how much it was is
+  // not known: whatever the picture looks like now, the next change waits.
+  for (const costsMs of [null, 250]) {
+    for (const playbackRate of [1, 1.05, 0.9]) {
+      const timing = { serverNow: NOW - 250, playingAt: 0, playbackRate };
+      const speedCost = { ...costing(costsMs), timing };
+      for (const behindMs of [0, 200, -400, 700, 5000, 30_000]) {
+        expect(sync(input(behindMs, { playbackRate, speedCost }))).toEqual({
+          playbackRate,
+          jumpMs: null,
+        });
+      }
+    }
+  }
+});
+
+test("a picture ahead by less than its two changes of speed cost is hurried, not slowed", () => {
+  const speedCost = costing(250);
+  // Slowing would set it back half a second to mend 0.3: it would end up
+  // behind. Hurrying sets it back the same and makes up the difference.
+  expect(sync(input(-300, { speedCost }))).toEqual(HURRYING);
+  expect(sync(input(-600, { speedCost })).playbackRate).toBe(0.9);
+  // The two changes are counted each at its own cost.
+  expect(sync(input(-300, { speedCost: costing(100, 250) }))).toEqual(HURRYING);
+  expect(sync(input(-300, { speedCost: costing(250, 20) })).playbackRate).toBe(
+    0.95,
+  );
+});
+
+test("a change of speed is timed a second after it is made", () => {
+  // 300 ms behind, and hurried: the change sets this picture back 200 ms.
+  const change = input(300);
+  let speedCost = timeSpeedChange(change, sync(change), false);
+  expect(speedCost).toEqual({
+    ...UNTIMED,
+    timing: {
+      serverNow: NOW,
+      playingAt: change.playingAt,
+      playbackRate: 1.05,
+    },
+  });
+
+  // Not yet: the picture may still be standing.
+  speedCost = timeSpeedChange(
+    later(change, speedCost, { ms: 750 }),
+    HURRYING,
+    false,
+  );
+  expect(speedCost.awayMs).toBeNull();
+  speedCost = timeSpeedChange(later(change, speedCost), HURRYING, false);
+  expect(speedCost).toEqual(costing(200, null));
+  // And nothing more is read until the next change.
+  expect(
+    timeSpeedChange(
+      later(change, speedCost, { ms: 2000, lostMs: 400 }),
+      HURRYING,
+      false,
+    ),
+  ).toBe(speedCost);
+});
+
+test("a change back to normal speed is timed apart from one away from it", () => {
+  const change = input(0, {
+    playbackRate: 1.05,
+    speedCost: costing(200, null),
+  });
+  const timed = timeSpeedChange(change, STEADY, false);
+  expect(
+    timeSpeedChange(
+      later(change, timed, { ms: 1250, lostMs: 60, playbackRate: 1 }),
+      STEADY,
+      false,
+    ),
+  ).toEqual(costing(200, 60));
+});
+
+test("the cost is the middle of the last one and the newest reading", () => {
+  const change = input(0, { playbackRate: 1.05, speedCost: costing(200) });
+  const timed = timeSpeedChange(change, STEADY, false);
+  expect(
+    timeSpeedChange(
+      later(change, timed, { ms: 1250, lostMs: 300, playbackRate: 1 }),
+      STEADY,
+      false,
+    ),
+  ).toEqual(costing(200, 250));
+});
+
+test("a picture that came out ahead of its speed cost nothing", () => {
+  const change = input(300);
+  const timed = timeSpeedChange(change, sync(change), false);
+  expect(
+    timeSpeedChange(later(change, timed, { lostMs: -15 }), HURRYING, false),
+  ).toEqual(costing(0, null));
+});
+
+test("a timing is given up when something else moved or held the picture", () => {
+  const givenUp = costing(40);
+  const change = input(300, { speedCost: givenUp });
+  const timed = timeSpeedChange(change, HURRYING, false);
+  expect(timed.timing).not.toBeNull();
+  // It waited for the stream, was paused, or was stepped on.
+  expect(timeSpeedChange(later(change, timed), HURRYING, true)).toEqual(
+    givenUp,
+  );
+  // Sync itself jumps.
+  expect(
+    timeSpeedChange(
+      later(change, timed),
+      { playbackRate: 1, jumpMs: 4000 },
+      false,
+    ),
+  ).toEqual(givenUp);
+  // The speed is not the one sync asked for: the engine put it back for a
+  // new stream, or the browser did.
+  expect(
+    timeSpeedChange(later(change, timed, { playbackRate: 1 }), STEADY, false),
+  ).toEqual(givenUp);
+  // It lost far more than a change of speed costs anywhere.
+  expect(
+    timeSpeedChange(later(change, timed, { lostMs: 800 }), HURRYING, false),
+  ).toEqual(givenUp);
+  // A new change is timed from where it is made, not from the last one.
+  const again = timeSpeedChange(
+    later(change, timed, { ms: 500 }),
+    STEADY,
+    true,
+  );
+  expect(again.timing).toMatchObject({ serverNow: NOW + 500, playbackRate: 1 });
+});
+
+// ---------------------------------------------------------------------------
 // A picture that plays the way the engine drives it
 // ---------------------------------------------------------------------------
 
@@ -148,10 +374,16 @@ const REPORT_MS = 250;
 const EDGE_BEHIND_MS = 1000;
 
 /**
- * `changeCostsMs` is for a browser where a change of speed is not free: the
- * picture falls that much further behind at each one.
+ * `costMs` is for a browser where a change of speed is not free: it is asked
+ * the speed changed to and how many changes came before, and the picture
+ * falls as far further behind as it answers.
  */
-function viewer(startDelayMs: number, changeCostsMs = 0) {
+function viewer(
+  startDelayMs: number,
+  costMs: (playbackRate: number, changesBefore: number) => number = () => 0,
+) {
+  let speedCost = UNTIMED;
+  let interrupted = false;
   let now = NOW;
   let playingAt = NOW - startDelayMs;
   let loadedTo = NOW - EDGE_BEHIND_MS;
@@ -167,21 +399,29 @@ function viewer(startDelayMs: number, changeCostsMs = 0) {
       now += REPORT_MS;
       if (!cutOff) loadedTo = now - EDGE_BEHIND_MS;
       // With nothing left to play the picture waits, and reports nothing.
-      if (loadedTo <= playingAt) continue;
+      if (loadedTo <= playingAt) {
+        interrupted = true;
+        continue;
+      }
       playingAt = Math.min(playingAt + REPORT_MS * playbackRate, loadedTo);
 
       const bufferedAheadMs = loadedTo - playingAt;
-      const step = sync({
+      // As the engine does: sync, then the timing of what sync answered.
+      const report: SyncInput = {
         serverNow: now,
         targetDelayMs: TARGET,
         playingAt,
         bufferedAheadMs,
         playbackRate,
-      });
+        speedCost,
+      };
+      const step = sync(report);
+      speedCost = timeSpeedChange(report, step, interrupted);
+      interrupted = false;
       asked.push({ playbackRate: step.playbackRate, bufferedAheadMs });
       if (step.playbackRate !== playbackRate) {
+        playingAt -= costMs(step.playbackRate, changes);
         changes += 1;
-        playingAt -= changeCostsMs;
       }
       playbackRate = step.playbackRate;
       if (step.jumpMs !== null) {
@@ -199,6 +439,8 @@ function viewer(startDelayMs: number, changeCostsMs = 0) {
     jumps,
     /** How many times the speed changed. */
     changes: () => changes,
+    /** What the changes of speed have been timed at. */
+    speedCost: () => speedCost,
     play,
   };
 }
@@ -230,13 +472,90 @@ test("a browser that loses a moment at each change of speed still arrives", () =
   // most of a tenth of a second further behind each time. Joining 1.8 s
   // behind, as a second viewer did there, it comes in a tenth faster, drops
   // to a twentieth at half a second, and is put back over that line.
-  const joined = viewer(TARGET + 1800, 60);
+  const joined = viewer(TARGET + 1800, () => 60);
   joined.play(40_000);
   expect(joined.offMs()).toBeLessThanOrEqual(100);
   expect(joined.jumps).toEqual([]);
   // Faster, less fast, and normal again: it never went back up.
   expect(joined.changes()).toBe(3);
   expect(joined.asked.at(-1)?.playbackRate).toBe(1);
+});
+
+test("a phone that loses a fifth of a second at each change of speed settles, and then plays on untouched", () => {
+  // Issue 295, on an iPhone: every change of speed held the picture for
+  // about a quarter of a second. Going back to normal speed on the target
+  // left it that far behind, so it was hurried again, and the two changes
+  // came round every 11 to 14 seconds for as long as the channel played.
+  const phone = viewer(TARGET + 300, () => 200);
+  phone.play(30_000);
+  // Faster and normal again, once.
+  expect(phone.changes()).toBe(2);
+  expect(phone.asked.at(-1)?.playbackRate).toBe(1);
+  expect(phone.offMs()).toBeLessThanOrEqual(100);
+  expect(phone.speedCost()).toEqual(costing(200));
+
+  phone.play(120_000);
+  expect(phone.changes()).toBe(2);
+  expect(phone.offMs()).toBeLessThanOrEqual(100);
+  expect(phone.jumps).toEqual([]);
+});
+
+test("a phone where one change costs twice the next still settles", () => {
+  // The log of issue 295 had the picture lose from 170 to 340 ms a change.
+  for (const costs of [
+    [170, 340],
+    [340, 170],
+    [250, 170, 340, 200, 300],
+  ]) {
+    const phone = viewer(
+      TARGET + 300,
+      (_playbackRate, changesBefore) =>
+        costs[changesBefore % costs.length] ?? 0,
+    );
+    phone.play(40_000);
+    expect(phone.changes()).toBe(2);
+    phone.play(120_000);
+    expect(phone.changes()).toBe(2);
+    // Within what one change costs it, and well within T5's half second.
+    expect(phone.offMs()).toBeLessThanOrEqual(200);
+  }
+});
+
+test("a browser where only one of the two changes costs anything settles at the second go", () => {
+  // Nothing measured says a change away from normal speed costs what one
+  // back to it does. The first correction can only guess the one from the
+  // other, and the second knows both.
+  for (const [awayMs, backMs] of [
+    [250, 0],
+    [0, 250],
+    [340, 60],
+    [60, 340],
+  ] as const) {
+    for (const startMs of [300, -300, 1200, -4000]) {
+      const lopsided = viewer(TARGET + startMs, (playbackRate) =>
+        playbackRate === 1 ? backMs : awayMs,
+      );
+      lopsided.play(120_000);
+      const changes = lopsided.changes();
+      expect(changes).toBeLessThanOrEqual(6);
+      expect(lopsided.offMs()).toBeLessThanOrEqual(50);
+
+      lopsided.play(240_000);
+      expect(lopsided.changes()).toBe(changes);
+    }
+  }
+});
+
+test("the first viewer of a channel on such a phone slows down once and stays", () => {
+  const first = viewer(TARGET - 4000, () => 250);
+  first.play(60_000);
+  expect(first.offMs()).toBeLessThanOrEqual(100);
+  const changes = first.changes();
+  // Slower, less slow, and normal.
+  expect(changes).toBe(3);
+  first.play(120_000);
+  expect(first.changes()).toBe(changes);
+  expect(first.jumps).toEqual([]);
 });
 
 test("a picture that waited catches up once the stream is back, and not before", () => {
@@ -286,6 +605,7 @@ test("a home server that only just keeps up is not hurried into a wait", () => {
         playingAt,
         bufferedAheadMs: loadedTo - playingAt,
         playbackRate: 1,
+        speedCost: UNTIMED,
       }),
     ).toEqual(STEADY);
   }
