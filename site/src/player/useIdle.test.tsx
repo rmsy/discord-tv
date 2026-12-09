@@ -7,15 +7,16 @@ import { IDLE_MS, useIdle } from "./useIdle";
 const setControls = vi.fn<(controls: Controls) => void>();
 
 /**
- * A chrome with one control, on a page that does as it is asked. The button
- * outside stands for everything else on the page.
+ * A chrome with one control, over a picture, on a page that does as it is
+ * asked. The button outside stands for everything else on the page.
  */
-function Page({ start = "shown" as Controls, hold = false }) {
+function Page({ start = "shown" as Controls, hold = false, tapHides = false }) {
   const [controls, set] = useState(start);
   const root = useRef<HTMLDivElement>(null);
   useIdle(root, {
     controls,
     hold,
+    tapHides,
     setControls: (next) => {
       setControls(next);
       set(next);
@@ -23,6 +24,7 @@ function Page({ start = "shown" as Controls, hold = false }) {
   });
   return (
     <>
+      <video data-testid="picture" />
       <div ref={root} data-controls={controls}>
         <button>Captions</button>
       </div>
@@ -34,6 +36,7 @@ function Page({ start = "shown" as Controls, hold = false }) {
 const chrome = () => document.querySelector("[data-controls]");
 const control = () => screen.getByRole("button", { name: "Captions" });
 const elsewhere = () => screen.getByRole("button", { name: "Elsewhere" });
+const picture = () => screen.getByTestId("picture");
 const wait = (ms: number) =>
   act(() => {
     vi.advanceTimersByTime(ms);
@@ -247,6 +250,94 @@ describe("under a finger", () => {
     movePointer(control(), "touch");
     wait(IDLE_MS - 1);
     expect(setControls).not.toHaveBeenCalled();
+  });
+});
+
+describe("a tap on the picture, where a tap hides it", () => {
+  /** A press and its click, as a finger or a mouse makes them. */
+  const tap = (target: Element, type = "touch") => {
+    fireEvent.pointerDown(target, { pointerType: type });
+    fireEvent.pointerUp(target, { pointerType: type });
+    fireEvent.click(target);
+  };
+
+  it("hides it at once while it shows, and brings it back while it is hidden", () => {
+    render(<Page tapHides />);
+    tap(picture());
+    expect(setControls).toHaveBeenCalledExactlyOnceWith("hidden");
+    expect(chrome()).toHaveAttribute("data-controls", "hidden");
+
+    setControls.mockClear();
+    tap(picture());
+    expect(setControls).toHaveBeenCalledExactlyOnceWith("shown");
+    expect(chrome()).toHaveAttribute("data-controls", "shown");
+
+    tap(picture());
+    expect(chrome()).toHaveAttribute("data-controls", "hidden");
+  });
+
+  it.each([
+    ["a tap on a control", true, control, "touch"],
+    ["a tap on the rest of the page", true, elsewhere, "touch"],
+    ["a mouse's click on the picture", true, picture, "mouse"],
+    [
+      "a tap on the picture where a tap does not hide it, as on a desktop",
+      false,
+      picture,
+      "touch",
+    ],
+  ] as const)("only keeps it up for %s", (_what, tapHides, target, type) => {
+    render(<Page tapHides={tapHides} />);
+    wait(IDLE_MS - 1);
+    tap(target(), type);
+    wait(IDLE_MS - 1);
+    expect(setControls).not.toHaveBeenCalled();
+  });
+
+  it("keeps it up for a tap made while it was held", () => {
+    // As when the press closes a menu, which lets go before the click
+    // arrives, and the click lands on the picture.
+    const { rerender } = render(<Page tapHides hold />);
+    fireEvent.pointerDown(picture(), { pointerType: "touch" });
+    rerender(<Page tapHides />);
+    fireEvent.click(picture());
+    expect(setControls).not.toHaveBeenCalled();
+    expect(chrome()).toHaveAttribute("data-controls", "shown");
+  });
+
+  it("hides it for a pen's tap too", () => {
+    render(<Page tapHides />);
+    tap(picture(), "pen");
+    expect(setControls).toHaveBeenCalledExactlyOnceWith("hidden");
+  });
+
+  it.each([
+    // As when the finger drags instead of tapping.
+    [
+      "a press the browser cancelled",
+      () => fireEvent.pointerCancel(picture(), { pointerType: "touch" }),
+    ],
+    ["a press that has had its click", () => fireEvent.click(elsewhere())],
+  ])("does not let %s decide a later click", (_what, end) => {
+    render(<Page tapHides />);
+    fireEvent.pointerDown(picture(), { pointerType: "touch" });
+    end();
+    wait(IDLE_MS);
+    setControls.mockClear();
+    // A click that no press came before, as a screen reader can make.
+    fireEvent.click(picture());
+    expect(setControls).toHaveBeenCalledExactlyOnceWith("shown");
+  });
+
+  it("does not bring it back for a tap begun before it hid on its own", () => {
+    render(<Page tapHides />);
+    wait(IDLE_MS - 1);
+    fireEvent.pointerDown(picture(), { pointerType: "touch" });
+    wait(1);
+    setControls.mockClear();
+    fireEvent.click(picture());
+    expect(setControls).not.toHaveBeenCalled();
+    expect(chrome()).toHaveAttribute("data-controls", "hidden");
   });
 });
 
