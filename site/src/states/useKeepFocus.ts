@@ -1,11 +1,13 @@
 import { useEffect, type RefObject } from "react";
+import { handFocusBack } from "../ui";
 
 /**
  * While `active`, focus sits on the element and cannot be moved behind it:
  * to anything earlier in the page, which a layer that fills the screen
  * covers. What comes after it, such as a prompt raised over it, is left
  * alone. When it stops, focus goes back where it was, if it has not gone
- * somewhere else meanwhile.
+ * somewhere else meanwhile, and with nowhere to go back to the next Tab
+ * starts from the top of the page.
  *
  * The overlays in `ui/` do this for a dialog. A full page state is not one:
  * the page's own keys still work under it.
@@ -34,11 +36,7 @@ export function useKeepFocus(
     document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("focusin", onFocusIn);
-      const now = document.activeElement;
-      const stranded = now === document.body || layer.contains(now);
-      if (stranded && before instanceof HTMLElement && before.isConnected) {
-        before.focus({ preventScroll: true });
-      }
+      handFocusBack(before, layer);
     };
   }, [ref, active]);
 }
