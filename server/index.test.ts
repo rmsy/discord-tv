@@ -99,7 +99,15 @@ describe("the whole server, on the fake device", () => {
 
     expect(response.status).toBe(errorStatus.bad_request);
     expect(refused.status).toBe(errorStatus.unauthorized);
-    expect(server.logEntries().slice(before)).toEqual([
+    // Each request is logged once, by its path alone. The server's own work
+    // logs too, and can land in between: the guide download it starts with
+    // ends whenever the machine lets it. So only the lines about a request
+    // are compared here, while every line is searched for secrets below.
+    const aboutRequests = server
+      .logEntries()
+      .slice(before)
+      .filter((entry) => String(entry.event).startsWith("request"));
+    expect(aboutRequests).toEqual([
       expect.objectContaining({ event: "request", path: UNKNOWN, status: 400 }),
       expect.objectContaining({ event: "request", path: UNKNOWN, status: 401 }),
     ]);
