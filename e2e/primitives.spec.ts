@@ -6,8 +6,8 @@ import { useDevServer } from "./helpers/devServer";
 // the size of what a finger is asked to hit, the font, and the contrast of
 // text against the pixels actually behind it. jsdom can see none of that.
 //
-// They are checked on the page showing every primitive, `Showcase` in
-// site/src/ui/. That page is for development only, so the built site does
+// They are checked on the page showing every primitive, `PrimitivesShowcase`
+// in site/src/ui/. That page is for development only, so the built site does
 // not have it and this file starts the site's dev server to reach it.
 
 const SHOWCASE = "/src/ui/showcase.html";
