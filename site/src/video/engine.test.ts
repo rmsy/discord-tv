@@ -156,7 +156,6 @@ function latestHls() {
 const tell = (target: EventTarget, type: string) =>
   target.dispatchEvent(new Event(type));
 
-/** jsdom changes `paused` for nobody, and the engine only reads it. */
 /** As Safari moves the video into its own player, picture in picture, or back. */
 function present(
   video: HTMLVideoElement,
@@ -169,6 +168,7 @@ function present(
   tell(video, "webkitpresentationmodechanged");
 }
 
+/** jsdom changes `paused` for nobody, and the engine only reads it. */
 function setPaused(video: HTMLVideoElement, paused: boolean) {
   Object.defineProperty(video, "paused", { value: paused, configurable: true });
 }
@@ -515,9 +515,13 @@ test("a pick that no event told of is read on the way out of the phone's player"
 
   cc1.mode = "disabled";
   cc3.mode = "showing";
+  // Its words arriving do not undo it.
+  cc3.show({ text: "ESPAÑOL", line: 15 });
+  expect(cc3.mode).toBe("showing");
   present(engine.video, "inline");
   expect(engine.state.get().captionTrack).toBe("cc3");
   expect(cc3.mode).toBe("hidden");
+  expect(engine.captions.get().rows).toEqual(["ESPAÑOL"]);
 
   // And Off, the same way.
   present(engine.video, "fullscreen");
@@ -535,20 +539,20 @@ test("the engine's own setting of the tracks is not taken for the viewer's pick"
   // Going there and back, with the change events the engine's own writes
   // send arriving after.
   present(engine.video, "fullscreen");
-  tracks.dispatchEvent(new Event("change"));
+  tell(tracks, "change");
   expect(engine.state.get().captionTrack).toBe("cc1");
   present(engine.video, "inline");
-  tracks.dispatchEvent(new Event("change"));
+  tell(tracks, "change");
   expect(engine.state.get().captionTrack).toBe("cc1");
 
   // Chosen on the page while the video is out on its own, as in a Mac's
   // picture in picture.
   present(engine.video, "picture-in-picture");
   engine.setCaptionTrack(null);
-  tracks.dispatchEvent(new Event("change"));
+  tell(tracks, "change");
   expect(engine.state.get().captionTrack).toBeNull();
   engine.setCaptionTrack("cc3");
-  tracks.dispatchEvent(new Event("change"));
+  tell(tracks, "change");
   expect(engine.state.get().captionTrack).toBe("cc3");
   expect(cc1.mode).toBe("hidden");
 });
@@ -559,7 +563,7 @@ test("a chosen track the stream has not listed yet is not taken for Off", () => 
   engine.setCaptionTrack("cc3");
   present(engine.video, "fullscreen");
 
-  tracks.dispatchEvent(new Event("change"));
+  tell(tracks, "change");
   present(engine.video, "inline");
   expect(engine.state.get().captionTrack).toBe("cc3");
 });
