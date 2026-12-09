@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { useDevServer } from "./helpers/devServer";
+import { GALLERY, sceneAddress, settle } from "./helpers/scenes";
 
 // A prompt or a full page state draws the wordmark where the top bar has
 // it, so that over the player there is one wordmark and not two. Upright on
@@ -10,9 +11,6 @@ import { useDevServer } from "./helpers/devServer";
 // It looks at fixture scenes, which are development pages: the built site
 // does not have them, and this file starts the site's dev server to reach
 // them.
-
-const sceneUrl = (scene: string, touch = false) =>
-  `/src/dev/scene.html?scene=${scene}${touch ? "&touch" : ""}`;
 
 /** The gallery's frames, and whether each draws a top bar over the picture. */
 const FRAMES = [
@@ -44,7 +42,7 @@ const SCENES = [
   "offline",
 ];
 
-const devServer = useDevServer(sceneUrl("playing"));
+const devServer = useDevServer(GALLERY);
 
 for (const frame of FRAMES) {
   const where = frame.topBar ? "on the top bar's" : "in one place";
@@ -52,13 +50,13 @@ for (const frame of FRAMES) {
     page,
   }) => {
     await page.setViewportSize(frame);
-    const playing = await wordmarks(page, sceneUrl("playing", frame.touch));
+    const playing = await wordmarks(page, "playing", frame.touch);
     // Only the top bar draws one while the player plays.
     expect(playing).toHaveLength(frame.topBar ? 1 : 0);
 
     let at = playing[0];
     for (const scene of SCENES) {
-      const drawn = await wordmarks(page, sceneUrl(scene, frame.touch));
+      const drawn = await wordmarks(page, scene, frame.touch);
       // Its own, and the top bar's if the scene has one under it.
       expect(drawn.length, scene).toBeGreaterThan(0);
       at ??= drawn[0];
@@ -75,18 +73,13 @@ for (const frame of FRAMES) {
  * Opens a scene and, once it is still, gives the box of every "Discord TV"
  * on it: the box of the text itself, which is what the viewer sees line up.
  */
-async function wordmarks(page: Page, url: string) {
-  await page.goto(devServer.origin + url);
+async function wordmarks(page: Page, scene: string, touch: boolean) {
+  await page.goto(sceneAddress(devServer.origin, scene, { touch }));
   // The screen is drawn.
   await page.locator("[data-layout]").waitFor();
-  return page.evaluate(async () => {
-    await document.fonts.ready;
-    // Everything that ends, such as a prompt fading in.
-    const ending = document
-      .getAnimations()
-      .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
-    await Promise.allSettled(ending.map((animation) => animation.finished));
-
+  // A prompt fades in.
+  await settle(page);
+  return page.evaluate(() => {
     const boxes = [];
     const walker = document.createTreeWalker(
       document.body,

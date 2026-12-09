@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { useDevServer } from "./helpers/devServer";
+import { GALLERY, sceneAddress, settle } from "./helpers/scenes";
 
 // The captions and audio menu is placed a fixed distance up from the bottom
 // of the screen, and the controls sit lower on a channel with no programme,
@@ -13,24 +14,16 @@ import { useDevServer } from "./helpers/devServer";
 
 const SCENE = "captionsAudio";
 const NO_PROGRAMME = "fullLineupCaptionsAudio";
-const sceneUrl = (scene: string) => `/src/dev/scene.html?scene=${scene}`;
 
-const devServer = useDevServer(sceneUrl(SCENE));
+const devServer = useDevServer(GALLERY);
 
 /** Opens a scene and waits for its menu to be still. */
 async function openMenu(page: Page, scene: string) {
-  await page.goto(devServer.origin + sceneUrl(scene));
+  await page.goto(sceneAddress(devServer.origin, scene));
   const menu = page.getByRole("dialog", { name: "Captions and audio" });
   await expect(menu).toBeVisible();
-
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    // Everything that ends, such as the menu rising as it comes in.
-    const ending = document
-      .getAnimations()
-      .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
-    await Promise.allSettled(ending.map((animation) => animation.finished));
-  });
+  // The menu rises as it comes in.
+  await settle(page);
   return menu;
 }
 

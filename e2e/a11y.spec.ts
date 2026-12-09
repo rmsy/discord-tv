@@ -17,7 +17,7 @@ import {
   sceneOf,
   showScene,
 } from "./helpers/scenes";
-import { evaluateWithSeen, seen, type Seen } from "./helpers/seen";
+import { seen, withChecks, type Checks } from "./helpers/seen";
 import { tooSmall, touchTargets } from "./helpers/targets";
 
 // What a viewer who sees poorly, uses a screen reader or only a keyboard,
@@ -269,10 +269,12 @@ function recordMotion() {
 
 /** Whether the control with focus can be seen. */
 const seenFocus = (page: Page) =>
-  evaluateWithSeen(page, (seen) => {
-    const focused = document.activeElement;
-    return focused !== null && focused !== document.body && seen(focused);
-  });
+  page.evaluate(
+    withChecks(({ seen }) => {
+      const focused = document.activeElement;
+      return focused !== null && focused !== document.body && seen(focused);
+    }),
+  );
 
 /** Tab, pressed a few times, keeps focus inside it. */
 async function expectTabStaysIn(page: Page, element: Locator) {
@@ -368,11 +370,11 @@ async function tabThrough(page: Page, scene: string): Promise<string[]> {
   const problems: string[] = [];
   for (let presses = 0; presses < 150; presses++) {
     await page.keyboard.press("Tab");
-    const step = await evaluateWithSeen(page, focusStep);
+    const step = await page.evaluate(withChecks(focusStep));
     if (step === "again") break;
     if (step) problems.push(step);
   }
-  problems.push(...(await evaluateWithSeen(page, notReached)));
+  problems.push(...(await page.evaluate(withChecks(notReached))));
   // The controls are away in that scene, and the page brings them back as
   // soon as anything is focused (useIdle). The live page is checked for it.
   return scene === "idleCaptions"
@@ -388,16 +390,14 @@ declare global {
 }
 
 /** Runs in the page. What is wrong where Tab has just put focus, or "again" once it comes round. */
-function focusStep(seen: Seen): string | null {
+function focusStep({ seen, named }: Checks): string | null {
   const reached = window.reachedByTab;
   const focused = document.activeElement;
   if (!focused || focused === document.body) return null;
   if (reached.has(focused)) return "again";
   reached.add(focused);
 
-  const name = (focused.getAttribute("aria-label") ?? focused.textContent ?? "")
-    .trim()
-    .slice(0, 30);
+  const name = named(focused);
   const modal = [...document.querySelectorAll('[aria-modal="true"]')].at(-1);
   if (modal && !modal.contains(focused)) {
     return `Tab left the prompt for "${name}"`;
@@ -418,28 +418,9 @@ function focusStep(seen: Seen): string | null {
 }
 
 /** Runs in the page. Every control the viewer can see and press that Tab never reached. */
-function notReached(seen: Seen): string[] {
+function notReached({ seen, covered, named }: Checks): string[] {
   const reached = window.reachedByTab;
   const modal = [...document.querySelectorAll('[aria-modal="true"]')].at(-1);
-  /** Whether something filling the window and taking presses lies over it. */
-  const covered = (element: Element) => {
-    const box = element.getBoundingClientRect();
-    const x = (box.left + box.right) / 2;
-    const y = (box.top + box.bottom) / 2;
-    for (
-      let at = document.elementFromPoint(x, y);
-      at && at !== document.body;
-      at = at.parentElement
-    ) {
-      const { left, top, right, bottom } = at.getBoundingClientRect();
-      const fills =
-        left <= 0 && top <= 0 && right >= innerWidth && bottom >= innerHeight;
-      if (fills && getComputedStyle(at).pointerEvents !== "none") {
-        return !at.contains(element);
-      }
-    }
-    return false;
-  };
   const controls = document.querySelectorAll(
     'button:not([disabled]), a[href], input:not([disabled]), [role="slider"], [role="tab"]',
   );
@@ -459,10 +440,7 @@ function notReached(seen: Seen): string[] {
         return false;
       }
       control.scrollIntoView({ block: "nearest", inline: "nearest" });
-      return !covered(control);
+      return !covered(control, control.getBoundingClientRect());
     })
-    .map(
-      (control) =>
-        `Tab never reaches "${(control.getAttribute("aria-label") ?? control.textContent ?? "").trim().slice(0, 30)}"`,
-    );
+    .map((control) => `Tab never reaches "${named(control)}"`);
 }
