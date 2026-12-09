@@ -19,10 +19,9 @@ const serverImportMessage =
  * keeps the `base` CSS layer under `ui`. Tests, and test helpers named
  * testing, may also use ui/'s test helpers. `glob` names the linted files
  * without their extension. Only the text of the import is seen, so `up`
- * matches how they write the way to site/src/. `also` names more files in
- * ui/ that they may import.
+ * matches how they write the way to site/src/.
  */
-function primitivesOnlyFromIndex({ glob, ignores = [], up, also = [] }) {
+function primitivesOnlyFromIndex({ glob, ignores = [], up }) {
   const tests = [
     `${glob}.test.{ts,tsx}`,
     `${glob.replace(/\*$/u, "testing")}.{ts,tsx}`,
@@ -31,9 +30,9 @@ function primitivesOnlyFromIndex({ glob, ignores = [], up, also = [] }) {
     {
       files: [`${glob}.{ts,tsx}`],
       ignores: [...ignores, ...tests],
-      rules: importsFromUi(up, also),
+      rules: importsFromUi(up, []),
     },
-    { files: tests, ignores, rules: importsFromUi(up, [...also, "testing"]) },
+    { files: tests, ignores, rules: importsFromUi(up, ["testing"]) },
   ];
 }
 
