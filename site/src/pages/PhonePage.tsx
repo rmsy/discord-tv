@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { PlayerScreen, type PhoneLayout } from "../player/PlayerScreen";
 import { Picture } from "../video";
 import { usePlayer } from "./usePlayer";
 import { useShortcuts } from "./useShortcuts";
 import { useTracks } from "./useTracks";
+import { canSetVolume } from "./volume";
 
 export interface PhonePageProps {
   /** It changes when the phone is turned. The page stays mounted, so the picture keeps playing. */
@@ -16,7 +17,12 @@ export interface PhonePageProps {
  * way, and turning the phone changes only the layout.
  */
 export function PhonePage({ layout }: PhonePageProps) {
-  const { state, actions, engine } = useShortcuts(useTracks(usePlayer()));
+  // Where the browser keeps the volume to itself, as an iPhone's does, Up
+  // and Down are left off and the shortcut sheet leaves its volume line out.
+  const [volumeSettable] = useState(canSetVolume);
+  const { state, actions, engine } = useShortcuts(useTracks(usePlayer()), {
+    canSetVolume: volumeSettable,
+  });
 
   // Upright, the channels are on the page and no drawer is drawn. A drawer
   // left open sideways is put away as the phone turns upright, before the
@@ -44,6 +50,7 @@ export function PhonePage({ layout }: PhonePageProps) {
       state={state}
       actions={actions}
       video={engine && <Picture engine={engine} />}
+      canSetVolume={volumeSettable}
     />
   );
 }
