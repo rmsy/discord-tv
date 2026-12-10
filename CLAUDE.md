@@ -72,7 +72,7 @@ Several agents work at the same time, each in its own worktree.
 - **`shared/` is frozen** once ticket 6 has merged. If the contract is missing something, stop and raise it. Do not patch it locally or work around it with a cast.
 - **Do not edit any `package.json`, the lockfile or CI.** Ticket 5 installs everything. If a dependency is missing, stop and say so.
 - **`server/core/` stays pure**: no I/O, no `Date.now()`, no environment. The clock is passed in.
-- **`PlayerScreen` and the screen components stay pure**: props and actions in, no fetching, no storage. Live data arrives only through `site/src/pages/`.
+- **`PlayerScreen` and the screen components stay pure**: props and actions in, no fetching, no storage. Live data arrives only through `site/src/pages/`, except channel logos, which reach the screens through the `Logos` context the pages provide ("Channel logos" under "The site" in `docs/architecture.md`).
 - Stubs left by wave 0 throw "not implemented" and name the ticket that replaces them. Replace your own; leave the others.
 - **Nothing private goes in the repo**: no passcode, no `DeviceAuth`, no home IP address, no broadcast recording.
 
