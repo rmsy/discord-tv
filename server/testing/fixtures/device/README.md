@@ -23,7 +23,18 @@ Every file except `responses.json` and `guide.xml` is the device's own bytes wit
 Two files are not raw captures:
 
 - `responses.json` is written by hand from the captures. It gives the status, headers and timing of each kind of stream reply on port 5004, the headers the JSON endpoints share, and the headers of the guide reply.
-- `guide.xml` is Silicondust's reply to `GET https://api.hdhomerun.com/api/xmltv?DeviceAuth=…`, cut down to six channels and the first four hours. The text of what remains is untouched.
+- `guide.xml` is Silicondust's reply to `GET https://api.hdhomerun.com/api/xmltv?DeviceAuth=…`, cut down to six channels and the first four hours. The text of what remains is untouched. The fake sends it with each channel's `<icon>` moved from `https://img.hdhomerun.com/channels/` to `/channels/` on the fake itself, so no test fetches a real logo.
+
+## Logos
+
+`logos/` holds the logos the fake serves at `/channels/<name>.png` in place of Silicondust's. They are synthetic, made for the tests, not copies of the real ones: no real logo is kept in the repo (`docs/findings/logos.md`). Each is a 360 by 270 PNG, the shape of the real ones, with a clear background.
+
+| File | Channels | What it is |
+| --- | --- | --- |
+| `US19616.png` | 4.1, 104.1 | A light grey block with a half clear edge: light |
+| `US91694.png` | 11.2 | A navy block: dark, under 3:1 on black |
+| `US20371.png` | 2.1 | Nothing that shows: every pixel clear, so no logo |
+| `US82682.png` | 27.5, 29.6 | A yellow disc in a palette image with a clear entry: light |
 
 ## Redactions
 

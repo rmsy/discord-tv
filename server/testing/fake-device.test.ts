@@ -24,6 +24,7 @@ import {
 import { fixture } from "./fixtures";
 import { probeStreams } from "./probe";
 import { ensureSamples } from "./samples";
+import { judgeLogo } from "../guide/logos";
 
 interface RecordedReply {
   request: string;
@@ -61,6 +62,13 @@ function expectHeaders(
 }
 
 const PLACEHOLDER = "http://hdhr-1234abcd.local";
+
+/** The captured guide as the fake sends it: its logos point at the fake. */
+const servedGuide = (): string =>
+  fixture("guide.xml").replaceAll(
+    "https://img.hdhomerun.com/channels/",
+    `${fake.url}/channels/`,
+  );
 
 let fake: FakeDevice;
 let leave: AbortController;
@@ -586,6 +594,7 @@ describe("controls", () => {
     fake.rotateDeviceAuth();
     fake.setGuideFailing(true);
     fake.setGuideTime("2027-01-01T00:00:00Z");
+    await fetch(`${fake.url}/channels/US19616.png`);
 
     fake.reset();
 
@@ -598,9 +607,10 @@ describe("controls", () => {
     expect(next.headers.get("X-HDHomeRun-Resource")).toBe("tuner3");
     expect((await tune("/auto/v11.1")).status).toBe(200);
     const guide = await fetch(`${fake.guideUrl}?DeviceAuth=${fake.deviceAuth}`);
-    expect(await guide.text()).toBe(fixture("guide.xml"));
+    expect(await guide.text()).toBe(servedGuide());
     expect(fake.deviceAuth).toBe("RedactedDeviceAuth000000");
     expect(fake.guideRequests()).toHaveLength(1);
+    expect(fake.logoRequests()).toEqual([]);
   });
 
   test("another process can use the controls over HTTP", async () => {
@@ -672,7 +682,7 @@ describe("the guide", () => {
         RECORDED.guide.headers[name],
       );
     }
-    expect(gunzipSync(body).toString("utf8")).toBe(fixture("guide.xml"));
+    expect(gunzipSync(body).toString("utf8")).toBe(servedGuide());
     expect(fake.guideRequests()).toEqual([
       { deviceAuth: "RedactedDeviceAuth000000", status: 200 },
     ]);
@@ -730,7 +740,7 @@ describe("the guide", () => {
       ),
     );
     expect(moved.replace(/\d{14} \+0000/g, "")).toBe(
-      fixture("guide.xml").replace(/\d{14} \+0000/g, ""),
+      servedGuide().replace(/\d{14} \+0000/g, ""),
     );
     expect(() => fake.setGuideTime("teatime")).toThrow(/Not a time/);
   });
@@ -761,6 +771,59 @@ describe("the guide", () => {
     await expect(startFakeDevice({ guideTime: "teatime" })).rejects.toThrow(
       /Not a time: teatime/,
     );
+  });
+});
+
+describe("the logos", () => {
+  const icons = async (): Promise<string[]> => {
+    const xml = await (
+      await fetch(`${fake.guideUrl}?DeviceAuth=${fake.deviceAuth}`)
+    ).text();
+    // Programmes carry `<icon>`s too, under `/titles/`. Only channels' are logos.
+    return [
+      ...xml.matchAll(
+        /<channel [^>]*>[^]*?<icon src="([^"]+)"[^]*?<\/channel>/g,
+      ),
+    ].map(([, src]) => src ?? "");
+  };
+
+  test("the guide's icons point at the fake, never at Silicondust", async () => {
+    const sources = await icons();
+    expect(sources).toHaveLength(6);
+    for (const src of sources) {
+      expect(src.startsWith(`${fake.url}/channels/`), src).toBe(true);
+    }
+    expect(fixture("guide.xml")).toContain("https://img.hdhomerun.com/");
+  });
+
+  test("are synthetic PNGs: one light, one dark, one that shows nothing, and a light palette one", async () => {
+    const judged: Record<string, unknown> = {};
+    for (const src of new Set(await icons())) {
+      const response = await fetch(src);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe("image/png");
+      judged[src.slice(src.lastIndexOf("/") + 1)] = judgeLogo(
+        new Uint8Array(await response.arrayBuffer()),
+      );
+    }
+    expect(judged).toEqual({
+      "US19616.png": { dark: false },
+      "US91694.png": { dark: true },
+      "US20371.png": null,
+      "US82682.png": { dark: false },
+    });
+  });
+
+  test("answers 404 for any other name, and records every request", async () => {
+    for (const path of ["/channels/US00000.png", "/channels/US19616"]) {
+      expect((await fetch(`${fake.url}${path}`)).status).toBe(404);
+    }
+    await fetch(`${fake.url}/channels/US91694.png`);
+    expect(fake.logoRequests()).toEqual([
+      "/channels/US00000.png",
+      "/channels/US19616",
+      "/channels/US91694.png",
+    ]);
   });
 });
 

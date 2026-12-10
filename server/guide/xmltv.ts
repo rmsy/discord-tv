@@ -10,7 +10,14 @@ import { XMLParser } from "fast-xml-parser";
 import type { Guide } from "../core";
 
 /** The elements that can appear more than once where they are read. */
-const REPEATED = new Set(["channel", "programme", "lcn", "title", "sub-title"]);
+const REPEATED = new Set([
+  "channel",
+  "programme",
+  "lcn",
+  "icon",
+  "title",
+  "sub-title",
+]);
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -30,6 +37,7 @@ type Text = string | { "#text"?: string };
 interface XmltvChannel {
   id?: string;
   lcn?: Text[];
+  icon?: { src?: string }[];
 }
 
 interface XmltvProgramme {
@@ -108,18 +116,30 @@ function inOrder(programmes: Programme[]): Programme[] {
   return kept;
 }
 
+/** The guide, with the address of each channel's logo. */
+export interface ParsedGuide extends Guide {
+  /**
+   * The address of each channel's `<icon>`, by channel number, as the guide
+   * gives it. Two numbers that share an id share it. Which addresses are
+   * fetched is `./logos`'s business.
+   */
+  icons: Record<ChannelNumber, string>;
+}
+
 /**
- * Reads the guide and files each channel's programmes under its number.
+ * Reads the guide and files each channel's programmes and logo under its
+ * number.
  *
  * Channels are matched by `<lcn>`, which is the lineup's `GuideNumber`, and
  * never by name. One `id` can serve two numbers (4.1 and 104.1), so both
  * get its programmes. A programme without a title or a time that can be
  * read is left out. A channel listed with no programmes is not filed, and so
- * is the same as one the guide does not list: it shows without titles.
+ * is the same as one the guide does not list: it shows without titles. Its
+ * logo is still filed. Which logos are fetched is `./logos`'s business.
  *
  * @throws {Error} when the text is not XML, or not an XMLTV guide.
  */
-export function parseXmltv(xml: string, downloadedAt: Timestamp): Guide {
+export function parseXmltv(xml: string, downloadedAt: Timestamp): ParsedGuide {
   const parsed = parser.parse(xml, true) as Xmltv;
   if (parsed.tv === undefined) throw new Error("not an XMLTV guide");
   const { channel: channels = [], programme: listed = [] } = parsed.tv || {};
@@ -146,13 +166,16 @@ export function parseXmltv(xml: string, downloadedAt: Timestamp): Guide {
   for (const [id, found] of byId) byId.set(id, inOrder(found));
 
   const programmes: Record<ChannelNumber, readonly Programme[]> = {};
-  for (const { id, lcn } of channels) {
+  const icons: Record<ChannelNumber, string> = {};
+  for (const { id, lcn, icon } of channels) {
     const own = id === undefined ? undefined : byId.get(id);
-    if (!own) continue;
+    const logo = icon?.map(({ src }) => src?.trim()).find(Boolean);
     for (const value of lcn ?? []) {
       const number = channelNumberSchema.safeParse(firstText([value])).data;
-      if (number !== undefined) programmes[number] = own;
+      if (number === undefined) continue;
+      if (own) programmes[number] = own;
+      if (logo !== undefined) icons[number] = logo;
     }
   }
-  return { downloadedAt, programmes };
+  return { downloadedAt, programmes, icons };
 }

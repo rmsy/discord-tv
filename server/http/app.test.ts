@@ -45,6 +45,7 @@ vi.mock("./watch", () => ({
 }));
 vi.mock("./events", () => ({ createEventsRoute: () => standIn("events") }));
 vi.mock("./hls", () => ({ createHlsRoute: () => standIn("hls") }));
+vi.mock("./logos", () => ({ createLogosRoute: () => standIn("logos") }));
 
 const SITE = "https://tv.isaacmoore.me";
 const START = Date.UTC(2026, 11, 8, 19, 0, 0);
@@ -59,6 +60,7 @@ const ROUTES = [
   ["GET", routes.events, "events"],
   ["GET", `${routes.hls}/7.1/index.m3u8`, "hls"],
   ["GET", `${routes.hls}/7.1/segment-00042.ts`, "hls"],
+  ["GET", `${routes.logos}/US19616-0123456789.png`, "logos"],
 ] as const;
 
 /** Addresses the contract does not have. */

@@ -3,6 +3,7 @@
 import type {
   Availability,
   Channel,
+  ChannelLogo,
   ChannelNumber,
   GuideChannel,
   NowNext,
@@ -300,6 +301,11 @@ export interface Guide {
   downloadedAt: Timestamp;
   /** Each channel's programmes in order, without overlaps. */
   programmes: Readonly<Record<ChannelNumber, readonly Programme[]>>;
+  /**
+   * Each channel's logo that the server has a copy of (D33). A channel
+   * missing here has none. Left out of a guide before its logos are known.
+   */
+  logos?: Readonly<Record<ChannelNumber, ChannelLogo>>;
 }
 
 /** Every function takes null for "no guide yet" and answers without titles. */
