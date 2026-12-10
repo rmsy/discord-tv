@@ -207,7 +207,7 @@ The server downloads Silicondust's free XMLTV guide once every 20 to 28 hours at
 
 ## The site
 
-`PlayerScreen` and every screen component are pure: typed props and action interfaces in, no fetching, no storage. Live data arrives only through `site/src/pages/`:
+`PlayerScreen` and every screen component are pure: typed props and action interfaces in, no fetching, no storage. Live data arrives only through `site/src/pages/`, and channel logos through a context the pages provide ([Channel logos](#channel-logos)):
 
 - `usePlayer` holds the live state and is shared by `PlayerPage` and `PhonePage`.
 - `useShortcuts` and `useTracks` are called from the page and filled by their own tickets.
@@ -216,6 +216,16 @@ The server downloads Silicondust's free XMLTV guide once every 20 to 28 hours at
 The rule that chooses the phone layouts lives in `App.tsx`: a touch screen whose shorter side is at most 500px. Width alone is not enough, because the phone in landscape is 844px wide. Size alone is not enough either: a small window on a computer keeps the desktop layout (D31).
 
 The browser remembers the last channel, the volume, favorites and the last drawer tab (C3, C4). None of it is sent to the server.
+
+### Channel logos
+
+Logos are the one piece of live data that reaches the screens without a prop. A React context, `Logos` in `site/src/ui/logos.ts`, holds a function that gives each channel's logo by its number: the image's address and whether it is dark, so that the page draws it white (D33). `Logo` in `site/src/ui/` reads it, and every screen draws a channel's logo through `Logo`. A context rather than props because some screens, the tuning screen among them, are given a channel's number and name but not the channel itself.
+
+- `usePlayer` builds the function with `findLogos`, from the channels as last listed and the logo's address on the home server, passcode included (`logoUrl` in `shared/`). Without a passcode it finds no logos. `PlayerPage` and `PhonePage` provide it around the screen.
+- The scene gallery provides its own, with made-up stand-in pictures from `site/src/dev/logos.ts`.
+- Anything rendered without a provider, such as a unit test that leaves it out, finds no logos. It looks as it does for a channel with no logo: the drawer, the guide and the phone's lists show the channel's name in its logo's place, and the now playing line and the tuning screen leave the logo out.
+
+The address still starts in `site/src/pages/`, so the screens fetch nothing themselves: the browser loads each image from the address it is given.
 
 ### Scene gallery
 
