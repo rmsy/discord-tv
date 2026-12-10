@@ -1,7 +1,8 @@
 // Silicondust's free guide (C2, D27): read from the cache at the start, then
 // downloaded once every 20 to 28 hours and put in `runtime.state.guide`.
 // What is on is worked out from it by `core/guide.ts`. After each download
-// the channel logos it names are fetched and kept beside it (D33, `./logos`).
+// the channel logos it names are fetched, or checked again, and kept beside
+// it (D33, `./logos`).
 import { join } from "node:path";
 import type { ChannelLogo, ChannelNumber, Timestamp } from "@discord-tv/shared";
 import type { Config } from "../config";
@@ -19,8 +20,10 @@ import {
   downloadLogo,
   logosBase,
   logosFolder,
-  missingLogos,
+  logosToFetch,
+  namedLogos,
   readKeptLogos,
+  removeUnusedCopies,
   writeKeptLogos,
 } from "./logos";
 import { readLimited } from "./io";
@@ -41,11 +44,14 @@ export interface GuideDeps {
  * then from a download every 20 to 28 hours (D27), with
  * `runtime.set({ guide })`. The routes read it there.
  *
- * Its `logos` name the copies kept in `<guideCacheDir>/logos/`. After each
- * download, and at a start, every logo the guide names that has no copy is
- * fetched, one at a time. That never holds up the guide: each copy is added
- * to `logos` as it arrives, and one that fails is tried again after the
- * next download.
+ * Its `logos` name the copies kept in `<guideCacheDir>/logos/`. At a start,
+ * every logo the guide names that has no copy is fetched, one at a time.
+ * After each download every one it names is, to check the copies: a changed
+ * picture gets a new id. That never holds up the guide: each new or
+ * changed copy is put in `logos` as it arrives. One that fails is tried
+ * again after the next download, and a copy that fails its check is kept.
+ * Once every logo has been tried, the copies the guide no longer names, and
+ * the old pictures of those that changed, are deleted.
  */
 export interface GuideModule {
   /** Resolves once the cache has been read. It does not wait for a download. */
@@ -90,13 +96,16 @@ export const createGuide: CreateGuide = ({ config, runtime, log, device }) => {
   let downloading: Promise<void> | null = null;
   /** Failed downloads in a row, for the wait before the next try. */
   let failures = 0;
-  /** The logo addresses of the guide in use. */
-  let icons: Record<ChannelNumber, string> = {};
+  /** The logo addresses of the guide in use. Null before there is one. */
+  let icons: Record<ChannelNumber, string> | null = null;
   /** Every logo with a copy, by address. */
   let kept = new Map<string, ChannelLogo>();
   let fetchingLogos: Promise<void> | null = null;
-  /** Set when the guide changes while logos are being fetched. */
-  let logosAgain = false;
+  /**
+   * A round asked for while one runs, which goes next: checking the copies
+   * if any who asked wanted that.
+   */
+  let queued: { check: boolean } | null = null;
 
   /**
    * Puts a guide in the state, with the logos that have a copy: by default
@@ -104,47 +113,70 @@ export const createGuide: CreateGuide = ({ config, runtime, log, device }) => {
    */
   const publish = (guide = runtime.state.guide): void => {
     if (guide) {
-      runtime.set({ guide: { ...guide, logos: channelLogos(icons, kept) } });
+      runtime.set({
+        guide: { ...guide, logos: channelLogos(icons ?? {}, kept) },
+      });
+    }
+  };
+
+  /** Writes `logos.json`, and says whether it could. */
+  const saveList = async (): Promise<boolean> => {
+    try {
+      await writeKeptLogos(folder, kept);
+      return true;
+    } catch (error) {
+      // The copies are in use. A restart fetches those not listed again.
+      log.warn("logo_list_write_failed", { error });
+      return false;
     }
   };
 
   /**
-   * Fetches, one at a time, each logo of the guide in use that has no copy.
-   * Called again while it runs, it goes round once more when it is done:
-   * even after its last fetch, until it has let go of `fetchingLogos`.
+   * One round: fetches, one at a time, each logo of the guide in use that
+   * has no copy, and with `check` each that has one too. Then deletes the
+   * copies no longer used. Called again while it runs, it goes round once
+   * more when it is done: even after its last fetch, until it has let go of
+   * `fetchingLogos`.
    */
-  const fetchLogos = (mine: AbortController): void => {
+  const fetchLogos = (mine: AbortController, check: boolean): void => {
     if (fetchingLogos) {
-      logosAgain = true;
+      queued = { check: check || (queued?.check ?? false) };
       return;
     }
-    logosAgain = false;
     fetchingLogos = (async () => {
-      for (const address of missingLogos(icons, kept, base)) {
+      if (!icons) return;
+      for (const address of logosToFetch(icons, kept, base, check)) {
         if (mine.signal.aborted) return;
+        const old = kept.get(address);
+        let logo: ChannelLogo;
         try {
-          kept.set(
+          logo = await downloadLogo({
             address,
-            await downloadLogo({
-              address,
-              base,
-              folder,
-              signal: mine.signal,
-            }),
-          );
+            base,
+            folder,
+            signal: mine.signal,
+          });
         } catch (error) {
           if (mine.signal.aborted) return;
-          // The channel keeps no logo until the next download tries again.
+          // A copy is kept. A channel without one has no logo until the
+          // next download tries again.
           log.warn("logo_download_failed", { address, error });
           continue;
         }
+        if (old?.id === logo.id) continue;
+        kept.set(address, logo);
         publish();
-        try {
-          await writeKeptLogos(folder, kept);
-        } catch (error) {
-          // The copy is in use. A restart fetches it again.
-          log.warn("logo_list_write_failed", { error });
-        }
+        await saveList();
+      }
+      if (mine.signal.aborted) return;
+      kept = namedLogos(icons, kept);
+      // A copy is deleted only once the list no longer names it.
+      if (!(await saveList())) return;
+      try {
+        await removeUnusedCopies(folder, kept);
+      } catch (error) {
+        // They are deleted after a later round.
+        log.warn("logo_copies_remove_failed", { error });
       }
     })()
       .catch((error: unknown) => {
@@ -152,7 +184,9 @@ export const createGuide: CreateGuide = ({ config, runtime, log, device }) => {
       })
       .finally(() => {
         fetchingLogos = null;
-        if (logosAgain && !mine.signal.aborted) fetchLogos(mine);
+        const next = queued;
+        queued = null;
+        if (next && !mine.signal.aborted) fetchLogos(mine, next.check);
       });
   };
 
@@ -208,7 +242,7 @@ export const createGuide: CreateGuide = ({ config, runtime, log, device }) => {
           nextDownloadAt: new Date(dueAt).toISOString(),
         });
         scheduleAt(dueAt);
-        fetchLogos(mine);
+        fetchLogos(mine, true);
         try {
           await writeCache(file, { guide, icons, nextDownloadAt: dueAt });
         } catch (error) {
@@ -255,7 +289,7 @@ export const createGuide: CreateGuide = ({ config, runtime, log, device }) => {
       const now = clock.now();
       const dueAt = downloadDueAt(cached?.nextDownloadAt ?? null, now);
       // The cached guide's logos without a copy, even if its download fails.
-      fetchLogos(mine);
+      fetchLogos(mine, false);
       if (dueAt > now) scheduleAt(dueAt);
       else download();
     },

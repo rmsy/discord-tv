@@ -184,6 +184,11 @@ export interface FakeDeviceControls {
   setGuideTime(time: string): void;
   /** Every guide download so far, oldest first. */
   guideRequests(): GuideRequest[];
+  /**
+   * From now on serves `picture`, one of the synthetic logos by name, as the
+   * logo `name`, as when Silicondust changes one. Null answers a 404.
+   */
+  setLogo(name: string, picture: string | null): void;
   /** The path of every logo asked for so far, oldest first. */
   logoRequests(): string[];
   /** What `status.json` says now. */
@@ -215,6 +220,7 @@ const CONTROL_ARGS = {
   setGuideFailing: z.tuple([z.boolean()]),
   setGuideTime: z.tuple([z.string()]),
   guideRequests: z.tuple([]),
+  setLogo: z.tuple([z.string(), z.enum([...LOGOS.keys()]).nullable()]),
   logoRequests: z.tuple([]),
   tuners: z.tuple([]),
   reset: z.tuple([]),
@@ -372,6 +378,8 @@ export class FakeDevice implements FakeDeviceControls {
   #guideShiftMs: number;
   #guideRequests: GuideRequest[] = [];
   #logoRequests: string[] = [];
+  /** Logos served as another, or not at all, by `setLogo`. */
+  #logosAs = new Map<string, string | null>();
 
   private constructor(streams: Streams, guideShiftMs: number) {
     this.#streams = streams;
@@ -517,6 +525,13 @@ export class FakeDevice implements FakeDeviceControls {
     return [...this.#guideRequests];
   }
 
+  setLogo(name: string, picture: string | null): void {
+    if (picture !== null && !LOGOS.has(picture)) {
+      throw new Error(`no synthetic logo is called ${picture}`);
+    }
+    this.#logosAs.set(name, picture);
+  }
+
   logoRequests(): string[] {
     return [...this.#logoRequests];
   }
@@ -555,6 +570,7 @@ export class FakeDevice implements FakeDeviceControls {
     this.#guideShiftMs = this.#startGuideShiftMs;
     this.#guideRequests = [];
     this.#logoRequests = [];
+    this.#logosAs = new Map();
   }
 
   #channel(number: string): Channel | undefined {
@@ -668,7 +684,9 @@ export class FakeDevice implements FakeDeviceControls {
   /** Stands in for Silicondust's logos, at the address the guide gives. */
   #logo(path: string, res: ServerResponse): void {
     this.#logoRequests.push(path);
-    const png = LOGOS.get(/^\/channels\/([\w-]+)\.png$/.exec(path)?.[1] ?? "");
+    const name = /^\/channels\/([\w-]+)\.png$/.exec(path)?.[1] ?? "";
+    const picture = this.#logosAs.has(name) ? this.#logosAs.get(name) : name;
+    const png = LOGOS.get(picture ?? "");
     if (!png) {
       refuse(res, 404);
       return;
