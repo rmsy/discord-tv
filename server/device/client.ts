@@ -47,6 +47,19 @@ export const deviceLineupStatusSchema = z.looseObject({
 });
 export type DeviceLineupStatus = z.infer<typeof deviceLineupStatusSchema>;
 
+/**
+ * Added to the message when a request to the device fails with EHOSTUNREACH.
+ * That is what a device that is off or unplugged gives, and also what macOS
+ * Local Network privacy gives a process it keeps off the home network. That
+ * follows the process macOS holds responsible for this one: a server started
+ * from a session that has since exited is refused for the rest of its life,
+ * while every other process reaches the device, and only a restart cures it
+ * (issue 313). A service that launchd starts can be refused for another
+ * reason, which a restart does not cure. The runbook covers both.
+ */
+export const BLOCKED_HINT =
+  "If curl reaches the device from this Mac, macOS is keeping this process off the home network: see step 5 of docs/runbook.md";
+
 /** One of the device's JSON calls failed. */
 export class DeviceError extends Error {
   /**
@@ -274,9 +287,10 @@ export function createDeviceClient(options: {
       // EHOSTUNREACH, a connection closed with no reply.
       const { code } = ((error as Error).cause ?? {}) as { code?: unknown };
       const why = typeof code === "string" ? ` (${code})` : "";
+      const hint = code === "EHOSTUNREACH" ? `. ${BLOCKED_HINT}` : "";
       throw new DeviceError(
         "unreachable",
-        `${device} did not answer ${what}${why}`,
+        `${device} did not answer ${what}${why}${hint}`,
         { cause: error },
       );
     } finally {

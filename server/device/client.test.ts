@@ -20,6 +20,7 @@ import {
 } from "../testing";
 import {
   createDeviceClient,
+  BLOCKED_HINT,
   DEVICE_TIMEOUTS,
   DeviceError,
   tuneFailureOf,
@@ -49,6 +50,7 @@ beforeEach(async () => {
   stubs = [];
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   stopped.abort();
   await fake.stop();
   for (const stub of stubs) {
@@ -56,6 +58,21 @@ afterEach(async () => {
     stub.closeAllConnections();
   }
 });
+
+/**
+ * Makes every request fail as fetch does when the connection is refused with
+ * EHOSTUNREACH: by a device that is off, or by macOS keeping this process off
+ * the home network (issue 313). Neither can be brought about in a test.
+ */
+function refuseAsUnreachableHost(): void {
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(
+    new TypeError("fetch failed", {
+      cause: Object.assign(new Error("connect EHOSTUNREACH"), {
+        code: "EHOSTUNREACH",
+      }),
+    }),
+  );
+}
 
 function clientOf(
   deviceUrl: string,
@@ -239,6 +256,19 @@ describe("a device that does not answer as it should", () => {
         name: "DeviceError",
         code: "unreachable",
         message: `The device at ${url} did not answer ${file} (ECONNREFUSED)`,
+      });
+    },
+  );
+
+  test.each(CALLS)(
+    "%s says what to try when the host cannot be reached",
+    async (file, call) => {
+      refuseAsUnreachableHost();
+
+      await expect(call(client)).rejects.toMatchObject({
+        name: "DeviceError",
+        code: "unreachable",
+        message: `The device at ${fake.url} did not answer ${file} (EHOSTUNREACH). ${BLOCKED_HINT}`,
       });
     },
   );
@@ -500,6 +530,16 @@ describe("opening a channel's stream", () => {
       status: null,
       message: `The device at ${dead} did not answer the request for 2.1 (ECONNREFUSED)`,
       cause: { code: "unreachable" },
+    });
+  });
+
+  test("a stream the host cannot be reached for says what to try", async () => {
+    refuseAsUnreachableHost();
+
+    await expect(client.openStream("2.1")).rejects.toMatchObject({
+      name: "TuneError",
+      code: "tune_failed",
+      message: `The device at ${fake.streamUrl} did not answer the request for 2.1 (EHOSTUNREACH). ${BLOCKED_HINT}`,
     });
   });
 
