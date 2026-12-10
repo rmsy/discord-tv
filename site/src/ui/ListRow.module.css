@@ -74,6 +74,15 @@
     font-weight: var(--weight-medium);
   }
 
+  /* The lead's width holds the number alone, and the logo follows it. */
+  .withLogo {
+    display: grid;
+    grid-template-columns: var(--lead-width) auto;
+    column-gap: var(--space-12);
+    align-items: center;
+    width: auto;
+  }
+
   .text {
     display: flex;
     flex: 1;

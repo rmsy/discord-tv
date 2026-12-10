@@ -54,19 +54,6 @@
   overscroll-behavior: contain;
 }
 
-/* The number as wide as a row gives it, then the logo beside it (D33).
-   The row's lead takes the width of the two. */
-.row {
-  --lead-width: auto;
-}
-
-.lead {
-  display: grid;
-  grid-template-columns: 56px auto;
-  column-gap: var(--space-12);
-  align-items: center;
-}
-
 /*
  * Sideways: everything under the top bar, over the picture. One line holds
  * the heading, the tabs and the way out, and the rows go two abreast.
