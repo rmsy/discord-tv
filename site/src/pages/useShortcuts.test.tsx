@@ -99,6 +99,7 @@ function draw(
     actions,
     engine: null,
     video: null,
+    logos: () => null,
   });
   const hook = renderHook((given: Player) => useShortcuts(given, options), {
     initialProps: player(state),
@@ -661,7 +662,13 @@ describe("on the real screen", () => {
     state: Granted;
     actions: PlayerActions;
   }) {
-    const player = useShortcuts({ state, actions, engine: null, video: null });
+    const player = useShortcuts({
+      state,
+      actions,
+      engine: null,
+      video: null,
+      logos: () => null,
+    });
     return (
       <PlayerScreen
         layout="desktop"

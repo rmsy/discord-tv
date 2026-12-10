@@ -54,20 +54,17 @@
   overscroll-behavior: contain;
 }
 
-/* The channel's number over its name. */
-.station {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+/* The number as wide as a row gives it, then the logo beside it (D33).
+   The row's lead takes the width of the two. */
+.row {
+  --lead-width: auto;
 }
 
-.name {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.lead {
+  display: grid;
+  grid-template-columns: 56px auto;
+  column-gap: var(--space-12);
+  align-items: center;
 }
 
 /*

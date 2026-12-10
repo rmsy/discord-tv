@@ -17,6 +17,7 @@ Either address works with or without `.html`: the Cloudflare plugin redirects `g
 
 - Each frame is a page of its own, so viewport units, media queries and safe areas behave as they do in a window of that size. The layout comes from the rule in `App.tsx`, as it does on the live pages.
 - A still stands in for the video, with the scene's caption line when it has one.
+- Made-up pictures (`logos.ts`) stand in for the channels' logos, a dark one drawn dark so that turning it white shows. A channel with no logo in its fixture shows its name in the logo's place.
 - A scene stays as its fixture has it. An action a screen asks for is written to the console and nothing else happens.
 - A dashed label is a stub: a screen component that its ticket has not filled yet. The label names the ticket.
 

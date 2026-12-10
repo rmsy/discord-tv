@@ -8,6 +8,7 @@ import {
   formatTime,
   IconButton,
   LiveBadge,
+  Logo,
   PillButton,
   type PillButtonProps,
   ProgressBar,
@@ -222,14 +223,23 @@ export function TopBar({ watching, ...opening }: TopBarProps) {
 }
 
 /**
- * "Live", the channel, and what the guide says is on. A channel the guide
- * knows nothing about shows as its number and name alone.
+ * "Live", the channel's logo, number and name, and what the guide says is
+ * on. A channel the guide knows nothing about shows as its number and name
+ * alone.
  */
 export function NowPlaying({ channel }: { channel: ChannelNowNext }) {
   return (
     <div className={styles.nowPlaying}>
       <p className={styles.channel}>
-        <LiveBadge />
+        <LiveBadge />{" "}
+        {/* Small, and only when there is one: the line says the name. */}
+        <Logo
+          channel={channel.number}
+          name={channel.name}
+          size="sm"
+          named
+          standIn={false}
+        />{" "}
         {channel.number} {channel.name}
       </p>
       {channel.now && (

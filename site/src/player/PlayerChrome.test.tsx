@@ -10,7 +10,7 @@ import {
 } from "./PlayerChrome";
 import styles from "./PlayerChrome.module.css";
 import css from "./PlayerChrome.module.css?raw";
-import { Icon, type IconName } from "../ui";
+import { findLogos, Icon, type IconName, Logos } from "../ui";
 import type { Panel } from "./PlayerScreen";
 import { IN_THE_PAGE, type PresentationState } from "./presentation";
 import { IDLE_MS } from "./useIdle";
@@ -134,6 +134,40 @@ describe("the playing scene", () => {
       expect(control).toHaveAttribute("aria-haspopup", "dialog");
     }
     expect(screen.queryByRole("button", { expanded: true })).toBeNull();
+  });
+});
+
+describe("the channel's logo", () => {
+  function drawWithLogos(scene: GrantedScene) {
+    render(
+      <Logos value={findLogos(scene.channels, ({ id }) => `/${id}.png`)}>
+        <PlayerChrome {...given(scene)} />
+      </Logos>,
+    );
+  }
+  const line = () => screen.getByText("Live").parentElement;
+
+  it("sits small between Live and the channel, saying nothing the line does not", () => {
+    drawWithLogos(scenes.playing);
+    const logo = line()?.querySelector("[data-logo]");
+    expect(logo?.querySelector("img")).toHaveAttribute("src", "/wdtv.png");
+    expect(logo?.querySelector("img")).toHaveAttribute("alt", "");
+    expect(logo).toHaveAttribute("data-logo", "sm");
+    expect(line()).toHaveTextContent(/^Live 7\.1 WDTV$/);
+    expect(line()?.firstElementChild).toHaveTextContent("Live");
+    expect(line()?.children[1]).toBe(logo);
+  });
+
+  it("is left out for a channel with none", () => {
+    drawWithLogos({
+      ...scenes.playing,
+      picture: scenes.playing.picture && {
+        ...scenes.playing.picture,
+        channel: "11.1",
+      },
+    });
+    expect(line()?.querySelector("[data-logo]")).toBeNull();
+    expect(line()).toHaveTextContent(/^Live 11\.1 WPBT$/);
   });
 });
 

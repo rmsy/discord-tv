@@ -16,6 +16,7 @@ import {
 import {
   IconButton,
   ListRow,
+  Logo,
   PillButton,
   type PillButtonProps,
   TabPanel,
@@ -215,7 +216,14 @@ function ChannelList({
                 <div role="listitem" key={number}>
                   <ListRow
                     size="md"
-                    lead={number}
+                    className={styles.row}
+                    lead={
+                      <span className={styles.lead}>
+                        {number}{" "}
+                        {/* The row says the name, under what is on. */}
+                        <Logo channel={number} name={name} size="md" named />
+                      </span>
+                    }
                     // A channel the guide knows nothing about has only its name.
                     title={now?.title ?? name}
                     sub={now && name}

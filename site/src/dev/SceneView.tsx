@@ -1,8 +1,11 @@
 import type { Scene } from "@discord-tv/shared/fixtures";
 import type { Layout, PlayerActions } from "../player/PlayerScreen";
 import type { PresentationState } from "../player/presentation";
+import { useMemo } from "react";
 import { PlayerScreen } from "../player/PlayerScreen";
+import { findLogos, Logos } from "../ui";
 import { CaptionBox } from "../video/Picture";
+import { standInLogo } from "./logos";
 import styles from "./SceneView.module.css";
 
 const log =
@@ -42,7 +45,10 @@ export interface SceneViewProps {
   presentation?: PresentationState;
 }
 
-/** One fixture scene drawn by `PlayerScreen`, with a still in place of the video. */
+/**
+ * One fixture scene drawn by `PlayerScreen`, with a still in place of the
+ * video and stand-in pictures for the channels' logos.
+ */
 export function SceneView({
   scene,
   layout,
@@ -50,25 +56,32 @@ export function SceneView({
   presentation,
 }: SceneViewProps) {
   const picture = scene.access === "granted" ? scene.picture : null;
+  const logos = useMemo(
+    () =>
+      findLogos(scene.access === "granted" ? scene.channels : [], standInLogo),
+    [scene],
+  );
   return (
-    <PlayerScreen
-      layout={layout}
-      touch={touch}
-      state={scene}
-      actions={logged}
-      presentation={presentation}
-      video={
-        // `data-still` lets a check put another picture in its place.
-        <div
-          className={styles.still}
-          data-still
-          data-on={picture !== null || undefined}
-        >
-          <CaptionBox
-            rows={picture?.captionLine ? [picture.captionLine] : []}
-          />
-        </div>
-      }
-    />
+    <Logos value={logos}>
+      <PlayerScreen
+        layout={layout}
+        touch={touch}
+        state={scene}
+        actions={logged}
+        presentation={presentation}
+        video={
+          // `data-still` lets a check put another picture in its place.
+          <div
+            className={styles.still}
+            data-still
+            data-on={picture !== null || undefined}
+          >
+            <CaptionBox
+              rows={picture?.captionLine ? [picture.captionLine] : []}
+            />
+          </div>
+        }
+      />
+    </Logos>
   );
 }

@@ -9,3 +9,16 @@
   padding-top: var(--space-16);
   color: var(--color-text-muted);
 }
+
+/* The number as wide as a row gives it, then the logo beside it (D33).
+   The row's lead takes the width of the two. */
+.row {
+  --lead-width: auto;
+}
+
+.lead {
+  display: grid;
+  grid-template-columns: 58px auto;
+  column-gap: var(--space-12);
+  align-items: center;
+}

@@ -1,4 +1,4 @@
-import type { ChannelNumber } from "@discord-tv/shared";
+import { logoUrl, type ChannelNumber } from "@discord-tv/shared";
 import {
   HOUR,
   MINUTE,
@@ -152,6 +152,17 @@ describe("opening the link", () => {
     await video.plays();
     expect(tuningLine()).toBeNull();
     expect(title()).toHaveTextContent("Trivia Night Live");
+  });
+
+  it("draws each channel's logo from the home server, with the passcode", async () => {
+    browserMemory().remember({ lastChannel: "9.1" });
+    const { container } = await open();
+    // On the tuning screen, above the number.
+    const logo = container.querySelector("[data-logo] img");
+    expect(logo).toHaveAttribute(
+      "src",
+      logoUrl(siteConfig.homeServerUrl, "wcgo", PASSCODE),
+    );
   });
 
   it("opens on the first channel in the list on a first visit", async () => {

@@ -1,0 +1,60 @@
+@layer ui {
+  /* A 4:3 box, the shape of every logo the guide gives, with nothing in it
+     but the logo: no tile, no background. */
+  .logo {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--logo-width);
+    height: calc(var(--logo-width) * 3 / 4);
+    overflow: hidden;
+  }
+
+  .sm {
+    --logo-width: 40px;
+  }
+
+  .md {
+    --logo-width: 48px;
+  }
+
+  .lg {
+    --logo-width: 56px;
+  }
+
+  .xl {
+    --logo-width: 96px;
+  }
+
+  .image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  /* Under 3:1 against black: white, keeping its shape (D33). */
+  .dark {
+    filter: brightness(0) invert(1);
+  }
+
+  /* The name in the logo's place: small spaced capitals, as the canvas
+     draws them. A name too wide for the box breaks onto a second line. */
+  .name {
+    color: var(--color-text-muted);
+    font-size: 11px;
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+
+  /* So a seven letter name such as "TVDEALS" fits the phone's smaller box. */
+  .sm .name,
+  .md .name {
+    font-size: 10px;
+  }
+}
