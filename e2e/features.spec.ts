@@ -20,7 +20,10 @@ const harness = useHarness();
 // Tuning takes a few seconds, and each test tunes two channels.
 test.describe.configure({ timeout: 120_000 });
 
-/** A channel's row header in the guide: its number, then its name. */
+/**
+ * A channel's row header in the guide, by its accessible name: its number,
+ * then its name, written out or as its logo's alt text.
+ */
 const rowName = ({ number, name }: Channel) =>
   new RegExp(`^${escaped(`${number} ${name}`)}$`);
 
@@ -137,16 +140,24 @@ test("two viewers on a channel are counted on both pages, and the guide changes 
   await expect(guide).toBeVisible();
   // Not every channel has something on in the guide.
   const programme = page.getByRole("button", { disabled: false });
-  const row = guide
+  const header = guide
     .getByRole("row")
     .filter({ has: programme })
     .filter({ hasNot: page.getByRole("rowheader", { name: rowName(first) }) })
-    .first();
-  const header = (await row.getByRole("rowheader").textContent()) ?? "";
-  const next = harness.channels.find((channel) =>
-    rowName(channel).test(header),
-  );
-  if (!next) throw new Error(`No channel is listed as ${header}`);
+    .first()
+    .getByRole("rowheader");
+  // The number is always written out, but the name may be a logo's alt
+  // text, which is not in the header's text.
+  const text = (await header.textContent()) ?? "";
+  const number = text.trim().split(/\s/)[0];
+  const next = harness.channels.find((channel) => channel.number === number);
+  if (!next) throw new Error(`No channel is listed as "${text}"`);
+  // Held by its name from here, so the guide redrawing cannot move it to
+  // another row.
+  const row = guide
+    .getByRole("row")
+    .filter({ has: page.getByRole("rowheader", { name: rowName(next) }) });
+  await expect(row).toHaveCount(1);
   // Not its title on the tuning screen: a programme that ends as it tunes
   // gives way to the next there.
   await row.getByRole("button", { disabled: false }).click();
