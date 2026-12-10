@@ -73,15 +73,14 @@ export function createRegistry(options: {
   };
 
   const refreshLater = (): void => {
-    cancelRefresh = runtime.clock.setTimeout(() => {
-      void refresh()
+    cancelRefresh = runtime.clock.setTimeout(async () => {
+      try {
+        await refresh();
+      } catch (error) {
         // The list it had stays, and the next read may do better.
-        .catch((error: unknown) => {
-          if (!signal.aborted) log.warn("lineup_refresh_failed", { error });
-        })
-        .then(() => {
-          if (!signal.aborted) refreshLater();
-        });
+        if (!signal.aborted) log.warn("lineup_refresh_failed", { error });
+      }
+      if (!signal.aborted) refreshLater();
     }, LINEUP_REFRESH_MS);
   };
 

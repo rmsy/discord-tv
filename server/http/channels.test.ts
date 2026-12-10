@@ -10,7 +10,6 @@ import {
 import { fixture } from "../testing";
 import { FakeClock } from "../testing/fake-clock";
 import { startTestServer, type TestServer } from "../testing/harness";
-import { soon } from "../testing/wait";
 
 /** When the fake's guide was downloaded, so its programmes are on now. */
 const GUIDE_TIME = Date.UTC(2026, 11, 8, 5, 44);
@@ -104,22 +103,17 @@ test("a channel with no guide data has no titles", async () => {
   }
 });
 
-test("follows the server's clock", async ({ onTestFinished }) => {
+test("follows the server's clock", async () => {
   // One whose next programme starts as the one on now ends.
   const channel = expected().channels.find(
     ({ now, next }) => now && next && next.startsAt === now.endsAt,
   );
   if (!channel?.next) throw new Error("The fixture has no such channel");
+  server.clock.advance(channel.next.startsAt - server.clock.now() + MINUTE);
   // The move starts the reads that come due on the way, the lineup's among
   // them, and one still on its way could land in a later test and undo the
-  // list it sets. Each sets its next timer only once it is back.
-  const timers = server.clock.pending;
-  // Longer than the wait, so that a wait that fails says how.
-  onTestFinished(
-    () => soon(() => expect(server.clock.pending).toBe(timers)),
-    15_000,
-  );
-  server.clock.advance(channel.next.startsAt - server.clock.now() + MINUTE);
+  // list it sets.
+  await server.clock.settled();
   const answer = (await channels()) as ChannelsResponse;
   expect(
     answer.channels.find(({ number }) => number === channel.number)?.now,
