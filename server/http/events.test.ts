@@ -92,7 +92,7 @@ describe("the event stream, on the whole server", () => {
 
   /** The next event, with the clock moved until the poller pushes it. */
   const afterReading = (stream: EventStream): Promise<PushedEvent> =>
-    pollerReadsUntil((ms) => server.clock.advance(ms), stream.event());
+    pollerReadsUntil(server.clock, stream.event());
 
   /** The server takes a tuner for a channel, as the watch route will. */
   const serverTakes = (channel: ChannelNumber): void => {

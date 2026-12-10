@@ -250,8 +250,10 @@ test(
       viewers: ViewerCounts,
       availability: Availability,
     ): Promise<void> =>
-      pollerReadsUntil(passTime, () =>
-        expect(on.shows()).toEqual({ viewers, availability }),
+      pollerReadsUntil(
+        clock,
+        () => expect(on.shows()).toEqual({ viewers, availability }),
+        passTime,
       );
 
     // The first page opens before anyone watches.
