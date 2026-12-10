@@ -63,8 +63,6 @@ export const filterLineup: LineupCore["filterLineup"] = (lineup) =>
         {
           number: entry.GuideNumber,
           name,
-          // The device has no logos: `/channels` takes each from the guide.
-          logo: null,
           videoCodec: entry.VideoCodec || null,
           hd: Boolean(entry.HD),
         },
