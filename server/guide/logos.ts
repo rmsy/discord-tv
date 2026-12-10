@@ -3,7 +3,7 @@
 // works out which are too dark to show on black. `docs/findings/logos.md`
 // says what the real ones are like.
 import { createHash } from "node:crypto";
-import { access, readFile } from "node:fs/promises";
+import { access, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   channelLogoSchema,
@@ -41,6 +41,9 @@ const MAX_REDIRECTS = 3;
 
 /** The file part of a logo's address, which becomes the start of its id. */
 const LOGO_FILE = /^([\w-]+)\.png$/;
+
+/** A copy in the logos folder, or one a stop left half written. */
+const COPY_FILE = /^[\w-]+\.png(\.partial)?$/;
 
 /**
  * The name a logo's address gives it, such as `US19616` for
@@ -180,18 +183,48 @@ export async function writeKeptLogos(
 }
 
 /**
- * The guide's logo addresses that are fetched (see `logoName`) and have no
- * copy yet, each once.
+ * The guide's logo addresses that are fetched (see `logoName`), each once:
+ * those with no copy yet, or with `refresh` every one, to check the copies.
  */
-export function missingLogos(
+export function logosToFetch(
   icons: Readonly<Record<ChannelNumber, string>>,
   kept: KeptLogos,
   base: string,
+  refresh: boolean,
 ): Set<string> {
   return new Set(
     Object.values(icons).filter(
-      (address) => !kept.has(address) && logoName(address, base) !== null,
+      (address) =>
+        (refresh || !kept.has(address)) && logoName(address, base) !== null,
     ),
+  );
+}
+
+/** The kept logos whose address the guide still names. */
+export function namedLogos(
+  icons: Readonly<Record<ChannelNumber, string>>,
+  kept: KeptLogos,
+): Map<string, ChannelLogo> {
+  const named = new Set(Object.values(icons));
+  return new Map([...kept].filter(([address]) => named.has(address)));
+}
+
+/**
+ * Deletes every copy in `folder` that no kept logo uses: those of logos the
+ * guide no longer names, the old picture of one that changed, and any a
+ * stop left half written. Call it only between fetches.
+ */
+export async function removeUnusedCopies(
+  folder: string,
+  kept: KeptLogos,
+): Promise<void> {
+  const used = new Set([...kept.values()].map(({ id }) => `${id}.png`));
+  const unused = (await readdir(folder)).filter(
+    (file) => COPY_FILE.test(file) && !used.has(file),
+  );
+  // `force`: one already gone is no failure.
+  await Promise.all(
+    unused.map((file) => rm(join(folder, file), { force: true })),
   );
 }
 

@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,7 +13,12 @@ import { captureLog } from "../testing/capture-log";
 import { FakeClock } from "../testing/fake-clock";
 import { startTestServer, type TestServer } from "../testing/harness";
 import { CACHE_FILE, createGuide, logosFolder } from "./index";
-import { LOGO_TIMEOUT_MS } from "./logos";
+import {
+  LOGO_TIMEOUT_MS,
+  MANIFEST_FILE,
+  readKeptLogos,
+  writeKeptLogos,
+} from "./logos";
 
 /** When the fake's guide was downloaded, so its programmes are on now. */
 const GUIDE_TIME = Date.UTC(2026, 11, 8, 5, 44);
@@ -77,6 +82,12 @@ const settle = (): Promise<void> =>
 
 const cacheText = (): Promise<string> =>
   readFile(join(folder, CACHE_FILE), "utf8");
+
+/** The copies of logos on disk, leaving out any being written. */
+const copiesOnDisk = async (): Promise<string[]> =>
+  (await readdir(logosFolder(folder)))
+    .filter((file) => file.endsWith(".png"))
+    .toSorted();
 
 /** The time the guide in use was downloaded, once one is. */
 const downloadedAt = async (server: TestServer): Promise<number> => {
@@ -328,7 +339,7 @@ test("a start right after a stop that ended a download still downloads", async (
 });
 
 describe("the logos (D33)", () => {
-  test("are each fetched once and kept beside the guide, and one that fails is tried after the next download", async () => {
+  test("are fetched and kept beside the guide, and after the next download each is checked or tried again", async () => {
     const server = await start();
     await downloadedAt(server);
     await logosFetched(server);
@@ -352,11 +363,95 @@ describe("the logos (D33)", () => {
     server.clock.advance(DOWNLOAD_EVERY_MS.max);
     await waitForDownloads(server, 2);
     await vi.waitFor(() => {
-      expect(server.fake.logoRequests()).toHaveLength(5);
+      expect(server.fake.logoRequests()).toHaveLength(8);
     }, WAIT);
-    expect(server.fake.logoRequests().at(-1)).toBe("/channels/US20371.png");
+    expect(server.fake.logoRequests().slice(4).toSorted()).toEqual(
+      LOGO_PATHS.toSorted(),
+    );
     await settle();
-    expect(server.fake.logoRequests()).toHaveLength(5);
+    expect(server.fake.logoRequests()).toHaveLength(8);
+    // None changed.
+    expect(guideOf(server)?.logos).toEqual(logos);
+  });
+
+  test("one that changed replaces its copy after the next download, and the old picture is deleted", async () => {
+    const server = await start();
+    await logosFetched(server);
+    const before = guideOf(server)?.logos ?? {};
+    const old = before["4.1"]?.id ?? "";
+
+    // Silicondust gives 4.1's logo a new, dark picture.
+    server.fake.setLogo("US19616", "US91694");
+    server.clock.advance(DOWNLOAD_EVERY_MS.max);
+    await waitForDownloads(server, 2);
+    await vi.waitFor(() => {
+      expect(guideOf(server)?.logos?.["4.1"]?.id).not.toBe(old);
+    }, WAIT);
+    const after = guideOf(server)?.logos ?? {};
+    expect(after["4.1"]).toEqual({
+      id: expect.stringMatching(/^US19616-/) as string,
+      dark: true,
+    });
+    expect(after["104.1"]).toEqual(after["4.1"]);
+    expect(after["11.2"]).toEqual(before["11.2"]);
+
+    await vi.waitFor(async () => {
+      expect(await readdir(logosFolder(folder))).not.toContain(`${old}.png`);
+    }, WAIT);
+    expect(await readdir(logosFolder(folder))).toContain(
+      `${after["4.1"]?.id}.png`,
+    );
+    const listed = await readKeptLogos(logosFolder(folder));
+    expect([...listed.values()].map(({ id }) => id)).not.toContain(old);
+  });
+
+  test("a check that fails keeps the copy", async () => {
+    const server = await start();
+    await logosFetched(server);
+    const logos = guideOf(server)?.logos;
+    await settle();
+    const files = await copiesOnDisk();
+
+    server.fake.setLogo("US19616", null);
+    server.clock.advance(DOWNLOAD_EVERY_MS.max);
+    await waitForDownloads(server, 2);
+    await vi.waitFor(() => {
+      expect(server.fake.logoRequests()).toHaveLength(8);
+    }, WAIT);
+    await settle();
+    expect(server.logs.join("\n")).toContain("the logo answered 404");
+    expect(guideOf(server)?.logos).toEqual(logos);
+    expect(await copiesOnDisk()).toEqual(files);
+  });
+
+  test("the copies and list entries the guide no longer names are removed", async () => {
+    // Left from an older guide: a logo it named, and a copy a stop left
+    // half written.
+    const stale = "http://127.0.0.1:9/channels/US1.png";
+    await writeKeptLogos(
+      logosFolder(folder),
+      new Map([[stale, { id: "US1-0123456789", dark: false }]]),
+    );
+    for (const file of ["US1-0123456789.png", "US2-0123456789.png.partial"]) {
+      await writeFile(join(logosFolder(folder), file), "png");
+    }
+
+    const server = await start();
+    await logosFetched(server);
+    const logos = guideOf(server)?.logos ?? {};
+    const ids = [...new Set(Object.values(logos).map(({ id }) => id))];
+    await vi.waitFor(async () => {
+      expect((await readdir(logosFolder(folder))).toSorted()).toEqual(
+        [...ids.map((id) => `${id}.png`), MANIFEST_FILE].toSorted(),
+      );
+    }, WAIT);
+    expect(
+      [...(await readKeptLogos(logosFolder(folder))).keys()].toSorted(),
+    ).toEqual(
+      LOGO_PATHS.filter((path) => !path.includes("US20371"))
+        .map((path) => `${server.fake.url}${path}`)
+        .toSorted(),
+    );
   });
 
   test("never hold up the guide, come one at a time, and stop with the server", async () => {

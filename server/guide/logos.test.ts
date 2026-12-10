@@ -14,9 +14,11 @@ import {
   logoName,
   logosBase,
   MANIFEST_FILE,
+  logosToFetch,
   MAX_LOGO_BYTES,
-  missingLogos,
+  namedLogos,
   readKeptLogos,
+  removeUnusedCopies,
   SILICONDUST_LOGOS,
   writeKeptLogos,
 } from "./logos";
@@ -63,19 +65,30 @@ describe("which addresses are fetched", () => {
     expect(logoName(`${SILICONDUST_LOGOS}US1.png`, base)).toBeNull();
   });
 
-  test("the ones missing are those fetched and without a copy, each once", () => {
-    const icons = {
-      "4.1": `${SILICONDUST_LOGOS}a.png`,
-      "104.1": `${SILICONDUST_LOGOS}a.png`,
-      "5.1": `${SILICONDUST_LOGOS}b.png`,
-      "6.1": "https://example.com/channels/c.png",
-      "7.1": `${SILICONDUST_LOGOS}d.png`,
-    };
-    const kept = new Map([
-      [`${SILICONDUST_LOGOS}b.png`, { id: "b-1", dark: false }],
-    ]);
-    expect(missingLogos(icons, kept, SILICONDUST_LOGOS)).toEqual(
+  const icons = {
+    "4.1": `${SILICONDUST_LOGOS}a.png`,
+    "104.1": `${SILICONDUST_LOGOS}a.png`,
+    "5.1": `${SILICONDUST_LOGOS}b.png`,
+    "6.1": "https://example.com/channels/c.png",
+    "7.1": `${SILICONDUST_LOGOS}d.png`,
+  };
+  const kept = new Map([
+    [`${SILICONDUST_LOGOS}b.png`, { id: "b-1", dark: false }],
+  ]);
+
+  test("those fetched are the ones without a copy, each once", () => {
+    expect(logosToFetch(icons, kept, SILICONDUST_LOGOS, false)).toEqual(
       new Set([`${SILICONDUST_LOGOS}a.png`, `${SILICONDUST_LOGOS}d.png`]),
+    );
+  });
+
+  test("to check the copies, those with one are fetched too", () => {
+    expect(logosToFetch(icons, kept, SILICONDUST_LOGOS, true)).toEqual(
+      new Set([
+        `${SILICONDUST_LOGOS}a.png`,
+        `${SILICONDUST_LOGOS}b.png`,
+        `${SILICONDUST_LOGOS}d.png`,
+      ]),
     );
   });
 });
@@ -197,6 +210,45 @@ describe("the copies on disk", () => {
       ]),
     );
     expect(await readdir(folder)).not.toContain(`${MANIFEST_FILE}.partial`);
+  });
+
+  test("those the guide no longer names are dropped", () => {
+    const a = { id: "a-1", dark: false };
+    const b = { id: "b-1", dark: true };
+    expect(
+      namedLogos(
+        { "4.1": "https://x/a.png" },
+        new Map([
+          ["https://x/a.png", a],
+          ["https://x/b.png", b],
+        ]),
+      ),
+    ).toEqual(new Map([["https://x/a.png", a]]));
+  });
+
+  test("copies no kept logo uses are deleted, and nothing else", async () => {
+    const files = [
+      "a-1.png",
+      "a-2.png",
+      "b-1.png",
+      "b-2.png.partial",
+      MANIFEST_FILE,
+      `${MANIFEST_FILE}.partial`,
+      "notes.txt",
+    ];
+    for (const file of files) {
+      await writeFile(join(folder, file), "x");
+    }
+    await removeUnusedCopies(
+      folder,
+      new Map([["https://x/a.png", { id: "a-2", dark: false }]]),
+    );
+    expect((await readdir(folder)).toSorted()).toEqual([
+      "a-2.png",
+      MANIFEST_FILE,
+      `${MANIFEST_FILE}.partial`,
+      "notes.txt",
+    ]);
   });
 
   test("a list that cannot be read rejects", async () => {
