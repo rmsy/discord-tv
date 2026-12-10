@@ -86,7 +86,13 @@ describe("the state", () => {
   test("set replaces the parts it is given and keeps the rest", () => {
     const before = runtime.state;
     const channels = [
-      { number: "7.1", name: "WDTV", videoCodec: "MPEG2", hd: true },
+      {
+        number: "7.1",
+        name: "WDTV",
+        logo: null,
+        videoCodec: "MPEG2",
+        hd: true,
+      },
     ];
     const guide = { downloadedAt: START, programmes: {} };
 

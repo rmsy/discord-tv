@@ -11,8 +11,6 @@ const channels: Pick<Channel, "number" | "logo">[] = [
   { number: "7.1", logo: { id: "wdtv", dark: false } },
   { number: "26.3", logo: { id: "retro", dark: true } },
   { number: "11.1", logo: null },
-  // Written before logos: read as none.
-  { number: "9.1" },
 ];
 const address = ({ id }: { id: string }) => `https://home.test/logos/${id}.png`;
 
@@ -33,7 +31,6 @@ describe("findLogos", () => {
     expect(find("7.1")).toEqual({ src: "/wdtv.png", dark: false });
     expect(find("26.3")).toEqual({ src: "/retro.png", dark: true });
     expect(find("11.1")).toBeNull();
-    expect(find("9.1")).toBeNull();
     expect(find("99.9")).toBeNull();
     // Once for each logo, when the list is read, not each time one is drawn.
     expect(address).toHaveBeenCalledTimes(2);
@@ -66,19 +63,16 @@ describe("Logo", () => {
     expect(container.querySelector("img")).toHaveAttribute("alt", "");
   });
 
-  it.each(["11.1", "9.1"])(
-    "puts the name in its place for %s, which has no logo",
-    (channel) => {
-      const { container } = draw({ channel, name: "WPBT" });
-      expect(container.querySelector("img")).toBeNull();
-      const name = screen.getByText("WPBT");
-      expect(name).toHaveClass(styles.name!);
-      expect(name).not.toHaveAttribute("aria-hidden");
-      // In the same box, so a list stays lined up.
-      expect(name.parentElement).toBe(box(container));
-      expect(box(container)).toHaveClass(styles.lg!);
-    },
-  );
+  it("puts the name in its place for a channel with no logo", () => {
+    const { container } = draw({ channel: "11.1", name: "WPBT" });
+    expect(container.querySelector("img")).toBeNull();
+    const name = screen.getByText("WPBT");
+    expect(name).toHaveClass(styles.name!);
+    expect(name).not.toHaveAttribute("aria-hidden");
+    // In the same box, so a list stays lined up.
+    expect(name.parentElement).toBe(box(container));
+    expect(box(container)).toHaveClass(styles.lg!);
+  });
 
   it("puts the name in its place when the image cannot be loaded", () => {
     const { container } = draw({ channel: "7.1", name: "WDTV" });

@@ -26,12 +26,14 @@ const run = promisify(execFile);
 const mpeg2Channel: LineupChannel = {
   number: "7.1",
   name: "WDTV",
+  logo: null,
   videoCodec: "MPEG2",
   hd: true,
 };
 const h264Channel: LineupChannel = {
   number: "23.5",
   name: "WSHP",
+  logo: null,
   videoCodec: "H264",
   hd: false,
 };

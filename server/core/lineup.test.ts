@@ -86,15 +86,27 @@ describe("the captured lineup", () => {
 });
 
 describe("a channel as friends see it", () => {
-  test("carries its number, name, codec and whether it is HD", () => {
+  test("carries its number, name, codec and whether it is HD, and no logo", () => {
     expect(filterLineup([{ ...regular, HD: 1 }])).toEqual([
-      { number: "7.1", name: "WDTV", videoCodec: "MPEG2", hd: true },
+      {
+        number: "7.1",
+        name: "WDTV",
+        logo: null,
+        videoCodec: "MPEG2",
+        hd: true,
+      },
     ]);
   });
 
   test("is not HD when the device leaves HD out", () => {
     expect(filterLineup([regular])).toEqual([
-      { number: "7.1", name: "WDTV", videoCodec: "MPEG2", hd: false },
+      {
+        number: "7.1",
+        name: "WDTV",
+        logo: null,
+        videoCodec: "MPEG2",
+        hd: false,
+      },
     ]);
   });
 
@@ -103,7 +115,7 @@ describe("a channel as friends see it", () => {
     ["sends an empty codec", { VideoCodec: "" }],
   ])("has a null codec when the device %s", (_case, change) => {
     expect(filterLineup([{ ...regular, ...change }])).toEqual([
-      { number: "7.1", name: "WDTV", videoCodec: null, hd: false },
+      { number: "7.1", name: "WDTV", logo: null, videoCodec: null, hd: false },
     ]);
   });
 
