@@ -31,6 +31,8 @@ jobs:
           # whose first parent is the base.
           fetch-depth: 2
       - run: scripts/ci-changes.test.sh
+      # Reads files only, so it runs here, for every change.
+      - run: scripts/check-personal-paths.sh
       - id: areas
         env:
           EVENT: ${{ github.event_name }}
@@ -44,9 +46,9 @@ jobs:
           git diff --name-only --no-renames -z HEAD^1 HEAD |
             scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
 
-  # Markdown alone can only fail the format check. ops/ and docs/deploy.md
-  # alone need it beside the deploy job. In the other levels `pnpm lint`
-  # runs it.
+  # Markdown alone needs only the format check, beside the check for personal
+  # paths in the Changed files job. ops/ and docs/deploy.md alone need it
+  # beside the deploy job. In the other levels `pnpm lint` runs it.
   format:
     name: Format check
     needs: changes
