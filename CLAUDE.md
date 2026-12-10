@@ -25,12 +25,12 @@ For every ticket, in order:
 
 1. **Read it**: `gh issue view <n>`. If any issue under "Blocked by" is still open, stop and say which.
 2. **Set up**: `pnpm install --frozen-lockfile`, then `pnpm issue:start <n>` to mark the issue In Progress on the board. Before ticket 5 has merged there is no `package.json`: skip the install and run `scripts/issue-start.sh <n>` directly.
-3. **Implement** only inside the ticket's "Owns" paths. Tests ship with the change.
+3. **Implement** only inside the ticket's "Owns" paths. Tests ship with the change, and so do the docs that describe it, wherever they live (see "Stay inside Owns" below).
 4. **Verify**: `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm test:e2e` when the ticket says so. For anything visible, also look at it in `pnpm dev` and compare it with its screen in `design/`.
 5. **Simplify**: run `/simplify` on the diff, then verify again.
 6. **Review**: run `/code-review high` on the diff. Sort each finding into one of three:
    - a real defect in your change: fix it, then verify again;
-   - a real defect you cannot fix here (outside your "Owns" paths, or too large): it becomes a follow-up issue in step 8;
+   - a real defect you cannot fix here (in code outside your "Owns" paths, or too large): it becomes a follow-up issue in step 8;
    - uncertain, or you believe it is wrong: do not act on it and do not file it. List it in the pull request description with one line on why, for Isaac to rule on.
 
    Do not skip this step because the change looks small.
@@ -69,6 +69,7 @@ A session running in the cloud reaches GitHub only through `gh api repos/rmsy/di
 Several agents work at the same time, each in its own worktree.
 
 - **Stay inside "Owns".** If the ticket cannot be done without editing a file outside it, stop and say so.
+  - **Except docs that describe your change.** A Markdown doc, README or line of this file that your change makes out of date, or that should mention what your change adds, is updated in the same pull request, wherever it lives, without asking. That includes `shared/README.md`, as long as it still matches the frozen contract. It does not include code or its comments, `design/`, `docs/requirements.md` or `docs/findings/`: those two record what Isaac decided and what the checks found. Do not file a follow-up for such a doc.
 - **`shared/` is frozen** once ticket 6 has merged. If the contract is missing something, stop and raise it. Do not patch it locally or work around it with a cast.
 - **Do not edit any `package.json`, the lockfile or CI.** Ticket 5 installs everything. If a dependency is missing, stop and say so.
 - **`server/core/` stays pure**: no I/O, no `Date.now()`, no environment. The clock is passed in.
