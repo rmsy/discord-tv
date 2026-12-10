@@ -23,11 +23,14 @@ let server: TestServer;
 let guide: Guide;
 beforeAll(async () => {
   server = await startTestServer({ clock: new FakeClock(GUIDE_TIME) });
-  // The download starts with the server and is not waited for.
+  // The download starts with the server and is not waited for, and nor are
+  // the logos after it. Five of the guide's channels have one that shows.
   guide = await vi.waitFor(() => {
     const downloaded = server.runtime.state.guide;
-    if (!downloaded) throw new Error("No guide yet");
-    return downloaded;
+    if (Object.keys(downloaded?.logos ?? {}).length < 5) {
+      throw new Error("No guide or logos yet");
+    }
+    return downloaded as Guide;
   }, 10_000);
 }, 120_000);
 afterAll(() => server.stop());
@@ -44,6 +47,7 @@ const expected = (listed = WATCHABLE): ChannelsResponse => ({
   channels: listed.map(({ number, name }) => ({
     number,
     name,
+    logo: guide.logos?.[number] ?? null,
     ...nowAndNext(guide, number, server.clock.now()),
   })),
 });
@@ -67,6 +71,27 @@ test("the fixture has channels with guide data, without, and hidden ones with", 
   expect(
     Object.keys(guide.programmes).filter((number) => !numbers.includes(number)),
   ).not.toEqual([]);
+});
+
+test("names each channel's logo, and null for one without (D33)", async () => {
+  const answer = (await channels()) as ChannelsResponse;
+  const logo = (number: string) =>
+    answer.channels.find((channel) => channel.number === number)?.logo;
+  const light = {
+    id: expect.stringMatching(/^US19616-[0-9a-f]{10}$/) as string,
+    dark: false,
+  };
+  expect(logo("4.1")).toEqual(light);
+  expect(logo("11.2")).toEqual({
+    id: expect.stringMatching(/^US91694-[0-9a-f]{10}$/) as string,
+    dark: true,
+  });
+  // Two channels with one icon share it.
+  expect(logo("27.5")).toEqual(logo("29.6"));
+  expect(logo("27.5")).toMatchObject({ dark: false });
+  // The fake's logo for 2.1 shows nothing, and 5.1 is not in the guide.
+  expect(logo("2.1")).toBeNull();
+  expect(logo("5.1")).toBeNull();
 });
 
 test("a channel with no guide data has no titles", async () => {
@@ -110,6 +135,7 @@ test("before any guide, lists every channel without titles", async ({
     channels: WATCHABLE.map(({ number, name }) => ({
       number,
       name,
+      logo: null,
       now: null,
       next: null,
     })),

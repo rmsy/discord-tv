@@ -12,7 +12,8 @@ import { createRuntime } from "../runtime";
 import { captureLog } from "../testing/capture-log";
 import { FakeClock } from "../testing/fake-clock";
 import { startTestServer, type TestServer } from "../testing/harness";
-import { CACHE_FILE, createGuide } from "./index";
+import { CACHE_FILE, createGuide, logosFolder } from "./index";
+import { LOGO_TIMEOUT_MS } from "./logos";
 
 /** When the fake's guide was downloaded, so its programmes are on now. */
 const GUIDE_TIME = Date.UTC(2026, 11, 8, 5, 44);
@@ -49,6 +50,27 @@ const waitForDownloads = (server: TestServer, count: number): Promise<void> =>
     expect(server.fake.guideRequests()).toHaveLength(count);
   }, WAIT);
 
+/** The fake's guide names four logos. One of them shows nothing. */
+const LOGO_PATHS = [
+  "/channels/US19616.png",
+  "/channels/US91694.png",
+  "/channels/US20371.png",
+  "/channels/US82682.png",
+];
+
+/**
+ * Waits for every logo of the fake's guide to have been fetched once: five
+ * channels then have one, and the one that shows nothing has failed.
+ */
+const logosFetched = (server: TestServer): Promise<void> =>
+  vi.waitFor(() => {
+    expect(server.fake.logoRequests().toSorted()).toEqual(
+      LOGO_PATHS.toSorted(),
+    );
+    expect(Object.keys(guideOf(server)?.logos ?? {})).toHaveLength(5);
+    expect(server.logs.join("\n")).toContain('"event":"logo_download_failed"');
+  }, WAIT);
+
 /** Waits for the server to settle, for a test that nothing happens. */
 const settle = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 300));
@@ -74,9 +96,14 @@ describe("the first start", () => {
     expect(Object.keys(guide?.programmes ?? {}).length).toBeGreaterThan(0);
 
     // The cache is written, and DeviceAuth is in neither it nor the log.
+    // Which logos have a copy is kept with the copies, not in the cache.
+    const { downloadedAt: at, programmes } = guide ?? {};
     await vi.waitFor(async () => {
       expect(JSON.parse(await cacheText())).toMatchObject({
-        guide: JSON.parse(JSON.stringify(guide)) as unknown,
+        guide: JSON.parse(
+          JSON.stringify({ downloadedAt: at, programmes }),
+        ) as unknown,
+        icons: { "4.1": `${server.fake.url}/channels/US19616.png` },
       });
     }, WAIT);
     expect(await cacheText()).not.toContain(server.fake.deviceAuth);
@@ -118,6 +145,7 @@ describe("the daily download", () => {
   test("one that fails keeps the guide and tries again later", async () => {
     const server = await start();
     await downloadedAt(server);
+    await logosFetched(server);
     const kept = guideOf(server);
     const cached = await vi.waitFor(cacheText, WAIT);
 
@@ -201,15 +229,19 @@ describe("a restart", () => {
   test("uses the cache, and does not download while it is fresh", async () => {
     const first = await start();
     await downloadedAt(first);
+    await logosFetched(first);
     await vi.waitFor(cacheText, WAIT);
     const guide = guideOf(first);
     await first.stop();
 
     const second = await start(GUIDE_TIME + HOUR);
-    // `start` has read the cache before the server listens.
+    // `start` has read the cache and the logos kept before the server listens.
     expect(guideOf(second)).toEqual(guide);
     await settle();
     expect(second.fake.guideRequests()).toEqual([]);
+    // The copies on disk are used. (The cached guide names the first
+    // server's fake, so not even the logo without a copy reaches this one.)
+    expect(second.fake.logoRequests()).toEqual([]);
 
     // It is due when it was due before the restart.
     second.clock.advance(DOWNLOAD_EVERY_MS.max - HOUR);
@@ -245,6 +277,7 @@ describe("a restart", () => {
 test("stop is safe before start and twice, and ends the schedule", async () => {
   const server = await start();
   await downloadedAt(server);
+  await logosFetched(server);
   await vi.waitFor(cacheText, WAIT);
 
   const clock = new FakeClock(GUIDE_TIME + HOUR);
@@ -292,4 +325,129 @@ test("a start right after a stop that ended a download still downloads", async (
   await vi.waitFor(() => expect(runtime.state.guide).not.toBeNull(), WAIT);
   expect(clock.pending).toBe(1);
   await guide.stop();
+});
+
+describe("the logos (D33)", () => {
+  test("are each fetched once and kept beside the guide, and one that fails is tried after the next download", async () => {
+    const server = await start();
+    await downloadedAt(server);
+    await logosFetched(server);
+    const logos = guideOf(server)?.logos ?? {};
+    // 4.1 and 104.1 share an id in the guide, and so share a logo.
+    expect(logos["4.1"]).toEqual(logos["104.1"]);
+    expect(logos["2.1"]).toBeUndefined();
+    const ids = new Set(Object.values(logos).map(({ id }) => id));
+    expect(ids.size).toBe(3);
+    for (const id of ids) {
+      expect(await readFile(join(logosFolder(folder), `${id}.png`))).toEqual(
+        await readFile(
+          new URL(
+            `../testing/fixtures/device/logos/${id.split("-")[0]}.png`,
+            import.meta.url,
+          ),
+        ),
+      );
+    }
+
+    server.clock.advance(DOWNLOAD_EVERY_MS.max);
+    await waitForDownloads(server, 2);
+    await vi.waitFor(() => {
+      expect(server.fake.logoRequests()).toHaveLength(5);
+    }, WAIT);
+    expect(server.fake.logoRequests().at(-1)).toBe("/channels/US20371.png");
+    await settle();
+    expect(server.fake.logoRequests()).toHaveLength(5);
+  });
+
+  test("never hold up the guide, come one at a time, and stop with the server", async () => {
+    const png = await readFile(
+      new URL("../testing/fixtures/device/logos/US19616.png", import.meta.url),
+    );
+    const asked: string[] = [];
+    let open = 0;
+    let most = 0;
+    /** Answers the slow logo, once it has been asked for. */
+    const slow: { release?: () => void } = {};
+    const silicondust = createServer((req, res) => {
+      const path = req.url ?? "";
+      if (path.startsWith("/api/xmltv")) {
+        const icon = (name: string) =>
+          `<icon src="${origin}/channels/${name}.png"/>`;
+        res.end(
+          `<tv>${[
+            `<channel id="a"><lcn>7.1</lcn>${icon("slow")}</channel>`,
+            `<channel id="b"><lcn>8.1</lcn>${icon("broken")}</channel>`,
+            `<channel id="c"><lcn>9.1</lcn>${icon("good")}</channel>`,
+            `<channel id="d"><lcn>10.1</lcn><icon src="https://example.com/channels/x.png"/></channel>`,
+          ].join(
+            "",
+          )}<programme start="20261208050000 +0000" stop="20261208060000 +0000" channel="a"><title>Show</title></programme></tv>`,
+        );
+        return;
+      }
+      asked.push(path);
+      open += 1;
+      most = Math.max(most, open);
+      res.on("close", () => (open -= 1));
+      const answer = (status: number) => {
+        res.writeHead(status, { "Content-Type": "image/png" });
+        res.end(status === 200 ? png : undefined);
+      };
+      if (path === "/channels/slow.png") slow.release = () => answer(200);
+      else answer(path === "/channels/good.png" ? 200 : 500);
+    });
+    silicondust.listen(0, "127.0.0.1");
+    await once(silicondust, "listening");
+    const { port } = silicondust.address() as AddressInfo;
+    const origin = `http://127.0.0.1:${port}`;
+    const server = await start(GUIDE_TIME, {
+      guideUrl: `${origin}/api/xmltv`,
+    });
+    try {
+      // The guide is in use while the first logo is still on its way.
+      await vi.waitFor(
+        () => expect(asked).toEqual(["/channels/slow.png"]),
+        WAIT,
+      );
+      expect(guideOf(server)?.programmes["7.1"]).toHaveLength(1);
+      expect(guideOf(server)?.logos).toEqual({});
+      await settle();
+      expect(asked).toEqual(["/channels/slow.png"]);
+
+      slow.release?.();
+      await vi.waitFor(() => {
+        expect(Object.keys(guideOf(server)?.logos ?? {})).toEqual([
+          "7.1",
+          "9.1",
+        ]);
+      }, WAIT);
+      expect(asked).toEqual([
+        "/channels/slow.png",
+        "/channels/broken.png",
+        "/channels/good.png",
+      ]);
+      expect(most).toBe(1);
+      expect(server.logs.join("\n")).toContain("the logo answered 500");
+      expect(server.logs.join("\n")).not.toContain("example.com");
+
+      // One that never answers does not keep the server from stopping. At a
+      // start, each logo without a copy is fetched again.
+      await server.stop();
+      await rm(logosFolder(folder), { recursive: true });
+      const restarted = await start(GUIDE_TIME + HOUR, {
+        guideUrl: `${origin}/api/xmltv`,
+        guideCacheDir: folder,
+      });
+      await vi.waitFor(
+        () => expect(asked.at(-1)).toBe("/channels/slow.png"),
+        WAIT,
+      );
+      const stopping = Date.now();
+      await restarted.stop();
+      expect(Date.now() - stopping).toBeLessThan(LOGO_TIMEOUT_MS / 3);
+    } finally {
+      silicondust.closeAllConnections();
+      silicondust.close();
+    }
+  });
 });

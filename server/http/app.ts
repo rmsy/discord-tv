@@ -13,6 +13,7 @@ import { createChannelsRoute } from "./channels";
 import { createEventsRoute } from "./events";
 import { createGuideRoute } from "./guide";
 import { createHlsRoute } from "./hls";
+import { createLogosRoute } from "./logos";
 import { createWatchRoutes } from "./watch";
 
 /** Everything a route can reach. `server/index.ts` builds it once. */
@@ -77,6 +78,7 @@ export function createApp(server: ServerContext): Hono {
   app.post(routes.leave, watch.leave);
   app.get(routes.events, createEventsRoute(server));
   app.get(`${routes.hls}/*`, createHlsRoute(server));
+  app.get(`${routes.logos}/*`, createLogosRoute(server));
 
   // An address or a method that the contract does not have.
   app.notFound((c) => fail(c, "bad_request"));

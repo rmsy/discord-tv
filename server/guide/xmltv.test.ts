@@ -90,6 +90,17 @@ describe("the captured guide", () => {
     expect(withSubtitle.length).toBeLessThan(all.length);
   });
 
+  test("each channel's logo is read, and numbers that share an id share it", () => {
+    expect(guide.icons).toEqual({
+      "104.1": "https://img.hdhomerun.com/channels/US19616.png",
+      "4.1": "https://img.hdhomerun.com/channels/US19616.png",
+      "11.2": "https://img.hdhomerun.com/channels/US91694.png",
+      "2.1": "https://img.hdhomerun.com/channels/US20371.png",
+      "27.5": "https://img.hdhomerun.com/channels/US82682.png",
+      "29.6": "https://img.hdhomerun.com/channels/US82682.png",
+    });
+  });
+
   test("it keeps when it was downloaded", () => {
     expect(guide.downloadedAt).toBe(DOWNLOADED);
   });
@@ -122,6 +133,40 @@ describe("the captured guide", () => {
         expect(p.endsAt).toBeGreaterThan(from);
       }
     }
+  });
+});
+
+describe("reading logos", () => {
+  const icon = (src: string) => `<icon src="${src}" width="360" height="270"/>`;
+  const withIcon = (id: string, number: string, ...icons: string[]) =>
+    `<channel id="${id}"><lcn>${number}</lcn>${icons.map(icon).join("")}</channel>`;
+  const LOGO = "https://img.hdhomerun.com/channels/US1.png";
+
+  test("a channel with no icon has none, and one with no programmes still has its own", () => {
+    const guide = parseXmltv(
+      xmltv(
+        withIcon("a", "7.1", LOGO) +
+          channel("b", "8.1") +
+          withIcon("c", "9.1", " https://example.com/channels/US1.png ") +
+          withIcon("d", "10.1", "") +
+          programme("b", "20261208050000", "20261208060000"),
+      ),
+      DOWNLOADED,
+    );
+    // Which addresses are fetched is not the reader's to say: see logos.ts.
+    expect(guide.icons).toEqual({
+      "7.1": LOGO,
+      "9.1": "https://example.com/channels/US1.png",
+    });
+    expect(Object.keys(guide.programmes)).toEqual(["8.1"]);
+  });
+
+  test("of several icons, the first is used", () => {
+    const guide = parseXmltv(
+      xmltv(withIcon("a", "7.1", "", LOGO, "https://example.com/x.png")),
+      DOWNLOADED,
+    );
+    expect(guide.icons).toEqual({ "7.1": LOGO });
   });
 });
 

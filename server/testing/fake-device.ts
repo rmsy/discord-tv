@@ -4,6 +4,7 @@
  * `fixtures/device/`) and plays the synthetic samples. See `README.md`.
  */
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import {
   createServer,
@@ -40,6 +41,23 @@ const LINEUP_WITH_TUNING = JSON.parse(
 ) as Channel[];
 const LINEUP_STATUS = fixture("lineup_status.json");
 const GUIDE = fixture("guide.xml");
+
+/** Where the guide's `<icon>`s point, which the fake answers in their place. */
+const SILICONDUST_LOGOS = "https://img.hdhomerun.com/channels/";
+
+/**
+ * The synthetic logos in `fixtures/device/logos/`, by the name in the
+ * guide's `<icon>`: one light, one dark, one with nothing that shows, and one
+ * light palette image. No real logo is kept.
+ */
+const LOGOS = new Map(
+  ["US19616", "US91694", "US20371", "US82682"].map((name) => [
+    name,
+    readFileSync(
+      new URL(`./fixtures/device/logos/${name}.png`, import.meta.url),
+    ),
+  ]),
+);
 
 /** The guide fixture was downloaded at 05:44 UTC on December 8, 2026. */
 const GUIDE_DOWNLOADED = Date.UTC(2026, 11, 8, 5, 44);
@@ -166,6 +184,8 @@ export interface FakeDeviceControls {
   setGuideTime(time: string): void;
   /** Every guide download so far, oldest first. */
   guideRequests(): GuideRequest[];
+  /** The path of every logo asked for so far, oldest first. */
+  logoRequests(): string[];
   /** What `status.json` says now. */
   tuners(): TunerStatus[];
   /**
@@ -195,6 +215,7 @@ const CONTROL_ARGS = {
   setGuideFailing: z.tuple([z.boolean()]),
   setGuideTime: z.tuple([z.string()]),
   guideRequests: z.tuple([]),
+  logoRequests: z.tuple([]),
   tuners: z.tuple([]),
   reset: z.tuple([]),
 } satisfies Record<keyof FakeDeviceControls, z.ZodType<unknown[]>>;
@@ -350,6 +371,7 @@ export class FakeDevice implements FakeDeviceControls {
   readonly #startGuideShiftMs: number;
   #guideShiftMs: number;
   #guideRequests: GuideRequest[] = [];
+  #logoRequests: string[] = [];
 
   private constructor(streams: Streams, guideShiftMs: number) {
     this.#streams = streams;
@@ -495,6 +517,10 @@ export class FakeDevice implements FakeDeviceControls {
     return [...this.#guideRequests];
   }
 
+  logoRequests(): string[] {
+    return [...this.#logoRequests];
+  }
+
   tuners(): TunerStatus[] {
     return this.#tuners.map((use, index) => {
       const Resource = `tuner${index}`;
@@ -528,6 +554,7 @@ export class FakeDevice implements FakeDeviceControls {
     this.#guideFailing = false;
     this.#guideShiftMs = this.#startGuideShiftMs;
     this.#guideRequests = [];
+    this.#logoRequests = [];
   }
 
   #channel(number: string): Channel | undefined {
@@ -556,7 +583,11 @@ export class FakeDevice implements FakeDeviceControls {
       `http://${req.headers.host ?? "127.0.0.1"}`,
     );
     if (asked.pathname === "/api/xmltv") {
-      this.#guide(asked.searchParams.get("DeviceAuth"), res);
+      this.#guide(asked.searchParams.get("DeviceAuth"), asked.host, res);
+      return;
+    }
+    if (asked.pathname.startsWith("/channels/")) {
+      this.#logo(asked.pathname, res);
       return;
     }
     if (asked.pathname === "/fake/control") {
@@ -604,7 +635,7 @@ export class FakeDevice implements FakeDeviceControls {
     }
   }
 
-  #guide(deviceAuth: string | null, res: ServerResponse): void {
+  #guide(deviceAuth: string | null, host: string, res: ServerResponse): void {
     // Silicondust's reply to a wrong DeviceAuth was not captured: the 403 is
     // the fake's own.
     const status = this.#guideFailing
@@ -622,7 +653,7 @@ export class FakeDevice implements FakeDeviceControls {
       /\b(start|stop)="(\d{14}) \+0000"/g,
       (_, name: string, time: string) =>
         `${name}="${xmltvTime(xmltvMs(time) + this.#guideShiftMs)} +0000"`,
-    );
+    ).replaceAll(SILICONDUST_LOGOS, `http://${host}/channels/`);
     res.writeHead(200, {
       Server: "nginx",
       "Content-Type": 'application/xml; charset="utf-8"',
@@ -632,6 +663,22 @@ export class FakeDevice implements FakeDeviceControls {
       "Cache-Control": "max-age=86400, max-age=1800",
     });
     res.end(gzipSync(xml));
+  }
+
+  /** Stands in for Silicondust's logos, at the address the guide gives. */
+  #logo(path: string, res: ServerResponse): void {
+    this.#logoRequests.push(path);
+    const png = LOGOS.get(/^\/channels\/([\w-]+)\.png$/.exec(path)?.[1] ?? "");
+    if (!png) {
+      refuse(res, 404);
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "image/png",
+      "Content-Length": png.length,
+      "Cache-Control": "max-age=86400",
+    });
+    res.end(png);
   }
 
   async #control(req: IncomingMessage, res: ServerResponse): Promise<void> {
