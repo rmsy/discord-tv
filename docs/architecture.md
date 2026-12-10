@@ -40,13 +40,14 @@ server/
     guide.ts         now and next, time windows (ticket 15)
   device/            HDHomeRun client and channel registry (ticket 16); poller.ts (ticket 31)
   transcode/         ffmpeg supervisor and the HLS folder for each channel (ticket 17)
-  guide/             daily XMLTV download, parse, cache (ticket 15)
+  guide/             daily XMLTV download, parse, cache (ticket 15); channel logos (ticket 310)
   http/
     app.ts           every route registered, access check in front of all of them (ticket 10)
     access.ts        the passcode check (ticket 18)
     channels.ts  guide.ts            (ticket 29)
     watch.ts  hls.ts                 (ticket 30)
     events.ts                        (ticket 31)
+    logos.ts                         (ticket 310)
   testing/           fake HDHomeRun, synthetic sample streams, fixtures (README.md says how to use each)
     harness.ts       startTestServer: the whole server on the fake device and a clock the test moves
     fake-clock.ts  capture-log.ts    that clock, and a log a test can read
@@ -95,7 +96,7 @@ A module reaches another only through what its factory was given. Nothing import
 
 1. `device.start()` reads the lineup. If the device cannot be reached, the server does not start.
 2. `device.discover()` says how many tuners there are, and `runtime.set({ tuners: createTunerState(TunerCount) })` records it.
-3. `guide.start()` reads the guide's cache. It does not wait for a download.
+3. `guide.start()` reads the guide's cache and the list of logos it keeps. It does not wait for a download or a logo.
 4. `poller.start()`, then `runtime.start()`, which starts the clock tick.
 5. The HTTP app listens on `config.host` and `config.port`, and `listening` is logged with the address.
 
@@ -110,7 +111,7 @@ Until their tickets land, the modules' stubs do nothing in `start` and `stop`, s
 `createRuntime` in `server/runtime.ts` makes the one thing every part shares. It holds the clock, the state and the events, and talks to nothing.
 
 - **The state** is `ServerState` from `core/state.ts`: `channels`, `tuners`, `sessions` and `guide`. Read it as `runtime.state`. It is never changed in place.
-- **`runtime.set({ channels, tuners, guide })`** replaces the parts it is given. The device module puts the channels friends can watch there, the guide module puts the parsed guide there, and whoever takes or frees a tuner puts the new `TunerState` there. The routes read the guide from the state, not from the guide module.
+- **`runtime.set({ channels, tuners, guide })`** replaces the parts it is given. The device module puts the channels friends can watch there, the guide module puts the parsed guide there with the channels' logos, and whoever takes or frees a tuner puts the new `TunerState` there. The routes read the guide from the state, not from the guide module.
 - **Availability announces itself.** When a change to `tuners` changes which channels can be watched, `set` publishes `availability`. Nobody who takes or frees a tuner announces it.
 - **`runtime.applySessions(step)`** is the only way the sessions change. `step` is what a function of `core/sessions.ts` gave back. The runtime stores its state and publishes its effects in order: `viewers` and `channel-empty`.
 
@@ -125,7 +126,7 @@ Until their tickets land, the modules' stubs do nothing in `start` and `stop`, s
 `Clock` is `now()` and `setTimeout(task, delayMs)`, which returns its own cancel. It is the clock the server reads, so that a test can move time. What time it is always comes from `runtime.clock.now()`. Which clock a wait uses depends on what it waits for:
 
 - **A moment in the server's own time** uses `runtime.clock.setTimeout`, never the global one, so that a test moves it by hand. The session tick (which also checks the idle timeout against `now()`), when the poller next asks and when the next guide download is due are all of this kind.
-- **How long to wait for the device or ffmpeg** uses the real clock: `AbortSignal.timeout`, or the global `setTimeout`. The limit on one request to the device, on a tune, on ffmpeg's first segments and on ffmpeg stopping are all of this kind. `device.discover()`, for one, gives the device 10 seconds to answer with `AbortSignal.timeout`. The device and ffmpeg run in real time, even under `startTestServer`, so such a limit kept on the fake clock would never pass unless a test moved time, and a test that moves two hours to expire sessions would end every one at once.
+- **How long to wait for the device or ffmpeg** uses the real clock: `AbortSignal.timeout`, or the global `setTimeout`. The limit on one request to the device, on a tune, on ffmpeg's first segments, on ffmpeg stopping, on a guide download and on fetching one logo are all of this kind. `device.discover()`, for one, gives the device 10 seconds to answer with `AbortSignal.timeout`. The device and ffmpeg run in real time, even under `startTestServer`, so such a limit kept on the fake clock would never pass unless a test moved time, and a test that moves two hours to expire sessions would end every one at once.
 
 `Logger` writes one line of JSON for each event. The passcode, a `DeviceAuth`, a query string and anything about a viewer are never passed to it. As a second guard it blanks a passcode or a `DeviceAuth` that reaches it inside an address or a header.
 
@@ -197,13 +198,24 @@ The passcode, `DeviceAuth` and anything identifying a viewer never appear in log
 
 ## What the page is told, and how
 
-- **Asked for**: channels with now and next, a window of the guide, watch (start, join, leave, heartbeat).
+- **Asked for**: channels with now and next and their logos, a window of the guide, a channel's logo, watch (start, join, leave, heartbeat).
 - **Pushed**: viewer counts and availability, over server-sent events, with a full snapshot on connect (D23).
 - **Never sent**: a tuner count (D5), or anything about another viewer beyond counts.
 
 ## Guide
 
 The server downloads Silicondust's free XMLTV guide once every 20 to 28 hours at a random time, with a fresh `DeviceAuth` read from the device (D27). The parsed guide is cached on disk. A failed download keeps the old guide. A channel with no guide data still appears, without titles.
+
+### Channel logos
+
+A channel's logo is the `<icon>` the guide gives it (D33). The server keeps its own copy of each and serves it, so a viewer's browser never contacts Silicondust. `server/guide/logos.ts` decides what is fetched and how a logo is judged, and the guide module (`server/guide/index.ts`) runs it.
+
+- **When.** After each download, and at a start for the cached guide, the guide module fetches every logo the guide names that has no copy yet and may be fetched ("From where", below), one at a time. An `<icon>` from anywhere else is skipped without a word. That never holds up the guide: each copy is added to the guide in the state as it arrives, and one that fails is logged as `logo_download_failed` and tried again after the next download or at the next start. A copy is never fetched again, even if Silicondust changes the picture (issue 323), unless its file has gone. The guide's cache keeps each channel's `<icon>` address, so a restart knows them before it downloads.
+- **From where.** Only a PNG straight under `https://img.hdhomerun.com/channels/`, such as `US19616.png`, with no query. When `GUIDE_URL` is not Silicondust's, as with the fake device, only `/channels/` on the guide's own host is fetched instead, and nothing of Silicondust's (`logosBase`). A redirect is followed only to an address that is allowed too. A reply over 1 MB, or slower than 15 seconds on the real clock, is refused.
+- **Dark or not.** Each logo is decoded with `node:zlib` alone (`server/guide/png.ts`) and is `dark` when it is under 3:1 contrast against black, as `docs/findings/logos.md` measured it, so the page draws it white. A file that is not a PNG the server can read, or in which nothing shows, counts as no logo.
+- **On disk.** The copies are in `<guideCacheDir>/logos/` as `<id>.png`, and `logos.json` there gives each guide address its `{ id, dark }`. An id is the name in the address and the start of a hash of the picture, such as `US19616-3fa2b1c4d5`, so an id always names the same picture and a browser may keep it.
+- **In the state.** The guide module puts each channel's logo on `runtime.state.guide.logos`, by channel number. A channel missing there has no logo, or none yet. A whole-server test that needs a logo waits for it, since logos arrive after the guide.
+- **Served.** `GET /channels` gives each channel its `logo`, or null. `GET /logos/<id>.png` (`server/http/logos.ts`) serves the copy, behind the passcode check like every route, with the passcode in the query because an `<img>` cannot send a header (`logoUrl` in `shared/` writes the address). It serves only an id in `runtime.state.guide.logos`, answers anything else 404 `unknown_channel`, and lets the browser keep a logo for a day.
 
 ## The site
 
@@ -233,7 +245,7 @@ Tickets are cut by files, not by features, so that agents in separate worktrees 
 ## Tests
 
 - **Unit**: Vitest, with separate projects for `shared`, `server` and `site`. `server/core/` is tested on a fake clock with no I/O.
-- **Server against the fake device**: `server/testing/` has a fake HDHomeRun, a fake guide endpoint and sample streams generated by ffmpeg at test time (interlaced MPEG-2 with captions and two audio tracks, and an H.264 variant). Tests can make tuners busy, give no signal, fail a tune and tune slowly. `startTestServer` in `server/testing/harness.ts` starts the whole server against the fake on a clock the test moves by hand, and keeps its log. CI installs ffmpeg and uses the x264 encoder.
+- **Server against the fake device**: `server/testing/` has a fake HDHomeRun, a fake guide endpoint and sample streams generated by ffmpeg at test time (interlaced MPEG-2 with captions and two audio tracks, and an H.264 variant). Its guide's logos point at the fake, which serves synthetic PNGs in their place. Tests can make tuners busy, give no signal, fail a tune and tune slowly. `startTestServer` in `server/testing/harness.ts` starts the whole server against the fake on a clock the test moves by hand, and keeps its log. CI installs ffmpeg and uses the x264 encoder.
 - **End to end**: Playwright in Chromium and WebKit against the fake device, the real server and the built site.
 - **Never in a test**: the real HDHomeRun, a broadcast recording, or Silicondust's servers (D22).
 - **On the real device**: the three check tickets at the start, and the rehearsal (ticket 42) at the end. All of them run on Isaac's dev Mac, never on the server Mac (D28).
