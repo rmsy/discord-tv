@@ -133,14 +133,11 @@ done
 ok "the launchd files are well-formed, start at boot and restart"
 
 # Placeholders only: no real user's folder in any example or in the notes.
-# scripts/ci-changes.sh runs CI for docs/deploy.md because of these checks.
-if grep -n "/Users/" "$ops"/*.plist "$ops/Caddyfile" "$ops"/*.example \
-	"$ops/start-server.sh" "$ops/rotate-logs.sh" "$repo/docs/deploy.md" |
-	grep -v "/Users/YOUR_USER"; then
-	fail "a path names a real user. Use /Users/YOUR_USER."
-fi
-ok "every path is a placeholder"
+"$repo/scripts/check-personal-paths.sh"
 
+# scripts/ci-changes.sh runs this script for docs/deploy.md because of the
+# checks from here on, which read it.
+#
 # Install step 4 in docs/deploy.md fills the placeholders with sed. One it
 # does not name would reach launchd as written and fail only there.
 # In the order step 4 fills them, as one name can hold another.

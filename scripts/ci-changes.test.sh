@@ -38,11 +38,16 @@ expect all ops/Caddyfile server/http/app.ts
 expect all docs/deploy.md e2e/watch.spec.ts
 expect all README.md server/http/app.ts
 expect all server/http/app.ts README.md
-expect all server/testing/README.md
-expect all server/testing/fixtures/device/README.md
-expect all shared/README.md
-expect all site/src/dev/README.md
-expect all e2e/notes.md
+expect format server/testing/README.md
+expect format server/testing/fixtures/device/README.md
+expect format shared/README.md
+expect format site/src/dev/README.md site/src/video/dev/README.md
+expect format e2e/notes.md
+expect all site/public/notes.md
+expect format server/README.md docs/runbook.md
+expect unit server/README.md server/core/tuners.test.ts
+expect all server/testing/README.md server/testing/harness.ts
+expect all server/testing/fixtures/device/README.md server/testing/fixtures/device/lineup.json
 expect all .github/workflows/ci.yml
 expect unit scripts/ci-changes.sh
 expect unit server/core/tuners.test.ts

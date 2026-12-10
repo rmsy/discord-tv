@@ -11,8 +11,10 @@
 # them.
 # deploy: ops/ or docs/deploy.md: the check of the deployment files and the
 # format check, which are all that read them.
-# format: Markdown that the format check reads.
-# none: only files that nothing in CI reads.
+# format: Markdown anywhere else: the format check and, like every change,
+# the check for personal paths in the Changed files job. Nothing else in CI
+# reads it.
+# none: only files that no job after Changed files reads.
 #
 # Tested by ci-changes.test.sh, which CI runs before using this.
 set -euo pipefail
@@ -42,8 +44,11 @@ while IFS= read -r -d '' path; do
 	# Only ops/validate.sh reads these, besides the format check: it checks
 	# the deployment notes against the files in ops/.
 	ops/* | docs/deploy.md) needs deploy ;;
-	# Code, tests and fixtures may read Markdown beside them.
-	site/* | server/* | shared/* | e2e/*) needs all ;;
+	# Vite copies everything here into the site as it is.
+	site/public/*) needs all ;;
+	# Markdown beside code too: code there names it only in comments. The
+	# glob in site/src/pageNames.test.ts lists it but never loads it, and
+	# matches pages and scripts only.
 	*.md) needs format ;;
 	*) needs all ;;
 	esac
