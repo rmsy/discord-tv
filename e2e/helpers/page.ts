@@ -110,6 +110,10 @@ export async function openChannels(page: Page): Promise<Locator> {
   return drawer;
 }
 
+/** The whole page when the home server will not let the viewer in. */
+export const privateHeading = (page: Page) =>
+  page.getByRole("heading", { name: "Sorry, Discord TV is private." });
+
 /** The invitation the page starts with, where the viewer has a mouse. */
 export const unmutePill = (page: Page) =>
   page.getByRole("button", { name: "Click to unmute" });

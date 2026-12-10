@@ -20,6 +20,7 @@ const SPEC_SECONDS: Record<string, number> = {
   "tracks.spec.ts": 44,
   "busy.spec.ts": 32,
   "primitives.spec.ts": 30,
+  "logos.spec.ts": 20,
   "wordmark.spec.ts": 18,
   "helpers/harness.spec.ts": 16,
   "access.spec.ts": 12,

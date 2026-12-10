@@ -8,6 +8,7 @@ import {
   startHarness,
   useHarness,
 } from "./harness";
+import { deviceGuide } from "./lineup";
 import { expectWatching } from "./page";
 
 // The parts of the harness that the main path (e2e/watch.spec.ts) does not
@@ -95,12 +96,7 @@ test.describe("as it starts by itself", () => {
 
     // And the device's guide is back at that time, should it be downloaded
     // again.
-    const { DeviceAuth } = (await (
-      await request.get(`${harness.device.url}/discover.json`)
-    ).json()) as { DeviceAuth: string };
-    const xmltv = await (
-      await request.get(`${harness.device.guideUrl}?DeviceAuth=${DeviceAuth}`)
-    ).text();
+    const xmltv = await deviceGuide(harness);
     /** "20261208050000 +0000" in milliseconds. */
     const xmltvTime = (time: string) =>
       Date.parse(

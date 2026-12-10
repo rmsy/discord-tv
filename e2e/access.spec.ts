@@ -1,15 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { channelAt, useHarness } from "./helpers/harness";
-import { expectTuning, watchRequests } from "./helpers/page";
+import { expectTuning, privateHeading, watchRequests } from "./helpers/page";
 
 // The two ways the page cannot show TV: a link that does not let the viewer
 // in (A3), and a home server that is not there (A4).
 
 const harness = useHarness();
-
-/** The whole page when the home server will not let the viewer in. */
-const privateHeading = (page: Page) =>
-  page.getByRole("heading", { name: "Sorry, Discord TV is private." });
 
 test("a link without the passcode, or with a wrong one, says the site is private and asks for nothing", async ({
   page,
