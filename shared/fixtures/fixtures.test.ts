@@ -234,6 +234,13 @@ describe("the design's channels read as the screens draw them", () => {
     expect(byNumber[number]?.next?.startsAt).toBe(NOW + minutes * MINUTE);
   });
 
+  test("11.1 has no logo, and only 26.3's is dark", () => {
+    for (const { number, logo } of designChannels.channels) {
+      if (number === "11.1") expect(logo).toBeNull();
+      else expect(logo?.dark, number).toBe(number === "26.3");
+    }
+  });
+
   test("five are watching, three of them on 7.1", () => {
     expect(sum(viewers)).toBe(5);
     expect(viewers["7.1"]).toBe(3);
@@ -266,6 +273,39 @@ describe("the full lineup", () => {
       const row = day.channels.find((channel) => channel.number === "55.12");
       expect(row?.programmes).toEqual([]);
     }
+  });
+});
+
+describe("the full lineup's logos", () => {
+  const logos = fullChannels.channels.map(({ logo }) => logo);
+
+  test("every channel says whether it has one", () => {
+    expect(logos).not.toContain(undefined);
+  });
+
+  test("four have none: three the guide gave none, and 55.12", () => {
+    expect(
+      fullChannels.channels
+        .filter(({ logo }) => logo === null)
+        .map(({ number }) => number),
+    ).toEqual(["4.2", "21.3", "55.12", "58.2"]);
+  });
+
+  test("a few are dark, shared by every channel of a network", () => {
+    expect(
+      fullChannels.channels
+        .filter(({ logo }) => logo?.dark)
+        .map(({ number, logo }) => [number, logo?.id]),
+    ).toEqual([
+      ["4.4", "great"],
+      ["5.2", "cozitv"],
+      ["11.5", "charge"],
+      ["23.2", "bounce"],
+      ["33.4", "charge"],
+      ["47.3", "charge"],
+      ["47.5", "roar"],
+      ["55.1", "west"],
+    ]);
   });
 });
 

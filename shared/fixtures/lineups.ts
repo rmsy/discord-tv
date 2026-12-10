@@ -15,9 +15,8 @@ interface Listing extends Channel {
 
 function channelsResponse(listings: readonly Listing[]): ChannelsResponse {
   return {
-    channels: listings.map(({ number, name, programmes }) => ({
-      number,
-      name,
+    channels: listings.map(({ programmes, ...channel }) => ({
+      ...channel,
       ...nowNext(programmes, NOW),
     })),
   };
@@ -73,12 +72,15 @@ const guideEnd = (seed: number): Timestamp =>
 
 // ---------------------------------------------------------------------------
 // The seven channels the screens in design/ draw, with the programmes they show.
+// The logos are as the canvas's "Channel logos" section draws them: 11.1 has
+// none, and one is dark (D33). Their ids are made up.
 // ---------------------------------------------------------------------------
 
 const drawn: readonly (Channel & { tonight: Programme[] })[] = [
   {
     number: "5.1",
     name: "WKLB",
+    logo: { id: "wklb", dark: false },
     tonight: lineUp(at(7, "20:00"), [
       [60, "City Desk Tonight"],
       [60, "Market Street"],
@@ -88,6 +90,7 @@ const drawn: readonly (Channel & { tonight: Programme[] })[] = [
   {
     number: "7.1",
     name: "WDTV",
+    logo: { id: "wdtv", dark: false },
     tonight: lineUp(at(7, "19:00"), [
       [180, "Friday Night Football", "Harbor City at Lakeview"],
       [30, "Postgame Report"],
@@ -97,6 +100,7 @@ const drawn: readonly (Channel & { tonight: Programme[] })[] = [
   {
     number: "9.1",
     name: "WCGO",
+    logo: { id: "wcgo", dark: false },
     tonight: lineUp(at(7, "20:00"), [
       [90, "Trivia Night Live"],
       [60, "The Big Draw"],
@@ -106,6 +110,7 @@ const drawn: readonly (Channel & { tonight: Programme[] })[] = [
   {
     number: "11.1",
     name: "WPBT",
+    logo: null,
     tonight: lineUp(at(7, "20:00"), [
       [90, "Lake Country"],
       [60, "Concert Hall"],
@@ -115,6 +120,7 @@ const drawn: readonly (Channel & { tonight: Programme[] })[] = [
   {
     number: "20.1",
     name: "WMOV",
+    logo: { id: "wmov", dark: false },
     tonight: lineUp(at(7, "20:00"), [
       [120, "The Long Road"],
       [60, "Midnight Train"],
@@ -123,6 +129,7 @@ const drawn: readonly (Channel & { tonight: Programme[] })[] = [
   {
     number: "26.3",
     name: "Retro",
+    logo: { id: "retro", dark: true },
     tonight: lineUp(at(7, "20:00"), [
       [60, "The Late Bake"],
       [60, "Corner Shop"],
@@ -132,6 +139,7 @@ const drawn: readonly (Channel & { tonight: Programme[] })[] = [
   {
     number: "32.1",
     name: "WNTH",
+    logo: { id: "wnth", dark: false },
     tonight: lineUp(at(7, "20:00"), [
       [60, "Northbound"],
       [60, "Trail Stories"],
@@ -141,9 +149,8 @@ const drawn: readonly (Channel & { tonight: Programme[] })[] = [
 ];
 
 const designListings: Listing[] = drawn.map(
-  ({ number, name, tonight }, seed) => ({
-    number,
-    name,
+  ({ tonight, ...channel }, seed) => ({
+    ...channel,
     programmes: [...tonight, ...fill(at(7, "23:00"), guideEnd(seed), seed)],
   }),
 );
@@ -259,9 +266,40 @@ const captured: readonly (readonly [number: string, name: string])[] = [
 /** In the real guide this channel has no entry, so it has no programmes. */
 const NOT_IN_GUIDE = "55.12";
 
+/**
+ * Which channels have a logo, and roughly how many are dark, follow the real
+ * guide of 9 Dec 2026 (docs/findings/logos.md): it had none for the first
+ * three, nor for 55.12, which it does not list.
+ */
+const NO_LOGO = new Set(["4.2", "21.3", "58.2", NOT_IN_GUIDE]);
+
+/** Some of the networks whose logos were under 3:1 on black. */
+const DARK_LOGOS = new Set([
+  "great",
+  "cozitv",
+  "charge",
+  "bounce",
+  "roar",
+  "west",
+]);
+
+/**
+ * A made-up id from the name, so channels of one network share a logo as
+ * they do in the real guide ("Charge!", "Charge" and "CHARGE").
+ */
+function logoOf(number: string, name: string): Channel["logo"] {
+  if (NO_LOGO.has(number)) return null;
+  const id = name
+    .toLowerCase()
+    .replaceAll("+", "plus")
+    .replace(/[^a-z0-9]/g, "");
+  return { id, dark: DARK_LOGOS.has(id) };
+}
+
 const fullListings: Listing[] = captured.map(([number, name], seed) => ({
   number,
   name,
+  logo: logoOf(number, name),
   programmes:
     number === NOT_IN_GUIDE ? [] : fill(at(7, "18:00"), guideEnd(seed), seed),
 }));

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { ChannelLogo } from "./channels";
+import { routes } from "./routes";
 
 /**
  * How the passcode travels (A2, D16). The home server checks it on every
@@ -19,6 +21,8 @@ import { z } from "zod";
  * - **HLS playlists and segments** (`/hls/…`): the query, on every playlist
  *   and every segment request. A plain GET with no header needs no CORS
  *   preflight, which a header would add to every segment.
+ * - **channel logos** (`/logos/…`): the query, because an `<img>` cannot set
+ *   a header. `logoUrl` writes the address.
  *
  * In both places the passcode is percent-encoded the way
  * `encodeURIComponent` writes it, so any passcode survives the trip.
@@ -40,6 +44,23 @@ export function withPasscodeQuery(url: string, passcode: string): string {
   const fragment = fragmentAt === -1 ? "" : url.slice(fragmentAt);
   const separator = address.includes("?") ? "&" : "?";
   return `${address}${separator}${PASSCODE_QUERY}=${encodeURIComponent(passcode)}${fragment}`;
+}
+
+/**
+ * The address of a channel's logo, with the passcode, for an `<img>`.
+ *
+ * @param homeServerUrl As the site's `/config` gives it, with no trailing slash.
+ * @param id The logo's `id` from `/channels`. Its letters need no escaping.
+ */
+export function logoUrl(
+  homeServerUrl: string,
+  id: ChannelLogo["id"],
+  passcode: string,
+): string {
+  return withPasscodeQuery(
+    `${homeServerUrl}${routes.logos}/${id}.png`,
+    passcode,
+  );
 }
 
 /**

@@ -19,4 +19,6 @@ export const routes = {
   events: "/events",
   /** `GET` under this prefix: the playlists and segments of channels that are on. */
   hls: "/hls",
+  /** `GET` `/logos/<id>.png`: a channel's logo, a PNG. See `logoUrl`. */
+  logos: "/logos",
 } as const;

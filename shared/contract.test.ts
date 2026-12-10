@@ -3,11 +3,13 @@ import { z } from "zod";
 import * as contract from "./index";
 import { sessionId, streamTracks, watchResponses } from "./fixtures";
 import {
+  channelSchema,
   errorResponseSchema,
   errorStatus,
   guideQuerySchema,
   heartbeatRequestSchema,
   leaveRequestSchema,
+  logoUrl,
   siteConfigSchema,
   watchRequestSchema,
 } from "./index";
@@ -29,7 +31,22 @@ const [track] = streamTracks.several.audio;
 const refused: Record<string, unknown[]> = {
   timestampSchema: [-1, 1.5, "1000", null],
   channelNumberSchema: ["", "7.", ".1", "7.1.2", "WDTV", 7.1],
-  channelSchema: [{ number: "7.1" }, { number: "seven", name: "WDTV" }],
+  channelLogoSchema: [
+    {},
+    { id: "wdtv" },
+    { id: "", dark: false },
+    { id: "logos/wdtv", dark: false },
+    { id: "../wdtv", dark: false },
+    { id: "wdtv.png", dark: false },
+    { id: "wd tv", dark: false },
+    { id: "wdtv", dark: "no" },
+  ],
+  channelSchema: [
+    { number: "7.1" },
+    { number: "seven", name: "WDTV" },
+    { number: "7.1", name: "WDTV", logo: "wdtv" },
+    { number: "7.1", name: "WDTV", logo: { id: "wd/tv", dark: false } },
+  ],
   programmeSchema: [
     { ...programme, title: "" },
     { ...programme, endsAt: programme.startsAt },
@@ -127,6 +144,27 @@ describe("every schema refuses a bad payload", () => {
     test.each(refused[name] ?? [])("refuses %j", (payload) => {
       expect(schema.safeParse(payload).success).toBe(false);
     });
+  });
+});
+
+describe("a channel's logo (D33)", () => {
+  const channel = { number: "7.1", name: "WDTV" };
+
+  test.each([
+    ["one with colours", { id: "AB12345", dark: false }],
+    ["a dark one", { id: "great-2_b", dark: true }],
+    ["none", null],
+  ])("parses %s", (_case, logo) => {
+    expect(channelSchema.parse({ ...channel, logo })).toEqual({
+      ...channel,
+      logo,
+    });
+  });
+
+  test("has its address on the home server, with the passcode", () => {
+    expect(logoUrl("https://home.example", "AB12345", "50% off")).toBe(
+      "https://home.example/logos/AB12345.png?passcode=50%25%20off",
+    );
   });
 });
 
