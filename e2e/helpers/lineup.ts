@@ -24,3 +24,29 @@ export async function channelsByCodec(
   return (codec) =>
     harness.channels.filter(({ number }) => codecs.get(number) === codec);
 }
+
+/** The XMLTV guide the fake device sends, as the home server downloads it. */
+export async function deviceGuide(harness: Harness): Promise<string> {
+  const discover = `${harness.device.url}/discover.json`;
+  const found = await fetch(discover);
+  if (!found.ok) throw new Error(`${discover} answered ${found.status}`);
+  const { DeviceAuth } = (await found.json()) as { DeviceAuth: string };
+  const answer = await fetch(
+    `${harness.device.guideUrl}?DeviceAuth=${encodeURIComponent(DeviceAuth)}`,
+  );
+  if (!answer.ok) throw new Error(`The guide answered ${answer.status}`);
+  return answer.text();
+}
+
+/**
+ * The channels the home server lists that the fake device's guide does not
+ * name, in the home server's order. They have nothing on and no logo.
+ */
+export async function channelsOutOfGuide(harness: Harness): Promise<Channel[]> {
+  const named = new Set(
+    [...(await deviceGuide(harness)).matchAll(/<lcn>([^<]+)<\/lcn>/g)].map(
+      ([, number = ""]) => number.trim(),
+    ),
+  );
+  return harness.channels.filter(({ number }) => !named.has(number));
+}
