@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 import type { Controls } from "./PlayerScreen";
 
 /** How long the viewer is still before the chrome asks to hide. */
-export const IDLE_MS = 3000;
+export const IDLE_MS = 6000;
 
 export interface IdleOptions {
   /** What the page has the chrome at now. */
