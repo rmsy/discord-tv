@@ -138,25 +138,47 @@ ok "the launchd files are well-formed, start at boot and restart"
 # scripts/ci-changes.sh runs this script for docs/deploy.md because of the
 # checks from here on, which read it.
 #
-# Install step 4 in docs/deploy.md fills the placeholders with sed. One it
-# does not name would reach launchd as written and fail only there.
-# In the order step 4 fills them, as one name can hold another.
-filled=$(sed -n '/^4\. \*\*Install the services/,/^5\. /p' "$repo/docs/deploy.md" |
-	grep -o '"s|[A-Z][A-Z0-9_]*|' | cut -d'|' -f2 | awk '!seen[$0]++')
-echo "$filled" | grep -qx YOUR_USER ||
-	fail "could not find the sed in docs/deploy.md that fills the service files"
-for placeholder in $filled; do
-	echo "s|$placeholder|/filled/in|g"
-done >"$tmp/fill.sed"
+# Install steps 2 to 4 in docs/deploy.md copy the examples with sed, which
+# fills their placeholders. One a step does not name would reach the server
+# Mac as written and fail only there, as YOUR_USER in a Caddyfile once did.
+#
+# fill_script STEP EXAMPLE: writes $tmp/fill-STEP.sed, which fills what that
+# step's sed fills, in the same order, as one name can hold another. The step
+# must name EXAMPLE, ops/ included, and fill YOUR_USER with sed.
+fill_script() {
+	step=$(sed -n "/^$1\. \*\*/,/^$(($1 + 1))\. /p" "$repo/docs/deploy.md")
+	echo "$step" | grep -qF "$2" && echo "$step" | grep -qF '"s|YOUR_USER|' ||
+		fail "could not find the sed in install step $1 of docs/deploy.md that fills $2"
+	echo "$step" | grep -o '"s|[A-Z][A-Z0-9_]*|' | cut -d'|' -f2 |
+		awk '!seen[$0]++ { print "s|" $0 "|/filled/in|g" }' >"$tmp/fill-$1.sed"
+}
+# caps_left: the all-caps words in what is read, one line for them all.
+caps_left() {
+	tr -c 'A-Za-z0-9_' '\n' | grep -Ex '[A-Z][A-Z0-9_]+' | sort -u | paste -s -d ' ' -
+}
+# filled_by STEP FILE LEFT: fails unless LEFT, what step STEP leaves in
+# FILE, is empty.
+filled_by() {
+	[ -z "$3" ] ||
+		fail "$(basename "$2"): install step $1 in docs/deploy.md leaves $3 as written"
+}
+
+# Step 2, the settings: what is left of each value that is set.
+fill_script 2 ops/discord-tv.env.example
+env=$ops/discord-tv.env.example
+filled_by 2 "$env" "$(sed -f "$tmp/fill-2.sed" "$env" | grep -E '^[A-Z0-9_]+=' | cut -d= -f2- | caps_left)"
+
+# Step 3, the Caddyfile: what is left outside the comments.
+fill_script 3 ops/Caddyfile
+filled_by 3 "$ops/Caddyfile" "$(sed -f "$tmp/fill-3.sed" "$ops/Caddyfile" | sed 's/#.*//' | caps_left)"
+
+# Step 4, the service files: what is left of each value.
+fill_script 4 'ops/$plist'
 for plist in "$ops"/*.plist; do
-	# What is left of each value, a word at a time: no all-caps word may be.
-	left=$(sed -f "$tmp/fill.sed" "$plist" | grep -o '<string>[^<]*</string>' |
-		sed 's|</*string>||g' | tr -c 'A-Za-z0-9_' '\n' | grep -Ex '[A-Z][A-Z0-9_]+' |
-		sort -u | paste -s -d ' ' -)
-	[ -z "$left" ] ||
-		fail "$(basename "$plist"): install step 4 in docs/deploy.md leaves $left as written"
+	filled_by 4 "$plist" "$(sed -f "$tmp/fill-4.sed" "$plist" | grep -o '<string>[^<]*</string>' |
+		sed 's|</*string>||g' | caps_left)"
 done
-ok "install step 4 fills every placeholder: $(echo "$filled" | paste -s -d ' ' -)"
+ok "install steps 2 to 4 fill every placeholder: $(cat "$tmp"/fill-*.sed | cut -d'|' -f2 | sort -u | paste -s -d ' ' -)"
 
 # ---------------------------------------------------------------------------
 # Every setting is in the example and in the notes, with no real value
@@ -249,6 +271,21 @@ if "$ops/start-server.sh" "$tmp/bad.env" "$tmp/bad.log"; then
 fi
 [ -e "$tmp/precious/file" ] || fail "start-server.sh deleted a folder that is not named hls"
 
+# A setting still holding a placeholder, or an HLS folder that cannot be
+# made, stops the server at its start, saying why.
+echo "HLS_DIR=$tmp/YOUR_USER/hls" >"$tmp/placeholder.env"
+if "$ops/start-server.sh" "$tmp/placeholder.env" "$tmp/placeholder.log"; then
+	fail "start-server.sh started with YOUR_USER in a setting"
+fi
+grep -q YOUR_USER "$tmp/placeholder.log" && [ ! -e "$tmp/YOUR_USER" ] ||
+	fail "start-server.sh did not stop at once on YOUR_USER in a setting, saying so"
+echo "HLS_DIR=$tmp/precious/file/hls" >"$tmp/unmakeable.env"
+if "$ops/start-server.sh" "$tmp/unmakeable.env" "$tmp/unmakeable.log"; then
+	fail "start-server.sh started with an HLS_DIR it cannot make"
+fi
+grep -q "could not make HLS_DIR" "$tmp/unmakeable.log" ||
+	fail "start-server.sh did not say it could not make HLS_DIR"
+
 hls=$tmp/cache/hls
 server_settled() {
 	grep -Eq '"event":"listening"|EADDRINUSE' "$server_log"
@@ -299,7 +336,7 @@ kill -TERM "$server_pid"
 wait_for 20 stopped "$server_pid" || fail "the server did not stop on SIGTERM"
 grep -q '"event":"stopping"' "$server_log" || fail "the server was stopped without being told"
 kill "$fake_pid"
-ok "start-server.sh clears what a crash left, starts the server on 127.0.0.1 only, and SIGTERM stops it"
+ok "start-server.sh refuses a placeholder or an HLS_DIR it cannot make, clears what a crash left, starts the server on 127.0.0.1 only, and SIGTERM stops it"
 
 # ---------------------------------------------------------------------------
 # The Caddyfile

@@ -67,20 +67,22 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
    pnpm install --frozen-lockfile
    ```
 
-2. **Write the settings.** Fill in `PASSCODE` and `DEVICE_URL`, and replace `YOUR_USER`. "Settings" below lists them all.
+2. **Write the settings.** These lines copy the example with your user name in place of `YOUR_USER`. Then fill in `PASSCODE` and `DEVICE_URL`. "Settings" below lists them all.
 
    ```sh
    mkdir -p ~/.config/discord-tv ~/Library/Logs/discord-tv
-   cp ops/discord-tv.env.example ~/.config/discord-tv/env
+   sed "s|YOUR_USER|${USER:?}|g" ops/discord-tv.env.example >~/.config/discord-tv/env
    chmod 600 ~/.config/discord-tv/env
    ```
 
-3. **Write your Caddyfile.** Replace `YOUR_USER` and make the two choices marked in it ("The outside port and the certificate" below). Then check it.
+3. **Write your Caddyfile.** These lines copy the example with your user name in place of `YOUR_USER`. Make the two choices marked in it ("The outside port and the certificate" below), then check it.
 
    ```sh
-   cp ops/Caddyfile ~/.config/discord-tv/Caddyfile
+   sed "s|YOUR_USER|${USER:?}|g" ops/Caddyfile >~/.config/discord-tv/Caddyfile
    caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile
    ```
+
+   If it shows an error, fix it before step 4: the service would stop at every start on the same error.
 
 4. **Install the services and start them.** First find the tools:
 
@@ -138,7 +140,7 @@ Write `NAME=value`, one to a line. Put a value in single quotes if it has a `#` 
 | ------------------- | ------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `PASSCODE`          | yes    |                                        | What friends' links carry.                                                                                                   |
 | `DEVICE_URL`        | yes    |                                        | The HDHomeRun's address on the home network, as `http://<its address>`. Use the address, not a `.local` name.                |
-| `HLS_DIR`           | yes    |                                        | The folder for the streams' files. `ops/start-server.sh` deletes it at every start, and insists it is named `hls`.           |
+| `HLS_DIR`           | yes    |                                        | The folder for the streams' files. `ops/start-server.sh` empties it at every start, and insists it is named `hls`.           |
 | `SITE_ORIGIN`       |        | `https://tv.isaacmoore.me`             | Where the site is served. The only origin the server answers.                                                                |
 | `HOST`              |        | `127.0.0.1`                            | The address the server listens on. Leave it: Caddy must reach the server from the same Mac ("The passcode and Caddy's log"). |
 | `PORT`              |        | `8080`                                 | The port the server listens on. The `reverse_proxy` line of the Caddyfile names it too.                                      |
@@ -263,6 +265,14 @@ done
 
   Check Node as in install step 1, then do install step 4 again for `server` alone.
 
+- **`server.log` says `YOUR_USER`.** Your environment file still has `YOUR_USER` in place of your user name. Fill it in and restart the server:
+
+  ```sh
+  sed -i '' "s|YOUR_USER|${USER:?}|g" ~/.config/discord-tv/env
+  sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.server
+  ```
+
+- **`server.log` says it could not make `HLS_DIR`.** Set `HLS_DIR` in the environment file to a folder under your home, named `hls`, and restart the server.
 - **`server.log` is empty or missing.** The service could not run the script. `launchctl print` ("Start, stop and restart" in `docs/runbook.md`) shows its last exit code. Check the paths in the installed service file.
 - **`server.log` names a setting.** Fix it in the environment file and restart the server (`docs/runbook.md`).
 - **`server.log` says the device cannot be reached.** The server stops when the device does not answer, and launchd starts it again every 10 seconds. If `curl <DEVICE_URL>/discover.json` in Terminal answers while the service still cannot reach it, macOS may be keeping the service off the home network. Apple says a service that launchd starts is let through by itself ([TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy), "macOS considerations"), but one that runs as a user, as these do, has been [reported](https://developer.apple.com/forums/thread/772178) not to be. The same note gives the way out, on macOS 15.5 or later: tell macOS the HDHomeRun's address is always allowed, then restart the Mac. Put the device's address in place of `DEVICE_ADDRESS`. The first line is for a Mac on Ethernet and the second for one on Wi-Fi, and each replaces any list already set.
@@ -273,9 +283,17 @@ done
   ```
 
 - **Channels fail to start with `videotoolbox`.** The hardware encoder has not been tried from a service that starts at boot. Set `ENCODER=x264` to find out whether that is the cause.
-- **`caddy-start.log` shows an error.** Caddy could not read your Caddyfile. `caddy validate` says where.
+- **There is no `caddy.log`, and `caddy-start.log` says `permission denied` for a folder under `/Users/YOUR_USER`.** Your Caddyfile still has `YOUR_USER` in place of your user name, so Caddy cannot open its log and stops. Fill it in, check it, and restart Caddy:
+
+  ```sh
+  sed -i '' "s|YOUR_USER|${USER:?}|g" ~/.config/discord-tv/Caddyfile
+  caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile
+  sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.caddy
+  ```
+
+- **`caddy-start.log` shows any other error.** Caddy could not read your Caddyfile. `caddy validate` says where.
 - **`caddy.log` shows the certificate failing.** The challenge cannot get through: see "The outside port and the certificate".
 
 ## Checking these files
 
-`ops/validate.sh` checks the Caddyfile with a real Caddy, the service files, the two scripts, and that every setting is listed here and in the example. Run it on the dev Mac or in the cloud, never on the server Mac. It needs Caddy on the `PATH`, or named with `CADDY=`.
+`ops/validate.sh` checks the Caddyfile with a real Caddy, the service files, the two scripts, that install steps 2 to 4 fill every placeholder in the examples, and that every setting is listed here and in the example. Run it on the dev Mac or in the cloud, never on the server Mac. It needs Caddy on the `PATH`, or named with `CADDY=`.
