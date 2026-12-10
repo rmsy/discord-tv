@@ -14,10 +14,38 @@ export type Timestamp = z.infer<typeof timestampSchema>;
 export const channelNumberSchema = z.string().regex(/^\d+(\.\d+)?$/);
 export type ChannelNumber = z.infer<typeof channelNumberSchema>;
 
+/**
+ * A channel's logo, from the `<icon>` the free guide gives the channel (D33).
+ * The home server keeps its own copy and serves it at
+ * `GET /logos/<id>.png`, so a viewer's browser never contacts Silicondust.
+ */
+export const channelLogoSchema = z.object({
+  /**
+   * The server's name for the image, made of letters, digits, `-` and `_`,
+   * such as the guide's `US19616`. Its form is the server's business: the
+   * site only puts it in the logo's address. Channels may share one.
+   */
+  id: z.string().regex(/^[\w-]+$/),
+  /**
+   * True when the logo is under 3:1 contrast against black, so the page
+   * draws it white. Every other logo keeps its colours.
+   */
+  dark: z.boolean(),
+});
+export type ChannelLogo = z.infer<typeof channelLogoSchema>;
+
 export const channelSchema = z.object({
   number: channelNumberSchema,
   /** The station's short name, such as "WDTV". Names are not unique. */
   name: z.string().min(1),
+  /**
+   * Null when the guide gives the channel no logo, or the server has no copy
+   * of it yet. The page then shows the name in the logo's place.
+   *
+   * The server always sends it. It may be left out only so that code written
+   * before logos still compiles; a page reads a missing logo as null.
+   */
+  logo: channelLogoSchema.nullable().optional(),
 });
 export type Channel = z.infer<typeof channelSchema>;
 

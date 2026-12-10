@@ -120,3 +120,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **Streaming**
 
 - **D32. A channel whose picture stops is stopped after about 20 seconds** (decided 8 Dec, issue 150). Once a channel is on, if its picture gains no new segment for 20 seconds, the home server stops it and frees its tuner, and everyone on it gets the no signal message (D11). They tune again when reception is back. A frozen picture is never left holding a tuner.
+
+**Logos**
+
+- **D33. Channels show their logo from the free guide** (decided 9 Dec). The home server takes each channel's `<icon>` from Silicondust's guide, keeps its own copy and serves it, so a viewer's browser never contacts Silicondust. A logo sits straight on black with no tile behind it. A logo under 3:1 contrast against black is shown white; every other logo keeps its colours. A channel with no logo shows its guide name in the logo's place. Logos appear in the channel drawer beside the number, small in the now playing line before the channel number, in the guide in place of the call letters, above the number on the tuning screen, and in the phone's lists and now playing line (`docs/findings/logos.md`).
