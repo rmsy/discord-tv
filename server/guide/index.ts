@@ -190,11 +190,22 @@ export const createGuide: CreateGuide = ({ config, runtime, log, device }) => {
       });
   };
 
+  /**
+   * Settles once no download or logo fetch is on its way, including a logo
+   * fetch that a download starts, or that starts again, while it waits.
+   */
+  const idle = async (): Promise<void> => {
+    while (downloading || fetchingLogos) {
+      await Promise.all([downloading, fetchingLogos]);
+    }
+  };
+
   const scheduleAt = (at: Timestamp): void => {
     cancelNext?.();
     cancelNext = clock.setTimeout(() => {
       cancelNext = null;
       download();
+      return idle();
     }, at - clock.now());
   };
 

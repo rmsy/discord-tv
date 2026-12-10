@@ -38,14 +38,19 @@ import {
  */
 export interface Clock {
   now: () => Timestamp;
-  /** Runs `task` once, `delayMs` from now. Call what it returns to cancel. */
-  setTimeout: (task: () => void, delayMs: number) => () => void;
+  /**
+   * Runs `task` once, `delayMs` from now. Call what it returns to cancel.
+   * A task that starts a read returns its promise, so that a test can wait
+   * for it (`FakeClock.settled`). The promise never rejects: the task
+   * handles the read's failure itself.
+   */
+  setTimeout: (task: () => void | Promise<void>, delayMs: number) => () => void;
 }
 
 export const systemClock: Clock = {
   now: () => Date.now(),
   setTimeout: (task, delayMs) => {
-    const timer = setTimeout(task, delayMs);
+    const timer = setTimeout(() => void task(), delayMs);
     return () => clearTimeout(timer);
   },
 };

@@ -5,7 +5,6 @@ import {
   describe,
   expect,
   test,
-  vi,
 } from "vitest";
 import { loadConfig, type Config } from "../config";
 import { filterLineup, type DeviceLineupEntry } from "../core";
@@ -19,6 +18,7 @@ import {
 import { captureLog, type CapturedLog } from "../testing/capture-log";
 import { FakeClock } from "../testing/fake-clock";
 import { startTestServer } from "../testing/harness";
+import { soon } from "../testing/wait";
 import {
   createDevice,
   LINEUP_REFRESH_MS,
@@ -77,10 +77,6 @@ const SHORT: DeviceTimeouts = { jsonMs: 40, streamMs: 100 };
 function deviceOf(config: Config, timeouts?: Partial<DeviceTimeouts>): Device {
   return createDevice({ config, runtime, log: captured.log, timeouts });
 }
-
-/** Waits for what happens a moment after the clock is moved. */
-const eventually = (check: () => void) =>
-  vi.waitFor(check, { timeout: 10_000, interval: 10 });
 
 const events = (name: string) =>
   captured.entries().filter((entry) => entry.event === name);
@@ -152,7 +148,8 @@ describe("keeping the channels fresh", () => {
     fake.removeChannel(SECOND.number);
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() => expect(device.channel(SECOND.number)).toBeNull());
+    await clock.settled();
+    expect(device.channel(SECOND.number)).toBeNull();
     expect(device.channels()).toEqual(
       WATCHABLE.filter((channel) => channel !== SECOND),
     );
@@ -176,7 +173,8 @@ describe("keeping the channels fresh", () => {
     fake.reset();
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() => expect(device.channels()).toEqual(WATCHABLE));
+    await clock.settled();
+    expect(device.channels()).toEqual(WATCHABLE);
     expect(events("lineup_changed")).toEqual([
       expect.objectContaining({ added: [SECOND.number], removed: [] }),
     ]);
@@ -192,7 +190,8 @@ describe("keeping the channels fresh", () => {
     expect(clock.pending).toBe(1);
     clock.advance(1);
     expect(clock.pending).toBe(0);
-    await eventually(() => expect(device.channel(SECOND.number)).toBeNull());
+    await clock.settled();
+    expect(device.channel(SECOND.number)).toBeNull();
   });
 
   test("a lineup that has not changed keeps the same list and logs nothing", async () => {
@@ -200,8 +199,7 @@ describe("keeping the channels fresh", () => {
     const before = device.channels();
 
     clock.advance(LINEUP_REFRESH_MS);
-    // The next read is set only once this one is back.
-    await eventually(() => expect(clock.pending).toBe(1));
+    await clock.settled();
 
     expect(device.channels()).toBe(before);
     expect(events("lineup_changed")).toEqual([]);
@@ -213,19 +211,18 @@ describe("keeping the channels fresh", () => {
 
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() =>
-      expect(events("lineup_empty")).toMatchObject([{ level: "warn" }]),
-    );
+    await clock.settled();
+    expect(events("lineup_empty")).toMatchObject([{ level: "warn" }]);
     expect(device.channels()).toEqual(WATCHABLE);
     expect(events("lineup_changed")).toEqual([]);
 
     // Its channels are back, all but one.
     fake.reset();
     fake.removeChannel(SECOND.number);
-    await eventually(() => expect(clock.pending).toBe(1));
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() => expect(device.channel(SECOND.number)).toBeNull());
+    await clock.settled();
+    expect(device.channel(SECOND.number)).toBeNull();
     expect(device.channels()).toHaveLength(WATCHABLE.length - 1);
   });
 
@@ -242,7 +239,8 @@ describe("keeping the channels fresh", () => {
     fake.reset();
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() => expect(device.channels()).toEqual(WATCHABLE));
+    await clock.settled();
+    expect(device.channels()).toEqual(WATCHABLE);
   });
 
   test("a read that fails keeps the list, and the next one is still made", async () => {
@@ -256,19 +254,18 @@ describe("keeping the channels fresh", () => {
 
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() =>
-      expect(events("lineup_refresh_failed")).toMatchObject([
-        { level: "warn", error: { code: "unreachable" } },
-      ]),
-    );
+    await clock.settled();
+    expect(events("lineup_refresh_failed")).toMatchObject([
+      { level: "warn", error: { code: "unreachable" } },
+    ]);
     expect(device.channels()).toEqual(WATCHABLE);
 
     fake = await startFakeDevice(ports);
     fake.removeChannel(SECOND.number);
-    await eventually(() => expect(clock.pending).toBe(1));
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() => expect(device.channel(SECOND.number)).toBeNull());
+    await clock.settled();
+    expect(device.channel(SECOND.number)).toBeNull();
     expect(events("lineup_refresh_failed")).toHaveLength(1);
   });
 });
@@ -295,20 +292,17 @@ describe("while the device scans for channels", () => {
       lineup = LINEUP.slice(0, 3);
       clock.advance(LINEUP_REFRESH_MS);
 
-      await eventually(() =>
-        expect(events("lineup_scan_in_progress")).toHaveLength(1),
-      );
+      await clock.settled();
+      expect(events("lineup_scan_in_progress")).toHaveLength(1);
       expect(registry.channels()).toEqual(WATCHABLE);
       expect(events("lineup_changed")).toEqual([]);
 
       scanning = false;
       lineup = LINEUP.filter((entry) => entry.GuideNumber !== SECOND.number);
-      await eventually(() => expect(clock.pending).toBe(1));
       clock.advance(LINEUP_REFRESH_MS);
 
-      await eventually(() =>
-        expect(registry.channel(SECOND.number)).toBeNull(),
-      );
+      await clock.settled();
+      expect(registry.channel(SECOND.number)).toBeNull();
       expect(registry.channels()).toHaveLength(WATCHABLE.length - 1);
     } finally {
       stopped.abort();
@@ -328,9 +322,8 @@ describe("while the device scans for channels", () => {
     await fake.stop();
     clock.advance(LINEUP_REFRESH_MS);
 
-    await eventually(() =>
-      expect(events("lineup_refresh_failed")).toHaveLength(1),
-    );
+    await clock.settled();
+    expect(events("lineup_refresh_failed")).toHaveLength(1);
     expect(JSON.stringify(events("lineup_refresh_failed"))).toContain(
       "did not answer lineup_status.json",
     );
@@ -382,8 +375,7 @@ describe("starting and stopping", () => {
     expect(clock.pending).toBe(0);
 
     await device.stop();
-    // Long enough for the read that was ended to have said so.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await clock.settled();
 
     expect(clock.pending).toBe(0);
     expect(events("lineup_refresh_failed")).toEqual([]);
@@ -408,7 +400,7 @@ describe("starting and stopping", () => {
 
     await device.stop();
 
-    await eventually(() => expect(fake.tuners().some(tunerInUse)).toBe(false));
+    await soon(() => expect(fake.tuners().some(tunerInUse)).toBe(false));
     stream.close();
   });
 });

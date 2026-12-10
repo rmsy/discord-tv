@@ -157,10 +157,7 @@ export const createPoller: CreatePoller = ({ runtime, log, device }) => {
 
     // Only now that this reading is over, however long it took, so that
     // two are never on their way at once.
-    cancelNext = runtime.clock.setTimeout(
-      () => void poll(mine),
-      STATUS_POLL_MS,
-    );
+    cancelNext = runtime.clock.setTimeout(() => poll(mine), STATUS_POLL_MS);
   };
 
   return {
