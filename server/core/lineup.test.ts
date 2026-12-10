@@ -64,9 +64,12 @@ describe("the captured lineup", () => {
     expect(numbers.filter((n) => /^500[0-7]$/.test(n))).toEqual([]);
   });
 
-  test("every channel fits the contract", () => {
+  test("every channel fits the contract but has no logo", () => {
     for (const channel of shown) {
-      expect(channelSchema.safeParse(channel).success).toBe(true);
+      expect(channel).not.toHaveProperty("logo");
+      expect(
+        channelSchema.omit({ logo: true }).safeParse(channel).success,
+      ).toBe(true);
     }
   });
 
@@ -86,12 +89,11 @@ describe("the captured lineup", () => {
 });
 
 describe("a channel as friends see it", () => {
-  test("carries its number, name, codec and whether it is HD, and no logo", () => {
+  test("carries its number, name, codec and whether it is HD", () => {
     expect(filterLineup([{ ...regular, HD: 1 }])).toEqual([
       {
         number: "7.1",
         name: "WDTV",
-        logo: null,
         videoCodec: "MPEG2",
         hd: true,
       },
@@ -103,7 +105,6 @@ describe("a channel as friends see it", () => {
       {
         number: "7.1",
         name: "WDTV",
-        logo: null,
         videoCodec: "MPEG2",
         hd: false,
       },
@@ -115,7 +116,7 @@ describe("a channel as friends see it", () => {
     ["sends an empty codec", { VideoCodec: "" }],
   ])("has a null codec when the device %s", (_case, change) => {
     expect(filterLineup([{ ...regular, ...change }])).toEqual([
-      { number: "7.1", name: "WDTV", logo: null, videoCodec: null, hd: false },
+      { number: "7.1", name: "WDTV", videoCodec: null, hd: false },
     ]);
   });
 

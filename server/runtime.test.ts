@@ -89,7 +89,6 @@ describe("the state", () => {
       {
         number: "7.1",
         name: "WDTV",
-        logo: null,
         videoCodec: "MPEG2",
         hd: true,
       },

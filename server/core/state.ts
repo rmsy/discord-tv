@@ -86,8 +86,11 @@ export const deviceStatusSchema = z.array(deviceTunerStatusSchema);
 // lineup.ts (ticket 11)
 // ---------------------------------------------------------------------------
 
-/** A channel friends can watch, with what the server needs to stream it. */
-export interface LineupChannel extends Channel {
+/**
+ * A channel friends can watch, with what the server needs to stream it. The
+ * device has no logos, so it has none: `/channels` takes each from the guide.
+ */
+export interface LineupChannel extends Omit<Channel, "logo"> {
   /** As the device names it, "MPEG2" or "H264" today. Null if it names none. */
   videoCodec: string | null;
   hd: boolean;
