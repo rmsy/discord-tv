@@ -237,17 +237,14 @@ function ChannelList({
             return (
               <div role="listitem" key={number}>
                 <ListRow
-                  className={styles.row}
-                  lead={
-                    <span className={styles.lead}>
-                      {number}{" "}
-                      <Logo
-                        channel={number}
-                        name={channel.name}
-                        size="lg"
-                        named={!channel.now}
-                      />
-                    </span>
+                  lead={number}
+                  logo={
+                    <Logo
+                      channel={number}
+                      name={channel.name}
+                      size="lg"
+                      named={!channel.now}
+                    />
                   }
                   // A channel the guide knows nothing about has only its name.
                   title={channel.now?.title ?? channel.name}

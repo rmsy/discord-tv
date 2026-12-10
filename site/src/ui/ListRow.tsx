@@ -14,6 +14,11 @@ export interface ListRowProps extends Omit<
   size?: "option" | "sm" | "md" | "lg" | "xl";
   /** What the row starts with, usually the channel number. */
   lead?: ReactNode;
+  /**
+   * The channel's logo, after the lead, and only with one. The lead keeps
+   * the width the row's size gives it, so logos line up down a list.
+   */
+  logo?: ReactNode;
   title: ReactNode;
   /** A quieter second line. */
   sub?: ReactNode;
@@ -50,6 +55,7 @@ const shown = (node: ReactNode) => node != null && node !== false;
 export function ListRow({
   size = "lg",
   lead,
+  logo,
   title,
   sub,
   meta,
@@ -61,6 +67,7 @@ export function ListRow({
   className,
   ...rest
 }: ListRowProps) {
+  const hasLogo = shown(logo);
   return (
     <div
       className={cx(
@@ -84,7 +91,12 @@ export function ListRow({
             {selected && <Icon name="check" size={18} />}
           </span>
         )}
-        {shown(lead) && <span className={styles.lead}>{lead}</span>}
+        {shown(lead) && (
+          <span className={cx(styles.lead, hasLogo && styles.withLogo)}>
+            {lead}
+            {hasLogo && <> {logo}</>}
+          </span>
+        )}
         {/* The lone spaces take no room. They keep the parts apart as words
             when the row is read out as the button's name. */}{" "}
         <span className={styles.text}>

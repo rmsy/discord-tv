@@ -130,14 +130,9 @@ function OnNow({
           <div role="listitem" key={number}>
             <ListRow
               size="xl"
-              className={styles.row}
-              lead={
-                <span className={styles.lead}>
-                  {number}{" "}
-                  {/* With nothing on, the name is the row's title instead. */}
-                  <Logo channel={number} name={name} size="md" named={!on} />
-                </span>
-              }
+              lead={number}
+              // With nothing on, the name is the row's title instead.
+              logo={<Logo channel={number} name={name} size="md" named={!on} />}
               title={on?.title ?? name}
               sub={
                 on &&
