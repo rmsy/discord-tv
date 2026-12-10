@@ -29,6 +29,7 @@ Everything else is on the home server, relative to `homeServerUrl`. The paths ar
 | `POST /watch/leave`      | `LeaveRequest`     | 204, no body                                                           |
 | `GET /events`            |                    | a server-sent event stream of `PushedEvent`                            |
 | `GET /hls/…`             |                    | the playlists and segments of channels that are on                     |
+| `GET /logos/<id>.png`    |                    | a channel's logo, as a PNG                                             |
 
 ## The passcode
 
@@ -39,16 +40,21 @@ The server checks the passcode on every route, and accepts it two ways on every 
 
 If a request carries both, the header is the one checked. In both places the passcode is percent-encoded as `encodeURIComponent` writes it. `passcodeHeaders`, `withPasscodeQuery` and `readPasscode` do this, so neither side writes it by hand.
 
-| Kind of request                                                            | How it carries the passcode                            |
-| -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| fetch: `/channels`, `/guide`, `/watch`, `/watch/heartbeat`, `/watch/leave` | the header                                             |
-| a leave sent with `navigator.sendBeacon` as the page closes                | the query, because a beacon cannot set a header        |
-| the event stream, `/events`                                                | the query, because `EventSource` cannot set a header   |
-| HLS playlists and segments, `/hls/…`                                       | the query, on every playlist and every segment request |
+| Kind of request                                                            | How it carries the passcode                                                     |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| fetch: `/channels`, `/guide`, `/watch`, `/watch/heartbeat`, `/watch/leave` | the header                                                                      |
+| a leave sent with `navigator.sendBeacon` as the page closes                | the query, because a beacon cannot set a header                                 |
+| the event stream, `/events`                                                | the query, because `EventSource` cannot set a header                            |
+| HLS playlists and segments, `/hls/…`                                       | the query, on every playlist and every segment request                          |
+| channel logos, `/logos/…`                                                  | the query, because an `<img>` cannot set a header. `logoUrl` writes the address |
 
 HLS uses the query because a plain GET needs no CORS preflight, and a header would add one to every segment.
 
 A passcode in a query can end up in an access log. Whatever sits in front of the server must leave the query out of its logs.
+
+## Logos
+
+`logo` on a channel is the logo the free guide gives it (D33), as `{ id, dark }`. The server copies each logo and serves it at `/logos/<id>.png`, so a viewer's browser never contacts the guide. The `id` is the server's own; the page only puts it in the logo's address. `dark` is true when the logo is under 3:1 contrast against black, and the page draws it white. `logo` is null when the guide gives the channel no logo or the server has no copy of it yet, and the page shows the channel's name in its place.
 
 ## Watching
 
