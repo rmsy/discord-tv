@@ -5,8 +5,8 @@
 # and renews by itself, and passes every request to the home server on this
 # Mac.
 #
-# Three things are yours: YOUR_USER below, and the two choices marked
-# "YOURS TO CHOOSE". After any edit, check the file:
+# Install step 3 puts your user name in place of YOUR_USER below. The two
+# choices marked "YOURS TO CHOOSE" are yours. After any edit, check the file:
 #
 #     caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile
 
