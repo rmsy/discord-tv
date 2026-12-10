@@ -8,8 +8,8 @@
   it exits. The server stops by itself if the HDHomeRun does not answer, so
   this is also what keeps trying until the device is back.
 
-  Placeholders: YOUR_USER, the folders that follow it, and the PATH, which
-  must hold node and ffmpeg.
+  Placeholders: YOUR_USER, the folders that follow it, and in the PATH the
+  folders that hold node and ffmpeg. Step 4 of the install fills them all.
 -->
 <plist version="1.0">
 <dict>
@@ -28,10 +28,14 @@
 		<string>/Users/YOUR_USER/Library/Logs/discord-tv/server.log</string>
 	</array>
 
+	<!--
+	  The folder of node itself, never a version manager's shims: a shim picks
+	  its version from settings the service does not see as your shell does.
+	-->
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>PATH</key>
-		<string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<string>NODE_DIR:FFMPEG_DIR:/usr/bin:/bin:/usr/sbin:/sbin</string>
 		<key>HOME</key>
 		<string>/Users/YOUR_USER</string>
 	</dict>

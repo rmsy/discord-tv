@@ -8,7 +8,8 @@
   Caddy answers friends' browsers over HTTPS and passes each request to the
   home server.
 
-  Placeholders: YOUR_USER, the folders that follow it, and where caddy is.
+  Placeholders: YOUR_USER, the folders that follow it, and CADDY_PATH, where
+  caddy is. Step 4 of the install fills them all.
 -->
 <plist version="1.0">
 <dict>
@@ -21,7 +22,7 @@
 
 	<key>ProgramArguments</key>
 	<array>
-		<string>/opt/homebrew/bin/caddy</string>
+		<string>CADDY_PATH</string>
 		<string>run</string>
 		<string>--config</string>
 		<string>/Users/YOUR_USER/.config/discord-tv/Caddyfile</string>

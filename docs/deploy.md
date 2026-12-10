@@ -37,13 +37,33 @@ All three start when the Mac starts. `server` and `caddy` start again whenever t
 
 ## Install
 
-The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. The service files expect them in `/opt/homebrew/bin`. If yours are elsewhere, change the `PATH` in the installed `server` file and the path to `caddy` in the installed `caddy` file after step 4 ("Change a service file" below).
+The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere: step 4 finds them and writes where into the service files.
 
-1. **Get the code.**
+1. **Get the code and check the tools.** Run the checks inside `~/discord-tv`, as every later step is: asdf and mise take the Node version from that folder's `.tool-versions`.
 
    ```sh
    git clone https://github.com/rmsy/discord-tv.git ~/discord-tv
    cd ~/discord-tv
+   node --version          # v22.12.0 or later
+   pnpm --version
+   ffmpeg -version | head -n 1
+   caddy version
+   ```
+
+   If Node is missing or older, install a newer one the way you installed Node, then check again:
+
+   | Node from | Install                                             |
+   | --------- | --------------------------------------------------- |
+   | Homebrew  | `brew install node`                                 |
+   | asdf      | `asdf install nodejs`, which reads `.tool-versions` |
+   | mise      | `mise install`, which reads `.tool-versions`        |
+   | nvm       | `nvm install 22`                                    |
+   | fnm       | `fnm install 22 && fnm use 22`                      |
+   | Volta     | `volta install node@22`                             |
+
+   Then install the code's dependencies:
+
+   ```sh
    pnpm install --frozen-lockfile
    ```
 
@@ -62,15 +82,34 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. The service files exp
    caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile
    ```
 
-4. **Install the services and start them.**
+4. **Install the services and start them.** First find the tools:
 
    ```sh
    cd ~/discord-tv
+   node_bin=$(command -v node)
+   case $node_bin in */shims/* | */.volta/* | *fnm_multishells*) node_bin=$(node -p process.execPath) ;; esac
+   node_dir=$(dirname "$node_bin")
+   ffmpeg_dir=$(dirname "$(command -v ffmpeg)")
+   caddy_bin=$(command -v caddy)
+   printf '%s\n' "$node_dir" "$ffmpeg_dir" "$caddy_bin"
+   ```
+
+   It should print two folders and the full path of `caddy`. If one is `.` or empty, go back to step 1. If Caddy is one you built for the DNS challenge ("The DNS challenge" below), set `caddy_bin` to its full path instead.
+
+   The service runs these very files. Where `node` is a version manager's shim, the `case` line takes the Node binary the shim runs, because a shim picks its version from settings a service does not see the way your shell does. So after you install a different Node, or remove that one, do this step again for `server`. A path with `shims` in it must not be printed: install ffmpeg or Caddy with Homebrew instead.
+
+   Then install the services. Each is stopped first if it is running, so the same lines install a service again: to do one alone, put its name in place of `server caddy logs`.
+
+   ```sh
    touch ~/Library/Logs/discord-tv/caddy-start.log ~/Library/Logs/discord-tv/rotate.log
    for service in server caddy logs; do
      plist=me.isaacmoore.discord-tv.$service.plist
-     sed "s/YOUR_USER/$USER/g" ops/$plist | sudo tee /Library/LaunchDaemons/$plist >/dev/null
-     sudo launchctl bootstrap system /Library/LaunchDaemons/$plist
+     sed -e "s|YOUR_USER|$USER|g" -e "s|NODE_DIR|${node_dir:?find the tools first}|g" \
+       -e "s|FFMPEG_DIR|${ffmpeg_dir:?}|g" -e "s|CADDY_PATH|${caddy_bin:?}|g" \
+       "ops/$plist" >"/tmp/$plist" || break
+     sudo launchctl bootout "system/me.isaacmoore.discord-tv.$service" 2>/dev/null
+     sudo cp "/tmp/$plist" /Library/LaunchDaemons/
+     sudo launchctl bootstrap system "/Library/LaunchDaemons/$plist"
    done
    ```
 
@@ -191,15 +230,7 @@ sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.server
 The `git diff` line shows whether an example in `ops/` changed. If it did, carry the change into your own copy:
 
 - `discord-tv.env.example` or `Caddyfile`: edit your copy in `~/.config/discord-tv/`, then restart that service (`docs/runbook.md`).
-- A service file: install it again. This replaces the installed copy, so repeat any change you made to it ("Change a service file" below).
-
-  ```sh
-  service=server
-  plist=me.isaacmoore.discord-tv.$service.plist
-  sudo launchctl bootout system/me.isaacmoore.discord-tv.$service
-  sed "s/YOUR_USER/$USER/g" ops/$plist | sudo tee /Library/LaunchDaemons/$plist >/dev/null
-  sudo launchctl bootstrap system /Library/LaunchDaemons/$plist
-  ```
+- A service file: install it again with install step 4, both blocks, with only that service's name in the loop. This replaces the installed copy, so repeat any change you made to it ("Change a service file" below).
 
 If the site changed, deploy it again with `pnpm deploy`.
 
@@ -223,6 +254,14 @@ done
 ```
 
 ## If it does not start
+
+- **`server.log` says `node: command not found`**, or a version manager's "No version is set for command node". The service cannot find Node on its `PATH`: the installed file names a version manager's shims, a Node that has since been removed, or only `/opt/homebrew/bin`. See what it holds:
+
+  ```sh
+  plutil -extract EnvironmentVariables.PATH raw /Library/LaunchDaemons/me.isaacmoore.discord-tv.server.plist
+  ```
+
+  Check Node as in install step 1, then do install step 4 again for `server` alone.
 
 - **`server.log` is empty or missing.** The service could not run the script. `launchctl print` ("Start, stop and restart" in `docs/runbook.md`) shows its last exit code. Check the paths in the installed service file.
 - **`server.log` names a setting.** Fix it in the environment file and restart the server (`docs/runbook.md`).
