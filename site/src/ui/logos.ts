@@ -21,7 +21,7 @@ export const Logos = createContext<LogoFinder>(() => null);
 
 /**
  * Every channel's logo, from the channels' `logo` and a way to write the
- * address of one. A channel that leaves `logo` out has none.
+ * address of one. A channel whose `logo` is null has none.
  */
 export function findLogos(
   channels: readonly Pick<Channel, "number" | "logo">[],

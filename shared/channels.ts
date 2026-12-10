@@ -41,11 +41,8 @@ export const channelSchema = z.object({
   /**
    * Null when the guide gives the channel no logo, or the server has no copy
    * of it yet. The page then shows the name in the logo's place.
-   *
-   * The server always sends it. It may be left out only so that code written
-   * before logos still compiles; a page reads a missing logo as null.
    */
-  logo: channelLogoSchema.nullable().optional(),
+  logo: channelLogoSchema.nullable(),
 });
 export type Channel = z.infer<typeof channelSchema>;
 

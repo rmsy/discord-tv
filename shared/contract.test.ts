@@ -43,7 +43,8 @@ const refused: Record<string, unknown[]> = {
   ],
   channelSchema: [
     { number: "7.1" },
-    { number: "seven", name: "WDTV" },
+    { number: "seven", name: "WDTV", logo: null },
+    { number: "7.1", name: "WDTV" },
     { number: "7.1", name: "WDTV", logo: "wdtv" },
     { number: "7.1", name: "WDTV", logo: { id: "wd/tv", dark: false } },
   ],
@@ -53,8 +54,15 @@ const refused: Record<string, unknown[]> = {
     { ...programme, subtitle: undefined },
   ],
   nowNextSchema: [{ now: programme }, { now: null, next: "Postgame Report" }],
-  channelNowNextSchema: [{ number: "7.1", name: "WDTV", now: null }],
-  channelsResponseSchema: [{}, { channels: [{ number: "7.1" }] }],
+  channelNowNextSchema: [
+    { number: "7.1", name: "WDTV", logo: null, now: null },
+    { number: "7.1", name: "WDTV", now: null, next: null },
+  ],
+  channelsResponseSchema: [
+    {},
+    { channels: [{ number: "7.1" }] },
+    { channels: [{ number: "7.1", name: "WDTV", now: null, next: null }] },
+  ],
   guideQuerySchema: [
     { from: "2000", to: "1000" },
     { from: "soon", to: "later" },
