@@ -141,6 +141,26 @@ if grep -n "/Users/" "$ops"/*.plist "$ops/Caddyfile" "$ops"/*.example \
 fi
 ok "every path is a placeholder"
 
+# Install step 4 in docs/deploy.md fills the placeholders with sed. One it
+# does not name would reach launchd as written and fail only there.
+# In the order step 4 fills them, as one name can hold another.
+filled=$(sed -n '/^4\. \*\*Install the services/,/^5\. /p' "$repo/docs/deploy.md" |
+	grep -o '"s|[A-Z][A-Z0-9_]*|' | cut -d'|' -f2 | awk '!seen[$0]++')
+echo "$filled" | grep -qx YOUR_USER ||
+	fail "could not find the sed in docs/deploy.md that fills the service files"
+for placeholder in $filled; do
+	echo "s|$placeholder|/filled/in|g"
+done >"$tmp/fill.sed"
+for plist in "$ops"/*.plist; do
+	# What is left of each value, a word at a time: no all-caps word may be.
+	left=$(sed -f "$tmp/fill.sed" "$plist" | grep -o '<string>[^<]*</string>' |
+		sed 's|</*string>||g' | tr -c 'A-Za-z0-9_' '\n' | grep -Ex '[A-Z][A-Z0-9_]+' |
+		sort -u | paste -s -d ' ' -)
+	[ -z "$left" ] ||
+		fail "$(basename "$plist"): install step 4 in docs/deploy.md leaves $left as written"
+done
+ok "install step 4 fills every placeholder: $(echo "$filled" | paste -s -d ' ' -)"
+
 # ---------------------------------------------------------------------------
 # Every setting is in the example and in the notes, with no real value
 # ---------------------------------------------------------------------------
