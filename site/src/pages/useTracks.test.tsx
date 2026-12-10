@@ -60,6 +60,7 @@ function fakePage() {
     actions,
     engine: engine as Partial<VideoEngine> as VideoEngine,
     video,
+    logos: () => null,
   });
 
   const hook = renderHook((player: Player) => useTracks(player), {
@@ -133,6 +134,7 @@ describe("useTracks", () => {
       actions: {} as PlayerActions,
       engine: null,
       video: null,
+      logos: () => null,
     };
     const { result } = renderHook(() => useTracks(player));
 

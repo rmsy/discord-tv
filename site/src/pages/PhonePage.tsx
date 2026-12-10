@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { PlayerScreen, type PhoneLayout } from "../player/PlayerScreen";
+import { Logos } from "../ui";
 import { Picture } from "../video";
 import { usePlayer } from "./usePlayer";
 import { useShortcuts } from "./useShortcuts";
@@ -20,9 +21,12 @@ export function PhonePage({ layout }: PhonePageProps) {
   // Where the browser keeps the volume to itself, as an iPhone's does, Up
   // and Down are left off and the shortcut sheet leaves its volume line out.
   const [volumeSettable] = useState(canSetVolume);
-  const { state, actions, engine } = useShortcuts(useTracks(usePlayer()), {
-    canSetVolume: volumeSettable,
-  });
+  const { state, actions, engine, logos } = useShortcuts(
+    useTracks(usePlayer()),
+    {
+      canSetVolume: volumeSettable,
+    },
+  );
 
   // Upright, the channels are on the page and no drawer is drawn. A drawer
   // left open sideways is put away as the phone turns upright, before the
@@ -44,13 +48,15 @@ export function PhonePage({ layout }: PhonePageProps) {
   // Nothing to draw until the home server has answered, or failed to.
   if (!state) return null;
   return (
-    <PlayerScreen
-      layout={layout}
-      touch
-      state={state}
-      actions={actions}
-      video={engine && <Picture engine={engine} />}
-      canSetVolume={volumeSettable}
-    />
+    <Logos value={logos}>
+      <PlayerScreen
+        layout={layout}
+        touch
+        state={state}
+        actions={actions}
+        video={engine && <Picture engine={engine} />}
+        canSetVolume={volumeSettable}
+      />
+    </Logos>
   );
 }

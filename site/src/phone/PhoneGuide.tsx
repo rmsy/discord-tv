@@ -8,6 +8,7 @@ import {
   formatTime,
   IconButton,
   ListRow,
+  Logo,
   TabPanel,
   Tabs,
 } from "../ui";
@@ -129,11 +130,12 @@ function OnNow({
           <div role="listitem" key={number}>
             <ListRow
               size="xl"
+              className={styles.row}
               lead={
-                <span className={styles.station}>
+                <span className={styles.lead}>
                   {number}{" "}
                   {/* With nothing on, the name is the row's title instead. */}
-                  {on && <span className={styles.name}>{name}</span>}
+                  <Logo channel={number} name={name} size="md" named={!on} />
                 </span>
               }
               title={on?.title ?? name}

@@ -18,6 +18,7 @@ import {
   Drawer,
   IconButton,
   ListRow,
+  Logo,
   TabPanel,
   Tabs,
   ViewerBadge,
@@ -236,7 +237,18 @@ function ChannelList({
             return (
               <div role="listitem" key={number}>
                 <ListRow
-                  lead={number}
+                  className={styles.row}
+                  lead={
+                    <span className={styles.lead}>
+                      {number}{" "}
+                      <Logo
+                        channel={number}
+                        name={channel.name}
+                        size="lg"
+                        named={!channel.now}
+                      />
+                    </span>
+                  }
                   // A channel the guide knows nothing about has only its name.
                   title={channel.now?.title ?? channel.name}
                   sub={channel.next && nextLine(channel.next)}

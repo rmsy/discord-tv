@@ -14,6 +14,7 @@ import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
 import { PlayerScreen, type PlayerActions } from "../player/PlayerScreen";
 import { IDLE_MS } from "../player/useIdle";
+import { findLogos, Logos } from "../ui";
 import landscape from "./LandscapeChrome.module.css";
 import landscapeCss from "./LandscapeChrome.module.css?raw";
 import phone from "./PhoneScreen.module.css";
@@ -62,17 +63,22 @@ function spies(): PlayerActions {
   };
 }
 
-/** Draws a scene on a phone of `size`. `change` draws it again, changed or turned. */
+/**
+ * Draws a scene on a phone of `size`, with the logos its channels have.
+ * `change` draws it again, changed or turned.
+ */
 function draw(scene: GrantedScene, size: Size) {
   const actions = spies();
   const view = (state: GrantedScene, [width, height]: Size) => (
-    <PlayerScreen
-      layout={chooseLayout(width, height, true)}
-      touch
-      state={state}
-      actions={actions}
-      video={<div data-testid="picture" />}
-    />
+    <Logos value={findLogos(state.channels, ({ id }) => `/logos/${id}.png`)}>
+      <PlayerScreen
+        layout={chooseLayout(width, height, true)}
+        touch
+        state={state}
+        actions={actions}
+        video={<div data-testid="picture" />}
+      />
+    </Logos>
   );
   const { rerender, unmount } = render(view(scene, size));
   return {
@@ -83,9 +89,18 @@ function draw(scene: GrantedScene, size: Size) {
   };
 }
 
-/** What an element says, with the lone spaces between its parts closed up. */
-const said = (element: Element) =>
-  element.textContent.replace(/\s+/g, " ").trim();
+/**
+ * What an element says to a screen reader, with the lone spaces between its
+ * parts closed up: an image by its text alternative, and nothing hidden.
+ */
+function said(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll("[aria-hidden]")) hidden.remove();
+  for (const image of copy.querySelectorAll("img")) {
+    image.replaceWith(` ${image.alt} `);
+  }
+  return copy.textContent.replace(/\s+/g, " ").trim();
+}
 const names = (elements: Element[]) =>
   elements.map(
     (element) => element.getAttribute("aria-label") ?? said(element),
@@ -345,6 +360,45 @@ describe("upright: all channels", () => {
     );
     expect(unlisted?.now).toBeNull();
     expect(said(rowOf("55.12").main)).toBe(`55.12 ${unlisted?.name}`);
+  });
+});
+
+describe("upright: logos", () => {
+  const logoIn = (row: Element) => row.querySelector("[data-logo]");
+
+  it("puts each channel's logo after its number in the lists, saying nothing the row does not", () => {
+    draw(scenes.playing, UPRIGHT);
+    const row = rowOf("7.1").main;
+    const logo = logoIn(row);
+    expect(logo).toHaveAttribute("data-logo", "md");
+    expect(logo?.querySelector("img")).toHaveAttribute(
+      "src",
+      "/logos/wdtv.png",
+    );
+    expect(logo?.querySelector("img")).toHaveAttribute("alt", "");
+    expect(logo?.parentElement?.textContent).toMatch(/^7\.1 /);
+  });
+
+  it("puts the call letters in the place of a logo the channel does not have", () => {
+    draw(scenes.playing, UPRIGHT);
+    expect(logoIn(rowOf("11.1").main)).toHaveTextContent("WPBT");
+    expect(logoIn(rowOf("11.1").main)?.querySelector("img")).toBeNull();
+  });
+
+  it("puts each channel's logo after its number in the guide, named by it", () => {
+    draw(scenes.guideToday, UPRIGHT);
+    const first = guideRows()[0]!;
+    expect(logoIn(first)).toHaveAttribute("data-logo", "md");
+    expect(within(first).getByRole("img", { name: "WKLB" })).toBeVisible();
+  });
+
+  it("puts a small logo in the now playing line", () => {
+    draw(scenes.playing, UPRIGHT);
+    const line = screen.getByText("Live").parentElement;
+    expect(line?.querySelector("[data-logo]")).toHaveAttribute(
+      "data-logo",
+      "sm",
+    );
   });
 });
 

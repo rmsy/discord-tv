@@ -8,7 +8,9 @@ import {
 } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { findLogos, Logos } from "../ui";
 import { stubAnimations } from "../ui/testing";
 import { GUIDE_SHEET_ID, GuideSheet, type GuideSheetProps } from "./GuideSheet";
 
@@ -30,8 +32,14 @@ const actions = () => ({
   close: vi.fn(),
 });
 
-/** The sheet as the scene `guideToday` has it, with some things changed. */
-function sheet(changes: Partial<GuideSheetProps> = {}) {
+/**
+ * The sheet as the scene `guideToday` has it, with some things changed.
+ * `wrapper` goes around it, as a page's `Logos` does.
+ */
+function sheet(
+  changes: Partial<GuideSheetProps> = {},
+  wrapper?: (props: { children: ReactNode }) => ReactNode,
+) {
   const props: GuideSheetProps = {
     guide: { day: 0, window: designGuide.today },
     channels: designChannels.channels,
@@ -40,7 +48,7 @@ function sheet(changes: Partial<GuideSheetProps> = {}) {
     actions: actions(),
     ...changes,
   };
-  return { props, ...render(<GuideSheet {...props} />) };
+  return { props, ...render(<GuideSheet {...props} />, { wrapper }) };
 }
 
 const tomorrow = { day: 1, window: designGuide.tomorrow };
@@ -347,6 +355,42 @@ describe("a channel with no guide data", () => {
   it("is named by its number alone when the channel list does not have it", () => {
     sheet({ channels: [] });
     expect(screen.getAllByRole("rowheader")[0]).toHaveTextContent(/^5\.1$/);
+  });
+});
+
+describe("logos", () => {
+  const sheetWithLogos = () =>
+    sheet({}, ({ children }) => (
+      <Logos
+        value={findLogos(designChannels.channels, ({ id }) => `/${id}.png`)}
+      >
+        {children}
+      </Logos>
+    ));
+
+  it("puts the logo after the number, in place of the call letters", () => {
+    sheetWithLogos();
+    const header = screen.getByRole("rowheader", { name: "7.1 WDTV" });
+    expect(within(header).getByRole("img", { name: "WDTV" })).toHaveAttribute(
+      "src",
+      "/wdtv.png",
+    );
+    expect(header).toHaveTextContent(/^7\.1$/);
+  });
+
+  it("draws a dark logo white", () => {
+    sheetWithLogos();
+    expect(screen.getByRole("img", { name: "Retro" })).toHaveAttribute(
+      "data-dark",
+      "true",
+    );
+  });
+
+  it("keeps the call letters of a channel with no logo", () => {
+    sheetWithLogos();
+    const header = screen.getByRole("rowheader", { name: "11.1 WPBT" });
+    expect(within(header).queryByRole("img")).toBeNull();
+    expect(header).toHaveTextContent("11.1 WPBT");
   });
 });
 

@@ -16,7 +16,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { dayPeriod, formatTime } from "../ui";
+import { dayPeriod, formatTime, Logo } from "../ui";
 import styles from "./GuideGrid.module.css";
 import {
   firstCell,
@@ -35,7 +35,7 @@ export interface GuideGridProps {
   /** The day it shows, such as "Today". */
   label: string;
   window: GuideResponse;
-  /** Every channel, for the names beside the rows. */
+  /** Every channel, for the logos and names beside the rows. */
   channels: ChannelNowNext[];
   /** The channel on screen. */
   current: ChannelNumber | null;
@@ -317,7 +317,8 @@ const Row = memo(function Row({
     <div role="row" className={styles.row}>
       <div role="rowheader" className={styles.channel}>
         <span className={styles.number}>{number}</span>{" "}
-        {name !== null && <span className={styles.name}>{name}</span>}
+        {/* The logo in place of the name, which it says to a screen reader. */}
+        <Logo channel={number} name={name} size="lg" />
       </div>
       <div className={styles.track}>
         {programmes.map((programme) => {

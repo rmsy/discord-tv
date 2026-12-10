@@ -2,6 +2,7 @@
 // what the browser remembers, turned into what `PlayerScreen` draws and what
 // its actions do. `PlayerPage` and `PhonePage` both draw from this.
 import {
+  logoUrl,
   tuneFailureSchema,
   type Availability,
   type ChannelNowNext,
@@ -40,6 +41,7 @@ import type {
 } from "../player/PlayerScreen";
 import { isOnNow } from "../guide/timeline";
 import { HANDOFF } from "../states/motion";
+import { findLogos, type LogoFinder } from "../ui";
 import {
   createVideoEngine,
   type ClockTiming,
@@ -62,6 +64,11 @@ export interface Player {
   engine: VideoEngine | null;
   /** The engine's own state at this drawing: what the stream carries, for one. */
   video: VideoState | null;
+  /**
+   * Where each channel's logo is on the home server, with the passcode, as
+   * the stream's addresses are (D33). It goes to `Logos`, around the screen.
+   */
+  logos: LogoFinder;
 }
 
 /** How often the wall clock the screens draw from moves on. */
@@ -350,6 +357,14 @@ function createPlayer() {
   let checking: Promise<Live["access"]> | null = null;
   let channelsAt = 0;
   let refreshing = false;
+  /**
+   * The logos of the channels as last listed, worked out once for each list
+   * and each passcode and home server it was for.
+   */
+  let logos: {
+    of: [ChannelNowNext[], string | null, string];
+    find: LogoFinder;
+  } | null = null;
   /** When each window of the guide was last asked for, until it is answered. */
   const guideAsked = new Map<string, Timestamp>();
   type Timer = ReturnType<typeof setTimeout> | undefined;
@@ -419,7 +434,24 @@ function createPlayer() {
   let snapshot: Player = snapshotOf();
 
   function snapshotOf(): Player {
-    return { state: screenOf(live), actions, engine, video: live.video };
+    const { channels } = live;
+    const of = [channels, passcode, homeServerUrl] as const;
+    if (!logos || logos.of.some((part, at) => part !== of[at])) {
+      const key = passcode;
+      // Without a passcode no address would be let in.
+      const find: LogoFinder =
+        key === null
+          ? () => null
+          : findLogos(channels, ({ id }) => logoUrl(homeServerUrl, id, key));
+      logos = { of: [...of], find };
+    }
+    return {
+      state: screenOf(live),
+      actions,
+      engine,
+      video: live.video,
+      logos: logos.find,
+    };
   }
 
   function update(change: Partial<Live>) {

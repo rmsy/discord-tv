@@ -1,8 +1,9 @@
 import { scenes } from "@discord-tv/shared/fixtures";
 import { render, screen } from "@testing-library/react";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axeViolations } from "../prompts/testing";
+import { findLogos, Logos } from "../ui";
 import { HANDOFF } from "./motion";
 import { stubAnimate, stubReducedMotion } from "./testing";
 import { Tuning, type TuningProps } from "./Tuning";
@@ -16,8 +17,14 @@ const tuning = {
   title: station?.now?.title ?? null,
 };
 
+/** Draws it, with the logos of the tuning scene's channels. */
 function draw(props: TuningProps) {
-  const { rerender, container } = render(<Tuning {...props} />);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Logos value={findLogos(scenes.tuning.channels, ({ id }) => `/${id}.png`)}>
+      {children}
+    </Logos>
+  );
+  const { rerender, container } = render(<Tuning {...props} />, { wrapper });
   return {
     container,
     change: (next: TuningProps) => rerender(<Tuning {...next} />),
@@ -48,6 +55,23 @@ describe("Tuning", () => {
     expect(screen.getByRole("progressbar", { name: "Tuning" })).toBeVisible();
     expect(screen.getByText("This might take a few seconds.")).toBeVisible();
     expect(screen.getByText("Discord TV")).toBeVisible();
+  });
+
+  it("shows the channel's logo above its number, saying nothing the line does not", () => {
+    const { container } = draw({ tuning });
+    const logo = container.querySelector("[data-logo]");
+    expect(logo?.querySelector("img")).toHaveAttribute("src", "/wcgo.png");
+    expect(logo?.querySelector("img")).toHaveAttribute("alt", "");
+    expect(logo).toHaveAttribute("data-logo", "xl");
+    expect(logo?.nextElementSibling).toHaveTextContent(/^9\.1$/);
+  });
+
+  it("shows nothing in a logo's place for a channel with none", () => {
+    const { container } = draw({
+      tuning: { number: "11.1", name: "WPBT", title: null },
+    });
+    expect(container.querySelector("[data-logo]")).toBeNull();
+    expect(screen.getAllByText("WPBT", { exact: false })).toHaveLength(1);
   });
 
   it("is announced without the wordmark, which the top bar already shows", () => {

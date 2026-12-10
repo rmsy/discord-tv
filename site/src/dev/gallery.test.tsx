@@ -22,6 +22,27 @@ describe.each(frames)("the $name frame", ({ width, height, touch }) => {
   });
 });
 
+describe("logos", () => {
+  it("draws a stand-in for each logo, a dark one dark, and the call letters for a channel with none", () => {
+    const { container } = render(
+      <SceneView scene={scenes.drawerAll} layout="desktop" touch={false} />,
+    );
+    const drawer = within(screen.getByRole("dialog", { name: "Channels" }));
+    const logo = drawer.getByRole("img", { name: "WDTV" });
+    expect(logo.getAttribute("src")).toMatch(/^data:image\/svg\+xml,/);
+    expect(drawer.getByRole("img", { name: "Retro" })).toHaveAttribute(
+      "data-dark",
+      "true",
+    );
+    const row = drawer.getByRole("button", { name: /^11\.1 / });
+    expect(row.querySelector("[data-logo]")).toHaveTextContent("WPBT");
+    // The stand-ins are made up; no address of a real logo is used.
+    for (const image of container.querySelectorAll("img")) {
+      expect(image.getAttribute("src")).toMatch(/^data:/);
+    }
+  });
+});
+
 it("has a frame for each layout, and two small windows that stay desktop", () => {
   expect(
     frames.map(({ width, height, touch }) =>

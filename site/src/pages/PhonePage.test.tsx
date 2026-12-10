@@ -1,4 +1,4 @@
-import type { ChannelNumber } from "@discord-tv/shared";
+import { logoUrl, type ChannelNumber } from "@discord-tv/shared";
 import {
   NOW,
   sessionId,
@@ -210,6 +210,15 @@ describe.each(held)("held %s", (way, size, drawn) => {
       expect(
         screen.queryByRole("button", { name: "Tap to unmute" }),
       ).toBeNull();
+    });
+
+    it("draws the logo of the channel that is on, from the home server", async () => {
+      await watching(size, "7.1");
+      const line = screen.getByText("Live").parentElement;
+      expect(line?.querySelector("[data-logo] img")).toHaveAttribute(
+        "src",
+        logoUrl(siteConfig.homeServerUrl, "wdtv", PASSCODE),
+      );
     });
 
     it("passes full screen and picture in picture to the engine", async () => {

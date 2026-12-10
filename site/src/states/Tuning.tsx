@@ -1,7 +1,7 @@
 import type { ChannelNumber } from "@discord-tv/shared";
 import { useRef } from "react";
 import prompt from "../prompts/prompt.module.css";
-import { cx, ProgressBar, useHeld, usePresence } from "../ui";
+import { cx, Logo, ProgressBar, useHeld, usePresence } from "../ui";
 import { HANDOFF, playHandoff } from "./motion";
 import page from "./page.module.css";
 import { useKeepFocus } from "./useKeepFocus";
@@ -26,9 +26,9 @@ export interface TuningProps {
 const fadeOut = (element: HTMLElement) => playHandoff(element, HANDOFF.text);
 
 /**
- * The whole page while a channel is tuned: black, with the channel number,
- * what is on and a sweeping bar (D4). When the wait ends it fades out over
- * the picture as that settles in, then leaves the page.
+ * The whole page while a channel is tuned: black, with the channel's logo
+ * and number, what is on and a sweeping bar (D4). When the wait ends it
+ * fades out over the picture as that settles in, then leaves the page.
  */
 export function Tuning({ tuning }: TuningProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -60,6 +60,14 @@ export function Tuning({ tuning }: TuningProps) {
         Discord TV
       </p>
       <div className={cx(prompt.column, styles.column)}>
+        {/* Only when there is one: the line under the number says the name. */}
+        <Logo
+          channel={number}
+          name={name ?? null}
+          size="xl"
+          named
+          standIn={false}
+        />
         <p className={styles.number}>{number}</p>
         <p className={styles.line}>{what ? `Tuning ${what}` : "Tuning"}</p>
         <ProgressBar label="Tuning" className={styles.bar} />

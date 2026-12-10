@@ -22,6 +22,8 @@ export { IconButton, type IconButtonProps } from "./IconButton";
 export type { IconName } from "./iconPaths";
 export { ListRow, type ListRowProps } from "./ListRow";
 export { LiveBadge } from "./LiveBadge";
+export { Logo, type LogoProps } from "./Logo";
+export { findLogos, Logos, type LogoFinder, type LogoImage } from "./logos";
 export { PillButton, type PillButtonProps } from "./PillButton";
 export { Popover, type PopoverProps } from "./Popover";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";

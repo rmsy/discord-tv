@@ -14,6 +14,7 @@ import {
   ChannelDrawer,
   type ChannelDrawerProps,
 } from "./ChannelDrawer";
+import { findLogos, Logos } from "../ui";
 import { pageKeys } from "../ui/testing";
 
 // Times are written by the browser's own formatter. Here the viewer is in
@@ -154,7 +155,7 @@ describe("all channels", () => {
   it("shows what is on and what is next", () => {
     draw(scenes.drawerAll);
     expect(row("5.1")).toHaveAccessibleName(
-      /^5\.1 City Desk Tonight Next at \d{1,2}:\d{2}, Market Street 1 watching$/,
+      /^5\.1 WKLB City Desk Tonight Next at \d{1,2}:\d{2}, Market Street 1 watching$/,
     );
   });
 
@@ -194,6 +195,53 @@ describe("all channels", () => {
   });
 });
 
+describe("logos", () => {
+  function drawWithLogos(scene: GrantedScene) {
+    render(
+      <Logos value={findLogos(scene.channels, ({ id }) => `/logos/${id}.png`)}>
+        <ChannelDrawer {...propsFor(scene)} />
+      </Logos>,
+    );
+  }
+  const logoOf = (number: string) =>
+    row(number).querySelector<HTMLElement>("[data-logo]");
+
+  it("puts each logo between the number and what is on, named by the channel", () => {
+    drawWithLogos(scenes.drawerAll);
+    const logo = logoOf("7.1");
+    expect(logo?.querySelector("img")).toHaveAttribute(
+      "src",
+      "/logos/wdtv.png",
+    );
+    expect(logo?.parentElement?.textContent).toMatch(/^7\.1 /);
+    expect(row("7.1")).toHaveAccessibleName(
+      /^7\.1 WDTV Friday Night Football /,
+    );
+  });
+
+  it("draws a dark logo white", () => {
+    drawWithLogos(scenes.drawerAll);
+    expect(logoOf("26.3")?.querySelector("img")).toHaveAttribute(
+      "data-dark",
+      "true",
+    );
+  });
+
+  it("puts the call letters in the place of a logo the channel does not have", () => {
+    drawWithLogos(scenes.drawerAll);
+    expect(logoOf("11.1")?.querySelector("img")).toBeNull();
+    expect(logoOf("11.1")).toHaveTextContent("WPBT");
+    expect(row("11.1")).toHaveAccessibleName(/^11\.1 WPBT Lake Country /);
+  });
+
+  it("says the name once for a channel with no guide data", () => {
+    drawWithLogos(scenes.fullLineupDrawer);
+    expect(row("2.1")).toHaveAccessibleName(/^2\.1 \S+/);
+    const unlisted = row("55.12");
+    expect(unlisted).toHaveAccessibleName("55.12 EMLW");
+  });
+});
+
 describe("favorites", () => {
   it("lists only the favorites, in the order of all channels", () => {
     draw(scenes.drawerFavorites, { favorites: ["11.1", "5.1", "7.1"] });
@@ -227,7 +275,7 @@ describe("when only some channels can be watched", () => {
     expect(dimmed).toEqual(["9.1", "26.3", "32.1"]);
     expect(joinableWhenBusy).not.toContain("9.1");
     expect(row("9.1")).toHaveAccessibleName(
-      /^9\.1 Trivia Night Live Next at [\d:]+, The Big Draw$/,
+      /^9\.1 WCGO Trivia Night Live Next at [\d:]+, The Big Draw$/,
     );
   });
 
