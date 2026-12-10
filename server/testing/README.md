@@ -27,6 +27,8 @@ Keep hold of a stream's `Response` for as long as the stream should stay open. N
 | `fake.guideUrl`   | The guide, in place of `https://api.hdhomerun.com/api/xmltv`. Add `?DeviceAuth=` as usual |
 | `fake.controlUrl` | The controls, for another process                                                         |
 
+The guide the fake sends has each channel's `<icon>` moved from `https://img.hdhomerun.com/channels/` to `/channels/` on the fake itself, so the server fetches its logos from the fake and no test fetches a real one. The fake serves the synthetic PNGs in `fixtures/device/logos/` there, which give five channels a logo: 4.1 and 104.1 a light one, 11.2 a dark one, 27.5 and 29.6 a light palette one. 2.1's shows nothing, so the server keeps no logo for it. Any other name is a 404. `fixtures/device/README.md` says what each PNG is. The server fetches logos after the guide, so a whole-server test that needs one waits for it in `runtime.state.guide.logos` or in `/channels`.
+
 Both ports are free ports on `127.0.0.1`, so the stream port is not 5004. The real device's streams are at its own address on port 5004; whatever talks to the fake needs to be told the stream address as well as the device's.
 
 ## The whole server in a test
@@ -201,6 +203,7 @@ await fetch(controlUrl, {
 | `setGuideFailing(true)`                          | The guide answers 500                                                                                |
 | `setGuideTime(time)`                             | Moves the guide's four hours so they read as if downloaded at `time`                                 |
 | `guideRequests()`                                | Every guide download so far, with the `DeviceAuth` it carried and the status it got                  |
+| `logoRequests()`                                 | The path of every logo asked for so far, such as `/channels/US19616.png`, a 404 included             |
 | `tuners()`                                       | What `status.json` says now                                                                          |
 | `reset()`                                        | Undoes all of the above, the guide back to its start time. Streams that are playing keep playing     |
 
