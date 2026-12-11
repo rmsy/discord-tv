@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { HomeServerClient } from "./client";
 import {
   startHeartbeat,
+  UNREAD_LIMIT,
   type Heartbeat,
   type HeartbeatOptions,
 } from "./heartbeat";
@@ -421,6 +422,80 @@ test('a session dropped after "Keep watching" was pressed is lost', async () => 
   await vi.advanceTimersByTimeAsync(2_000);
 
   expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("lost");
+});
+
+/** Gives `answers` in turn, then `then` for ever. */
+function inTurn(answers: Answer[], then: Answer) {
+  return () => answers.shift() ?? then;
+}
+const unreadFor = (count: number) => Array<Answer>(count).fill(offline);
+
+test.each([
+  ["stays stopped", UNREAD_LIMIT, "idle"],
+  ["is lost when fewer went unread", UNREAD_LIMIT - 1, "lost"],
+] as const)(
+  "a session dropped before the page read any answer %s",
+  async (_, unread, why) => {
+    // A page that cannot read the server's answers never learns when the
+    // stream stops.
+    const { onSessionEnded } = start(inTurn(unreadFor(unread), unknownSession));
+
+    await beats(unread + 1);
+
+    expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith(why);
+  },
+);
+
+test("a session dropped while answers went unread, before it was due to stop, is lost", async () => {
+  // The page knows when the stream stops, and the server was away a while.
+  const { onSessionEnded } = start(
+    inTurn([answer(), ...unreadFor(UNREAD_LIMIT)], unknownSession),
+  );
+
+  await beats(UNREAD_LIMIT + 2);
+
+  expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("lost");
+});
+
+test.each([
+  [0, "lost"],
+  [UNREAD_LIMIT - 1, "lost"],
+  [UNREAD_LIMIT, "idle"],
+] as const)(
+  'a session dropped after "Keep watching", with %i heartbeats unread since, is %s',
+  async (after, why) => {
+    // Nothing read for a while before it was pressed either.
+    const { running, onSessionEnded } = start(
+      inTurn(
+        [answer(), ...unreadFor(UNREAD_LIMIT), ...unreadFor(after)],
+        unknownSession,
+      ),
+    );
+    await beats(1 + UNREAD_LIMIT);
+
+    running.keepWatching();
+    await vi.advanceTimersByTimeAsync(0);
+    await beats(after);
+
+    expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith(why);
+  },
+);
+
+test("says when the page is in the dark", async () => {
+  const { running } = start(
+    inTurn([...unreadFor(UNREAD_LIMIT), answer()], offline),
+  );
+
+  await beats(UNREAD_LIMIT - 1);
+  expect(running.inTheDark()).toBe(false);
+  await beats();
+  expect(running.inTheDark()).toBe(true);
+  // An answer read brings it out.
+  await beats();
+  expect(running.inTheDark()).toBe(false);
+  // And it stays out while the moments are known, read or not.
+  await beats(UNREAD_LIMIT);
+  expect(running.inTheDark()).toBe(false);
 });
 
 test("a session that stopped is never taken for lost, however slow the last answer was", async () => {
