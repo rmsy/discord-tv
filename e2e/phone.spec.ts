@@ -239,7 +239,7 @@ test.describe("turned sideways", () => {
     if ((await state()) === "shown") await picture(page).tap();
     await expect(controls).toHaveAttribute("data-controls", "hidden");
 
-    // Before the tap: they cannot fade on their own sooner than 4.5 seconds
+    // Before the tap: they cannot fade on their own sooner than 4 seconds
     // (`IDLE_MS`) after it.
     const shownAt = Date.now();
     await picture(page).tap();
@@ -248,7 +248,7 @@ test.describe("turned sideways", () => {
     await picture(page).tap();
     await expect(controls).toHaveAttribute("data-controls", "hidden");
     // So hidden by the tap, at once.
-    expect(Date.now() - shownAt).toBeLessThan(4_500);
+    expect(Date.now() - shownAt).toBeLessThan(4_000);
     await expect.poll(() => seen(guide)).toBe(false);
 
     await picture(page).tap();
