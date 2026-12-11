@@ -109,10 +109,13 @@ jobs:
       # The site's own script: it builds with CLOUDFLARE_ENV=production and
       # runs the lockfile's wrangler. Named outright, because `pnpm deploy` is
       # also one of pnpm's own commands. The token is kept out of the install,
-      # though what the install put in node_modules runs here with it.
+      # though what the install put in node_modules runs here with it. The
+      # message, appended to `wrangler deploy`, names the commit on
+      # Cloudflare's Deployments page.
       - name: Deploy
         if: steps.newest.outputs.current == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm --filter @discord-tv/site run deploy
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: pnpm --filter @discord-tv/site run deploy --message "Commit $SHA"
