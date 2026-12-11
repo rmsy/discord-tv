@@ -4,6 +4,8 @@ What the site and the home server say to each other, as zod schemas and the type
 
 **Frozen once ticket 6 has merged.** If something is missing or wrong, stop and raise it in an issue. Do not patch it locally or work around it with a cast.
 
+The site and the home server update separately, so a change Isaac rules on here must still work with the previous version of the other side, and any older one still running: "Across versions" in `docs/architecture.md` says how.
+
 - `index.ts` is the contract. Import it as `@discord-tv/shared`.
 - `fixtures/` holds an example of every payload and one scene for every screen. Import it as `@discord-tv/shared/fixtures`. It is for tests and the scene gallery, and never ships with the site.
 
