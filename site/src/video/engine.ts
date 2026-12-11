@@ -286,6 +286,11 @@ export function createVideoEngine({
       // There is no going back in v1. Left at hls.js's own setting, hours of
       // picture and every caption shown would stay in memory.
       backBufferLength: BACK_BUFFER_SECONDS,
+      // A stream with no end, which is what tells Safari's picture in
+      // picture window and an iPhone's full screen player to say LIVE where
+      // they would draw a bar to move along. Left at hls.js's own setting,
+      // the video is as long as the playlist has reached so far.
+      liveDurationInfinity: true,
       ...CAPTION_LABELS,
     });
     hls.on(Events.AUDIO_TRACKS_UPDATED, readTracks);
