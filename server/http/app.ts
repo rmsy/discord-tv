@@ -8,6 +8,7 @@ import type { Device } from "../device";
 import type { GuideModule } from "../guide";
 import type { Logger, Runtime } from "../runtime";
 import type { Transcoder } from "../transcode";
+import { VERSION_HEADER } from "../version";
 import { createAccessCheck } from "./access";
 import { createChannelsRoute } from "./channels";
 import { createEventsRoute } from "./events";
@@ -24,6 +25,8 @@ export interface ServerContext {
   device: Device;
   guide: GuideModule;
   transcoder: Transcoder;
+  /** The commit this server runs, or null when it could not be read. */
+  version: string | null;
 }
 
 /**
@@ -36,8 +39,18 @@ const fail = (c: Context, error: "bad_request" | "server_error") =>
   c.json<ErrorResponse>({ error }, errorStatus[error]);
 
 export function createApp(server: ServerContext): Hono {
-  const { config, log, runtime } = server;
+  const { config, log, runtime, version } = server;
   const app = new Hono();
+
+  // Every answer says which commit sent it, a refusal or a preflight too, so
+  // anyone can tell what the server Mac runs without the passcode (issue
+  // 368). Set after the rest, so no answer leaves without it.
+  if (version) {
+    app.use(async (c, next) => {
+      await next();
+      c.res.headers.set(VERSION_HEADER, version);
+    });
+  }
 
   // Only the path is ever logged. The query can carry the passcode
   // (`shared/README.md`), and nothing here says who asked.
@@ -64,6 +77,7 @@ export function createApp(server: ServerContext): Hono {
       origin: config.siteOrigin,
       allowMethods: ["GET", "POST"],
       allowHeaders: ["Authorization", "Content-Type"],
+      exposeHeaders: [VERSION_HEADER],
       maxAge: 600,
     }),
   );
