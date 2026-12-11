@@ -27,21 +27,30 @@ For every ticket, in order:
 2. **Set up**: `pnpm install --frozen-lockfile`, then `pnpm issue:start <n>` to mark the issue In Progress on the board. Before ticket 5 has merged there is no `package.json`: skip the install and run `scripts/issue-start.sh <n>` directly.
 3. **Implement** only inside the ticket's "Owns" paths. Tests ship with the change, and so do the docs that describe it, wherever they live (see "Stay inside Owns" below).
 4. **Verify**: `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm test:e2e` when the ticket says so. For anything visible, also look at it in `pnpm dev` and compare it with its screen in `design/`.
-5. **Simplify**: run `/simplify` on the diff, then verify again.
-6. **Review**: run `/code-review high` on the diff. Sort each finding into one of three:
+5. **Simplify**: run `/simplify` on the diff, then verify again. Skip it for a tiny change (see "How much review" below).
+6. **Review**: run `/code-review` on the diff at the level "How much review" below gives. Sort each finding into one of three:
    - a real defect in your change: fix it, then verify again;
    - a real defect you cannot fix here (in code outside your "Owns" paths, or too large): it becomes a follow-up issue in step 8;
    - uncertain, or you believe it is wrong: do not act on it and do not file it. List it in the pull request description with one line on why, for Isaac to rule on.
 
-   Do not skip this step because the change looks small.
+   Skip this step only where "How much review" allows it, not because the change looks small.
 7. **Commit and rebase**: commit, `git fetch --prune origin`, `git rebase origin/main`, then verify again. If a conflict's resolution is not obvious, `git rebase --abort` and stop.
 8. **File follow-ups**: anything you found and did not fix gets its own issue (`gh issue list --search` first, then `gh issue create`). A `TODO` comment or a line in the summary is not enough.
-9. **Open the pull request**: push the branch and `gh pr create` with `Fixes #<n>` in the description. The description says what `/code-review` found and what you did about each finding: fixed, filed as an issue (with its number), or left for Isaac to rule on.
+9. **Open the pull request**: push the branch and `gh pr create` with `Fixes #<n>` in the description. The description says what `/code-review` found and what you did about each finding: fixed, filed as an issue (with its number), or left for Isaac to rule on. If the review was skipped as a tiny change, it says so.
 10. **Get CI green**: `gh pr checks --watch`. If a check fails, read its log, fix the cause, verify locally, push, and watch again. Repeat until every check passes. Never weaken or skip a test to get there. If a failure is not caused by your change, or you cannot fix it inside your "Owns" paths, stop and say so: that pull request is not ready for review.
 11. **Answer comments**: if a review comment arrives, fix what it asks or reply saying why not, then verify, push, and get CI green again.
 12. **Notify Isaac**: only once every check has passed, send one notification with the PushNotification tool, for example "Ticket 12: PR #57 is green and ready for review". Then stop. Isaac reviews and merges. If you stopped early at any step, notify him of that instead, leading with what is blocking.
 
-In your final message, list the pull request, what the code review found, the follow-up issues you filed (or say there were none), and anything Isaac needs to do by hand.
+In your final message, list the pull request, what the code review found (or that it was skipped as a tiny change), the follow-up issues you filed (or say there were none), and anything Isaac needs to do by hand.
+
+### How much review
+
+Use the level of the riskiest thing the change touches. A change in a risky area is never tiny.
+
+- **Risky areas** (the passcode, tuners, ffmpeg, the shared contract): `/simplify`, then `/code-review high`.
+- **Normal tickets**: `/simplify`, then `/code-review medium`.
+- **Substantive doc changes**: at least `/code-review medium`.
+- **Tiny changes** (comments, docs or other changes with no logic, under about 20 lines): skip `/simplify`, and run `/code-review low` or skip the review. A doc change is tiny only when it is a minimal edit; one that adds or changes a rule, a step or a behaviour is substantive.
 
 ### Check tickets
 
