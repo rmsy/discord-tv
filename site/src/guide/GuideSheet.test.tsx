@@ -343,6 +343,72 @@ describe("tomorrow", () => {
   });
 });
 
+describe("a programme with only a minute or two in the window", () => {
+  const { from } = designGuide.today;
+  /** A programme from `start` to `end`, in minutes from 8:30 PM. */
+  const at = (title: string, start: number, end: number) => ({
+    title,
+    subtitle: null,
+    startsAt: from + start * MINUTE,
+    endsAt: from + end * MINUTE,
+  });
+  // 11.1 runs a minute behind: what began at 8:00 PM ends at 8:31, and a
+  // two minute filler comes late in the evening.
+  const window = {
+    ...designGuide.today,
+    channels: designGuide.today.channels.map((row) =>
+      row.number === "11.1"
+        ? {
+            ...row,
+            programmes: [
+              at("Tail End", -30, 1),
+              at("Eternally Yours", 1, 31),
+              at("Ghosts", 31, 200),
+              at("Filler", 200, 202),
+              at("Late Show", 202, 240),
+            ],
+          }
+        : row,
+    ),
+  };
+  const shortSheet = (changes: Partial<GuideSheetProps> = {}) =>
+    sheet({ guide: { day: 0, window }, ...changes });
+
+  it("is not drawn, and what follows is drawn whole at its own time", () => {
+    shortSheet();
+    const titles = within(row("11.1 WPBT"))
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label")?.split(",")[0]);
+    expect(titles).toEqual(["Eternally Yours", "Ghosts", "Late Show"]);
+    expect(place(programme("Eternally Yours"))).toEqual({
+      start: 1 / 30,
+      span: 1,
+    });
+    expect(place(programme("Ghosts")).start).toBeCloseTo(31 / 30);
+  });
+
+  it("is never where the keyboard goes", () => {
+    shortSheet({ current: "11.1" });
+    expect(programme("Eternally Yours")).toHaveFocus();
+    press("Home");
+    expect(programme("Eternally Yours")).toHaveFocus();
+    press("End");
+    press("ArrowLeft");
+    expect(focused()).toMatch(/^Ghosts, /);
+  });
+
+  it("is drawn while it is on, so that its channel can be chosen", async () => {
+    // At 8:30 PM the minute that is left is what is on.
+    const { props } = shortSheet({ current: "11.1", now: from });
+    const tail = programme("Tail End");
+    expect(tail).toHaveFocus();
+    expect(tail).toHaveAttribute("aria-current", "true");
+    expect(place(tail)).toEqual({ start: 0, span: 1 / 30 });
+    await userEvent.click(tail);
+    expect(props.actions.tune).toHaveBeenCalledWith("11.1");
+  });
+});
+
 describe("a channel with no guide data", () => {
   it("has its row, with no programmes in it", () => {
     sheet(fullLineup);
