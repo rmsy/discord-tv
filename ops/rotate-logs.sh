@@ -12,8 +12,8 @@
 # of their file, so they carry on from the new, empty end. A line written
 # between the copy and the emptying is lost.
 #
-# Caddy rolls caddy.log by itself (ops/Caddyfile), so that one is not listed
-# in the service file.
+# Caddy rolls caddy.log by itself (ops/Caddyfile), and ops/update.sh runs
+# this on update.log at each check, so neither is listed in the service file.
 set -u
 
 max_bytes=${MAX_BYTES:-10485760}

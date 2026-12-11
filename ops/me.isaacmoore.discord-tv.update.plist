@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  An example launchd service for Isaac to install himself (docs/deploy.md).
+  Nothing in the repo installs or runs it.
+
+  Every 5 minutes it runs ops/update.sh, which moves the checkout to the
+  newest commit of main that passed CI and restarts the home server when
+  nobody is watching (D34). It only asks GitHub and the home server, and
+  needs no GitHub credentials.
+
+  Placeholders: YOUR_USER, the folders that follow it, and in the PATH the
+  folders that hold node (npx comes with it) and git. Step 4 of the install
+  fills them all.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>me.isaacmoore.discord-tv.update</string>
+
+	<!-- Not root: it stops the server, which runs as you, and launchd starts
+	     it again. -->
+	<key>UserName</key>
+	<string>YOUR_USER</string>
+
+	<!-- The script, the server's settings and log, and its own log. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/YOUR_USER/discord-tv/ops/update.sh</string>
+		<string>/Users/YOUR_USER/.config/discord-tv/env</string>
+		<string>/Users/YOUR_USER/Library/Logs/discord-tv/server.log</string>
+		<string>/Users/YOUR_USER/Library/Logs/discord-tv/update.log</string>
+	</array>
+
+	<!-- The same node as the server's service. lsof is in /usr/sbin. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>NODE_DIR:GIT_DIR:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>HOME</key>
+		<string>/Users/YOUR_USER</string>
+	</dict>
+
+	<!--
+	  At boot, then every 5 minutes: 12 of the 60 asks an hour GitHub allows
+	  without credentials.
+	-->
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StartInterval</key>
+	<integer>300</integer>
+
+	<key>ProcessType</key>
+	<string>Background</string>
+</dict>
+</plist>

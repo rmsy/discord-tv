@@ -23,7 +23,7 @@ These are yours, and there are no steps for them here:
 | Your Caddyfile                    | `/Users/YOUR_USER/.config/discord-tv/Caddyfile`           |
 | The logs                          | `/Users/YOUR_USER/Library/Logs/discord-tv/`               |
 | The streams' files, while playing | `/Users/YOUR_USER/Library/Caches/discord-tv/hls`          |
-| The three services                | `/Library/LaunchDaemons/me.isaacmoore.discord-tv.*.plist` |
+| The four services                 | `/Library/LaunchDaemons/me.isaacmoore.discord-tv.*.plist` |
 
 The settings and the Caddyfile live outside the repo, so an update never touches them and nothing private can be committed.
 
@@ -32,8 +32,9 @@ The settings and the Caddyfile live outside the repo, so an update never touches
 | `server` | Runs `ops/start-server.sh`: clears what a crash left, then the home server. |
 | `caddy`  | Runs Caddy with your Caddyfile: HTTPS in front of the home server (D20).    |
 | `logs`   | Runs `ops/rotate-logs.sh` once an hour.                                     |
+| `update` | Runs `ops/update.sh` every 5 minutes: updates the server ("Updates").       |
 
-All three start when the Mac starts. `server` and `caddy` start again whenever they exit. They run as you, not as root.
+All four start when the Mac starts. `server` and `caddy` start again whenever they exit. They run as you, not as root.
 
 ## Install
 
@@ -92,22 +93,23 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
    case $node_bin in */shims/* | */.volta/* | *fnm_multishells*) node_bin=$(node -p process.execPath) ;; esac
    node_dir=$(dirname "$node_bin")
    ffmpeg_dir=$(dirname "$(command -v ffmpeg)")
+   git_dir=$(dirname "$(command -v git)")
    caddy_bin=$(command -v caddy)
-   printf '%s\n' "$node_dir" "$ffmpeg_dir" "$caddy_bin"
+   printf '%s\n' "$node_dir" "$ffmpeg_dir" "$git_dir" "$caddy_bin"
    ```
 
-   It should print two folders and the full path of `caddy`. If one is `.` or empty, go back to step 1. If Caddy is one you built for the DNS challenge ("The DNS challenge" below), set `caddy_bin` to its full path instead.
+   It should print three folders and the full path of `caddy`. If one is `.` or empty, go back to step 1. If Caddy is one you built for the DNS challenge ("The DNS challenge" below), set `caddy_bin` to its full path instead.
 
-   The service runs these very files. Where `node` is a version manager's shim, the `case` line takes the Node binary the shim runs, because a shim picks its version from settings a service does not see the way your shell does. So after you install a different Node, or remove that one, do this step again for `server`. A path with `shims` in it must not be printed: install ffmpeg or Caddy with Homebrew instead.
+   The service runs these very files. Where `node` is a version manager's shim, the `case` line takes the Node binary the shim runs, because a shim picks its version from settings a service does not see the way your shell does. So after you install a different Node, or remove that one, do this step again for `server` and `update`. A path with `shims` in it must not be printed: install ffmpeg, git or Caddy with Homebrew instead.
 
-   Then install the services. Each is stopped first if it is running, so the same lines install a service again: to do one alone, put its name in place of `server caddy logs`.
+   Then install the services. Each is stopped first if it is running, so the same lines install a service again: to do one alone, put its name in place of `server caddy logs update`. To install all but the updater, leave `update` out ("Updates" below).
 
    ```sh
    touch ~/Library/Logs/discord-tv/caddy-start.log ~/Library/Logs/discord-tv/rotate.log
-   for service in server caddy logs; do
+   for service in server caddy logs update; do
      plist=me.isaacmoore.discord-tv.$service.plist
      sed -e "s|YOUR_USER|$USER|g" -e "s|NODE_DIR|${node_dir:?find the tools first}|g" \
-       -e "s|FFMPEG_DIR|${ffmpeg_dir:?}|g" -e "s|CADDY_PATH|${caddy_bin:?}|g" \
+       -e "s|FFMPEG_DIR|${ffmpeg_dir:?}|g" -e "s|GIT_DIR|${git_dir:?}|g" -e "s|CADDY_PATH|${caddy_bin:?}|g" \
        "ops/$plist" >"/tmp/$plist" || break
      sudo launchctl bootout "system/me.isaacmoore.discord-tv.$service" 2>/dev/null
      sudo cp "/tmp/$plist" /Library/LaunchDaemons/
@@ -115,10 +117,11 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
    done
    ```
 
-5. **Look.** The last line of the server's log should be a `listening` event.
+5. **Look.** The last line of the server's log should be a `listening` event, and the updater's log should say what it found.
 
    ```sh
    tail ~/Library/Logs/discord-tv/server.log
+   tail ~/Library/Logs/discord-tv/update.log
    ```
 
 6. **Set up the site's deploys.** The workflow "Deploy the site" (`.github/workflows/deploy.yml`) deploys the site to `tv.isaacmoore.me` by itself ("The site" under "Update" below). Its two settings are in `site/wrangler.jsonc`. It needs two things from you, once:
@@ -222,23 +225,50 @@ Caddy's own log does hold the address of a request that failed. The example keep
 
 Restarting, stopping and starting the services, reading the logs and changing the passcode are in `docs/runbook.md`. This section is about changing what is installed.
 
-Every `launchctl` line needs `sudo`. The services are named `system/me.isaacmoore.discord-tv.server`, `…caddy` and `…logs`.
+Every `launchctl` line needs `sudo`. The services are named `system/me.isaacmoore.discord-tv.server`, `…caddy`, `…logs` and `…update`.
 
-### Update
+### Updates
+
+The `update` service keeps the home server on the newest commit of main whose CI passed (D34). Every 5 minutes `ops/update.sh`:
+
+1. asks GitHub which commit that is, without signing in. GitHub allows 60 such asks an hour, and it makes 12;
+2. asks the home server how many are watching, the way a page does, which counts as no viewer and starts no channel. If anyone is watching, or the server does not answer, it waits for the next run;
+3. moves `~/discord-tv` to that commit and runs `pnpm install --frozen-lockfile`, with the pnpm that `package.json` names;
+4. asks again. If someone started watching meanwhile, it moves the checkout back and tries at a later run;
+5. stops the home server, which launchd starts again on the new code, and waits up to a minute for `listening` in `server.log`. If it does not come, it goes back to the commit before, installs and restarts again. It does the same when the install fails. A commit that fails is tried again at later runs, 3 times in all, because a device that does not answer for a minute stops a good commit too.
+
+It changes nothing, and says why in `update.log`, when:
+
+- a file you copy by hand changed: a service file or `Caddyfile` or `discord-tv.env.example` in `ops/`, or the Node version in `.tool-versions`. Update by hand, below;
+- the checkout is ahead of that commit, as when you moved it yourself, or is not on main;
+- the checkout has changes of its own (`git status` lists them);
+- that commit already failed 3 times.
+
+To update without waiting for nobody to be watching, update by hand. Everyone watching loses the picture for up to about 30 seconds. To turn the updater off until you turn it on again, and back on:
+
+```sh
+sudo launchctl bootout system/me.isaacmoore.discord-tv.update
+sudo launchctl bootstrap system /Library/LaunchDaemons/me.isaacmoore.discord-tv.update.plist
+```
+
+### Update by hand
 
 ```sh
 cd ~/discord-tv
 before=$(git rev-parse HEAD)
 git pull
 pnpm install --frozen-lockfile
-git diff "$before" HEAD -- ops/
+git diff "$before" HEAD -- ops/ .tool-versions
 sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.server
 ```
 
-The `git diff` line shows whether an example in `ops/` changed. If it did, carry the change into your own copy:
+The `git diff` line shows whether an example in `ops/`, or the Node version, changed. If one did, carry the change into your own copy:
 
 - `discord-tv.env.example` or `Caddyfile`: edit your copy in `~/.config/discord-tv/`, then restart that service (`docs/runbook.md`).
 - A service file: install it again with install step 4, both blocks, with only that service's name in the loop. This replaces the installed copy, so repeat any change you made to it ("Change a service file" below).
+- The Node version in `.tool-versions`: install it as in install step 1, then do step 4 again for `server` and `update`.
+
+Once the checkout is on that commit, the updater carries on by itself from there.
 
 #### The site
 
@@ -261,7 +291,7 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/me.isaacmoore.discord-tv.
 ### Remove
 
 ```sh
-for service in server caddy logs; do
+for service in server caddy logs update; do
   sudo launchctl bootout system/me.isaacmoore.discord-tv.$service
   sudo rm /Library/LaunchDaemons/me.isaacmoore.discord-tv.$service.plist
 done
@@ -303,9 +333,13 @@ done
   sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.caddy
   ```
 
+- **`update.log` says it could not tell who is watching**, every 5 minutes. The updater reads the passcode, `HOST` and `PORT` from the environment file and asks the home server on this Mac. It names what failed: a home server that is not running (see `server.log`), or a passcode it refused, which means the server is still running with an old one: restart it.
+- **`update.log` says it could not ask GitHub, or could not fetch.** The Mac cannot reach GitHub just then. It tries again in 5 minutes.
+- **`update.log` says `node: not found` or `git: not found`.** Check the installed file's `PATH`, as for `node` in the first item of this list, then do install step 4 again for `update`.
+- **`update.log` is empty or missing.** launchd could not run the script. `sudo launchctl print system/me.isaacmoore.discord-tv.update` shows its last exit code. Check the paths in the installed service file.
 - **`caddy-start.log` shows any other error.** Caddy could not read your Caddyfile. `caddy validate` says where.
 - **`caddy.log` shows the certificate failing.** The challenge cannot get through: see "The outside port and the certificate".
 
 ## Checking these files
 
-`ops/validate.sh` checks the Caddyfile with a real Caddy, the service files, the two scripts, that install steps 2 to 4 fill every placeholder in the examples, and that every setting is listed here and in the example. Run it on the dev Mac or in the cloud, never on the server Mac. It needs Caddy on the `PATH`, or named with `CADDY=`.
+`ops/validate.sh` checks the Caddyfile with a real Caddy, the service files, the three scripts, the updater against a scratch repository and stand-ins for GitHub and the home server, that install steps 2 to 4 fill every placeholder in the examples, and that every setting is listed here and in the example. Run it on the dev Mac or in the cloud, never on the server Mac. It needs Caddy on the `PATH`, or named with `CADDY=`.

@@ -93,7 +93,7 @@ size_of() {
 # The scripts parse
 # ---------------------------------------------------------------------------
 
-for script in start-server.sh rotate-logs.sh validate.sh; do
+for script in start-server.sh rotate-logs.sh update.sh validate.sh; do
 	sh -n "$ops/$script" || fail "$script does not parse"
 	[ -x "$ops/$script" ] || fail "$script is not executable"
 done
@@ -337,6 +337,282 @@ wait_for 20 stopped "$server_pid" || fail "the server did not stop on SIGTERM"
 grep -q '"event":"stopping"' "$server_log" || fail "the server was stopped without being told"
 kill "$fake_pid"
 ok "start-server.sh refuses a placeholder or an HLS_DIR it cannot make, clears what a crash left, starts the server on 127.0.0.1 only, and SIGTERM stops it"
+
+# ---------------------------------------------------------------------------
+# update.sh, against a scratch repository and stand-ins
+# ---------------------------------------------------------------------------
+
+# GitHub is a bare repository and a stand-in for its API, launchd a loop
+# that starts the server again whenever it exits, and the home server a
+# stand-in kept in the scratch repository, so that a commit can break it.
+# npx is a stand-in that writes down each install.
+command -v lsof >/dev/null 2>&1 || fail "update.sh needs lsof, and there is none here"
+up=$tmp/update
+mkdir -p "$up/bin" "$up/logs"
+export GIT_AUTHOR_NAME=validate GIT_AUTHOR_EMAIL=validate@example.com \
+	GIT_COMMITTER_NAME=validate GIT_COMMITTER_EMAIL=validate@example.com
+git init -q --bare "$up/origin.git"
+git -C "$up/origin.git" symbolic-ref HEAD refs/heads/main
+git clone -q "$up/origin.git" "$up/dev" 2>/dev/null
+git -C "$up/dev" checkout -q -b main
+mkdir "$up/dev/ops"
+cp "$ops/update.sh" "$ops/rotate-logs.sh" "$up/dev/ops/"
+echo '{ "packageManager": "pnpm@11.28.8+sha512.0" }' >"$up/dev/package.json"
+echo "nodejs 22.23.2" >"$up/dev/.tool-versions"
+echo "example" >"$up/dev/ops/Caddyfile"
+# server.cjs VERSION: the stand-in, which says VERSION when it is listening.
+stand_in() {
+	cat <<STANDIN
+const fs = require("node:fs");
+const http = require("node:http");
+const watching = "$up/watching.json";
+const server = http.createServer((request, response) => {
+  const expected = "Bearer " + encodeURIComponent(process.env.PASSCODE);
+  if (request.url !== "/events" || request.headers.authorization !== expected) {
+    response.writeHead(401);
+    return response.end();
+  }
+  response.writeHead(200, { "Content-Type": "text/event-stream" });
+  const viewers = fs.readFileSync(watching, "utf8").trim();
+  response.write('data: {"type":"snapshot","viewers":' + viewers + ',"availability":{"anyChannel":true}}\n\n');
+});
+server.listen(Number(process.env.PORT), "127.0.0.1", () =>
+  console.log(JSON.stringify({ event: "listening", version: "$1" })));
+process.on("SIGTERM", () => {
+  console.log(JSON.stringify({ event: "stopping" }));
+  process.exit(0);
+});
+// Gone with the check's temporary folder.
+setInterval(() => fs.existsSync(watching) || process.exit(0), 500);
+STANDIN
+}
+# commit VERSION [broken]: the scratch repository with the stand-in at
+# VERSION, or one that exits at once, on main as "GitHub" has it. Prints the
+# commit.
+commit() {
+	if [ $# -eq 2 ]; then
+		echo "process.exit(1);" >"$up/dev/server.cjs"
+	else
+		stand_in "$1" >"$up/dev/server.cjs"
+	fi
+	git -C "$up/dev" add -A
+	git -C "$up/dev" commit -q -m "$1"
+	git -C "$up/dev" push -q origin main 2>/dev/null
+	git -C "$up/dev" rev-parse HEAD
+}
+# passes COMMIT: "GitHub" says CI passed on COMMIT last.
+passes() {
+	printf '{"workflow_runs":[{"head_sha":"%s","head_branch":"main","event":"push","conclusion":"success"}]}' "$1" >"$up/runs.json"
+}
+watching() {
+	echo "$1" >"$up/watching.json"
+}
+# installed N: the commits of the last N installs.
+installed() {
+	tail -n "$1" "$up/installs" | cut -d' ' -f1 | paste -s -d ' ' -
+}
+v1=$(commit 1)
+git clone -q "$up/origin.git" "$up/home" 2>/dev/null
+passes "$v1"
+watching '{}'
+
+cat >"$up/bin/npx" <<NPX
+#!/bin/sh
+echo "\$(git rev-parse HEAD) \$*" >>"$up/installs"
+# The install of the commit named here fails.
+[ "\$(git rev-parse HEAD)" != "\$(cat "$up/install-fails" 2>/dev/null)" ] || exit 1
+# Someone starts watching while it installs.
+[ ! -e "$up/watch-during-install" ] || cat "$up/watch-during-install" >"$up/watching.json"
+NPX
+chmod +x "$up/bin/npx"
+
+cat >"$up/github.cjs" <<'GITHUB'
+const fs = require("node:fs");
+const http = require("node:http");
+const [runs] = process.argv.slice(2);
+const server = http.createServer((request, response) => {
+  const asked = "/repos/rmsy/discord-tv/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1";
+  if (request.url !== asked || request.headers.authorization) {
+    response.writeHead(404);
+    return response.end();
+  }
+  response.end(fs.readFileSync(runs));
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+GITHUB
+node "$up/github.cjs" "$up/runs.json" >"$up/github.port" &
+pids="$pids $!"
+wait_for 20 test -s "$up/github.port" || fail "the stand-in for GitHub's API did not start"
+
+# Quoted the way a passcode with a # or a space must be.
+update_passcode="update # passcode $$"
+cat >"$up/env" <<SETTINGS
+PASSCODE='$update_passcode'
+PORT=$(free_port)
+SETTINGS
+(
+	while [ -d "$up" ]; do
+		# Whatever it exits with, as KeepAlive does.
+		(cd "$up/home" && exec node --env-file="$up/env" server.cjs) >>"$up/logs/server.log" 2>&1 || true
+		sleep 0.2
+	done
+) &
+pids="$pids $!"
+listens() {
+	grep -c '"event":"listening"' "$up/logs/server.log"
+}
+running() {
+	grep '"event":"listening"' "$up/logs/server.log" | tail -n 1 | grep -q "\"version\":\"$1\""
+}
+wait_for 30 running 1 || fail "the stand-in for the home server did not start"
+
+update_ran=0
+update() {
+	update_ran=$((update_ran + 1))
+	PATH="$up/bin:$PATH" UPDATE_GITHUB_API="http://127.0.0.1:$(cat "$up/github.port")" UPDATE_WAIT_SECONDS=5 \
+		"$up/home/ops/update.sh" "$up/env" "$up/logs/server.log" "$up/logs/update.log" || true
+	said=$(tail -n 1 "$up/logs/update.log")
+}
+at() {
+	[ "$(git -C "$up/home" rev-parse HEAD)" = "$1" ]
+}
+# expect WHAT CONDITION...: fails with the updater's last line unless.
+expect() {
+	what=$1
+	shift
+	"$@" || fail "update.sh, run $update_ran, $what. It said: $said"
+}
+said_has() {
+	echo "$said" | grep -qF "$1"
+}
+
+update
+expect "did not say it was up to date" said_has "up to date at"
+
+v2=$(commit 2)
+passes "$v2"
+watching '{"7.1":2,"11.1":1}'
+update
+expect "updated while 3 were watching" at "$v1"
+expect "did not say 3 were watching" said_has "3 watching"
+[ ! -e "$up/installs" ] || fail "update.sh installed while someone was watching"
+
+watching '{}'
+listened=$(listens)
+update
+expect "did not update when nobody was watching" at "$v2"
+expect "did not say it updated" said_has "updated from"
+grep -qx "$v2 --yes pnpm@11.28.8 install --frozen-lockfile --config.confirm-modules-purge=false" "$up/installs" ||
+	fail "update.sh did not install with the pnpm package.json names, at the new commit: $(cat "$up/installs")"
+expect "did not restart the server on the new commit" running 2
+[ "$(listens)" -eq $((listened + 1)) ] || fail "update.sh restarted the server more than once"
+
+passes "$v1"
+update
+expect "moved back to an older commit" at "$v2"
+expect "did not say the checkout is ahead" said_has "is ahead of"
+
+# A change to what Isaac copies by hand, even a new service file, is his.
+echo "nodejs 24.0.0" >"$up/dev/.tool-versions"
+v3=$(commit 3)
+passes "$v3"
+# A commit of the checkout's own, then a change of its own.
+echo "mine" >"$up/home/mine"
+git -C "$up/home" add mine
+git -C "$up/home" commit -q -m mine
+update
+expect "moved a checkout that is not on main" said_has "commits that are not on main"
+git -C "$up/home" reset -q --hard "$v2"
+git -C "$up/home" checkout -q -b other
+update
+expect "moved a branch other than main" said_has "not on the branch main"
+git -C "$up/home" checkout -q main
+echo "# mine" >>"$up/home/ops/Caddyfile"
+update
+expect "moved a checkout with changes of its own" said_has "has changes of its own"
+git -C "$up/home" checkout -q ops/Caddyfile
+update
+expect "updated past a new Node version" at "$v2"
+expect "did not name .tool-versions" said_has ".tool-versions (Node)"
+git -C "$up/home" merge -q --ff-only "$v3"
+echo "changed" >"$up/dev/ops/Caddyfile"
+echo "<plist/>" >"$up/dev/ops/me.isaacmoore.discord-tv.new.plist"
+echo "# changed" >>"$up/dev/ops/rotate-logs.sh"
+v4=$(commit 4)
+passes "$v4"
+update
+expect "updated past changes to files copied by hand" at "$v3"
+expect "did not name each file copied by hand, and only those" \
+	said_has "by hand: ops/Caddyfile ops/me.isaacmoore.discord-tv.new.plist. Update"
+git -C "$up/home" merge -q --ff-only "$v4"
+
+# Someone starts watching while it installs: the checkout goes back, and
+# the update waits for a run when nobody is.
+v5=$(commit 5)
+passes "$v5"
+watching '{}'
+echo '{"7.1":1}' >"$up/watch-during-install"
+listened=$(listens)
+update
+rm "$up/watch-during-install"
+expect "did not say someone started watching" said_has "1 watching after installing"
+expect "kept the checkout on a commit the server does not run" at "$v4"
+[ "$(installed 2)" = "$v5 $v4" ] || fail "update.sh did not install the commit before again: $(cat "$up/installs")"
+[ "$(listens)" -eq "$listened" ] || fail "update.sh restarted the server while someone was watching"
+update
+expect "updated while someone was still watching" said_has "1 watching before updating"
+watching '{}'
+update
+expect "did not update once nobody was watching" running 5
+expect "did not say it updated after waiting" said_has "updated from $(echo "$v4" | cut -c1-12) to"
+
+# A commit whose server never says listening: back to the one before, each
+# time, until it has failed 3 times.
+v6=$(commit 6 broken)
+passes "$v6"
+for try in 1 2 3; do
+	update
+	expect "did not go back to the commit before" at "$v5"
+	expect "did not say it is back" said_has "and listening"
+	expect "did not restart the server on the commit before" running 5
+	[ "$(installed 2)" = "$v6 $v5" ] || fail "update.sh did not install the commit before again: $(cat "$up/installs")"
+done
+for told in "tried again later (1 of 3)" "tried again later (2 of 3)" "not tried again until a newer commit passes"; do
+	grep -qF "did not say listening within 5 seconds. Going back to $(echo "$v5" | cut -c1-12); $(echo "$v6" | cut -c1-12) is $told" "$up/logs/update.log" ||
+		fail "update.sh did not say, as it went back, that $v6 is $told"
+done
+update
+expect "tried a commit a fourth time" at "$v5"
+expect "did not say why it stays" said_has "failed 3 times"
+
+# A commit whose install fails: back to the one before, and tried again.
+v7=$(commit 7)
+passes "$v7"
+echo "$v7" >"$up/install-fails"
+update
+rm "$up/install-fails"
+expect "did not go back after a failed install" at "$v5"
+expect "did not say the install failed" said_has "could not be installed"
+update
+expect "did not try again after a failed install" running 7
+
+# A run that finds another going does nothing; one left from a power cut is
+# taken over.
+sh -c 'sleep 30; :' update.sh >/dev/null 2>&1 &
+holder=$!
+pids="$pids $holder"
+ln -s "$holder" "$up/home/.git/discord-tv-update/lock"
+update
+expect "did not leave a run still going alone" said_has "is still going"
+pkill -P "$holder" || true
+wait "$holder" || true
+update
+expect "did not take over a lock left behind" said_has "up to date"
+
+if grep -nF "$update_passcode" "$up/logs/update.log"; then
+	fail "update.sh wrote the passcode to its log"
+fi
+ok "update.sh updates only when nobody is watching, only forward, never over changes or past a file copied by hand, goes back when an install fails or the server does not come back, and waits for a run still going"
 
 # ---------------------------------------------------------------------------
 # The Caddyfile
