@@ -16,7 +16,8 @@
     "HOME_SERVER_URL": "http://localhost:8080",
   },
   "env": {
-    // Only `pnpm deploy` builds this one.
+    // Only the site's `deploy` script builds this one, and only
+    // .github/workflows/deploy.yml runs it, once CI passes on main.
     "production": {
       "name": "discord-tv",
       "routes": [{ "pattern": "tv.isaacmoore.me", "custom_domain": true }],
