@@ -9,7 +9,7 @@ A website where a few friends watch over-the-air TV from Isaac's HDHomeRun at ho
 
 ## Development only
 
-This project only develops the application. Isaac deploys it to the server Mac himself. Never run anything on the server Mac, and never deploy, or set up or test the router, the port forward, DNS, Caddy on the server, or keeping the Mac awake. Development and checks on real hardware happen on Isaac's dev Mac or in the cloud. Writing deployment notes and example files for Isaac (`docs/deploy.md`, `docs/runbook.md`, `ops/`) is fine; running them is not.
+This project only develops the application. Once CI passes on main, the site deploys itself from GitHub Actions and an updater Isaac installs on the server Mac moves the home server to that commit when nobody is watching (D34). Setting those up and running them is Isaac's. Never run anything on the server Mac, never deploy, start or re-run a deploy, and never set up or test the router, the port forward, DNS, Caddy on the server, or keeping the Mac awake. Development and checks on real hardware happen on Isaac's dev Mac or in the cloud. Writing deployment notes and example files for Isaac (`docs/deploy.md`, `docs/runbook.md`, `ops/`), and the deploy workflow and the updater when a ticket owns them, is fine; running them is not.
 
 ## Personal setup only
 
@@ -94,7 +94,8 @@ Subject in the imperative, no prefix, saying what changed. Body in plain prose s
 Never run anything that changes state outside your worktree, except what is listed under "Allowed". That includes:
 
 - pushing to `main`, plain `--force` pushing, or merging a pull request
-- `pnpm deploy` / `wrangler deploy`
+- `pnpm deploy` in any form (`--help` included, which runs the deploy script) or `wrangler deploy`
+- starting, re-running or cancelling the deploy workflow, or changing the `production` environment, its secrets or the repository's rulesets
 - `wrangler secret put`, or creating, changing or deleting any Cloudflare resource or DNS record
 - running anything on the server Mac
 - changing anything on the router or the HDHomeRun
@@ -108,4 +109,4 @@ Allowed:
 - `pnpm issue:start <n>` for the issue you are working on.
 - In a check ticket, reading from the HDHomeRun and tuning its channels.
 
-When one of the forbidden actions is needed, stop and give Isaac the exact command or step. Deployment and anything on the server Mac are never needed by a ticket: they are Isaac's alone.
+When one of the forbidden actions is needed, stop and give Isaac the exact command or step. Deploying, starting a deploy and anything on the server Mac are never needed by a ticket: they are Isaac's alone. A merge to main deploys once CI passes, which is one more reason merging is his.

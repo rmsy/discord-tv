@@ -114,4 +114,4 @@ No test touches the real HDHomeRun, a broadcast recording or Silicondust's serve
 
 ## Deploy
 
-Isaac deploys by hand, from `docs/deploy.md`. Nothing in this repository deploys anything.
+Once CI passes on main, the site deploys by itself and the home server updates itself when nobody is watching (D34 in `docs/requirements.md`). Isaac sets both up from `docs/deploy.md`.
