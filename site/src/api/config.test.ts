@@ -4,6 +4,7 @@ import {
   loadSiteConfig,
   reloadedWithNothingOn,
   reloadSite,
+  shouldReloadFor,
   SITE_VERSION_HEADER,
 } from "./config";
 import type { Fetch } from "./request";
@@ -65,6 +66,67 @@ test.each([
   expect(await loadSiteConfig({ fetch })).toBeNull();
 });
 
+describe("whether to reload for the build /config names", () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  test("reloads for a build this page is not", () => {
+    vi.stubEnv("SITE_BUILD", "this-build");
+
+    expect(shouldReloadFor("next-build")).toBe(true);
+    expect(shouldReloadFor("this-build")).toBe(false);
+  });
+
+  test("reloads a tab once for each build, while two are out at once", () => {
+    vi.stubEnv("SITE_BUILD", "this-build");
+    reloadSite({ nothingOn: false, siteVersion: "next-build" }, vi.fn());
+
+    // The reload was served this build again.
+    expect(shouldReloadFor("next-build")).toBe(false);
+    expect(shouldReloadFor("build-after")).toBe(true);
+
+    // The one served instead reloads once for this build.
+    vi.stubEnv("SITE_BUILD", "next-build");
+    expect(shouldReloadFor("this-build")).toBe(true);
+    reloadSite({ nothingOn: false, siteVersion: "this-build" }, vi.fn());
+    expect(shouldReloadFor("this-build")).toBe(false);
+    expect(shouldReloadFor("next-build")).toBe(false);
+  });
+
+  test("keeps the last 10 builds it reloaded for", () => {
+    vi.stubEnv("SITE_BUILD", "this-build");
+    for (let n = 1; n <= 11; n += 1) {
+      reloadSite({ nothingOn: false, siteVersion: `build-${n}` }, vi.fn());
+    }
+
+    expect(shouldReloadFor("build-1")).toBe(true);
+    expect(shouldReloadFor("build-2")).toBe(false);
+    expect(shouldReloadFor("build-11")).toBe(false);
+  });
+
+  test("reloads every time in a tab that refuses storage", () => {
+    vi.stubEnv("SITE_BUILD", "this-build");
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Refused", "SecurityError");
+    });
+
+    expect(shouldReloadFor("next-build")).toBe(true);
+  });
+
+  test.each([
+    ["/config names none", "this-build", undefined],
+    ["/config names an empty one", "this-build", ""],
+    ["the page does not know its own", undefined, "next-build"],
+  ])("does not reload when %s", (_what, build, siteVersion) => {
+    vi.stubEnv("SITE_BUILD", build);
+
+    expect(shouldReloadFor(siteVersion)).toBe(false);
+  });
+});
+
 describe("reloading for a newer site", () => {
   const reload = vi.fn();
   beforeEach(() => {
@@ -74,7 +136,7 @@ describe("reloading for a newer site", () => {
   afterEach(() => vi.restoreAllMocks());
 
   test("a page that had nothing on finds so once, after it loads again", () => {
-    reloadSite({ nothingOn: true }, reload);
+    reloadSite({ nothingOn: true, siteVersion: "next-build" }, reload);
 
     expect(reload).toHaveBeenCalledOnce();
 
@@ -83,7 +145,7 @@ describe("reloading for a newer site", () => {
   });
 
   test("a page that was shut out loads again as a new one", () => {
-    reloadSite({ nothingOn: false }, reload);
+    reloadSite({ nothingOn: false, siteVersion: "next-build" }, reload);
 
     expect(reload).toHaveBeenCalledOnce();
 
@@ -95,7 +157,7 @@ describe("reloading for a newer site", () => {
       throw new DOMException("Refused", "QuotaExceededError");
     });
 
-    reloadSite({ nothingOn: true }, reload);
+    reloadSite({ nothingOn: true, siteVersion: "next-build" }, reload);
 
     expect(reload).toHaveBeenCalledOnce();
     expect(reloadedWithNothingOn()).toBe(false);

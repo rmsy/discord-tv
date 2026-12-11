@@ -28,6 +28,7 @@ import {
   onInteraction,
   reloadedWithNothingOn,
   reloadSite,
+  shouldReloadFor,
   startHeartbeat,
   takePasscode,
   type EventStream,
@@ -365,12 +366,10 @@ function createPlayer() {
   let steadySince: Timestamp | null = null;
   let checking: Promise<Live["access"]> | null = null;
   /**
-   * The version of the site this page runs, as `/config` first named it. It
-   * outlasts a run of the page: the code does not change until it reloads.
+   * The build of the site `/config` named, other than this page's: the page
+   * reloads for it once it is quiet. Null until then.
    */
-  let siteVersion: string | undefined;
-  /** `/config` has since named another: the page reloads once it is quiet. */
-  let newerSite = false;
+  let newerSite: string | null = null;
   /** The page loaded again with nothing on, and starts with nothing on. */
   let reopenedWithNothingOn = false;
   /** When the viewer last pressed, clicked, scrolled or typed. */
@@ -716,10 +715,8 @@ function createPlayer() {
   }
 
   function noteSiteVersion(version: string | undefined) {
-    if (version === undefined) return;
-    siteVersion ??= version;
-    if (version === siteVersion) return;
-    newerSite = true;
+    if (!shouldReloadFor(version)) return;
+    newerSite = version;
     reloadWhenQuiet();
   }
 
@@ -746,11 +743,12 @@ function createPlayer() {
     // through nothing on on its way to asking for the next.
     queueMicrotask(() => {
       if (signal.aborted || !newerSite || !quiet()) return;
-      newerSite = false;
+      const siteVersion = newerSite;
+      newerSite = null;
       // A page let in, or one the viewer stopped, comes back with nothing
       // on, rather than starting the last channel as a new page does. One
       // shut out before that starts it once back.
-      reloadSite({ nothingOn: live.access === "granted" || left });
+      reloadSite({ nothingOn: live.access === "granted" || left, siteVersion });
     });
   }
 
