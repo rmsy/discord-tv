@@ -25,8 +25,9 @@ import {
   halfHours,
   hasCell,
   isMoveKey,
-  isOnNow,
   moveFrom,
+  onNowIn,
+  readyFor,
   place,
   sameCell,
   slotsFrom,
@@ -115,8 +116,9 @@ function goTo(view: HTMLElement | null, button: HTMLElement | null) {
 /**
  * One window of the guide: a row for each channel under a time axis, with
  * every programme a button as wide as it is long. A programme with only a
- * minute or two in the window is left out, as it would be too thin to show,
- * unless it is on now.
+ * minute or two in the window is left out, as it would be too thin to show.
+ * While what is on now is left out, the programme drawn after it chooses
+ * the channel.
  * It scrolls both ways, and the channel names and the times stay in view.
  *
  * To the keyboard it is one stop. The arrow keys, Home and End move over the
@@ -130,12 +132,9 @@ export function GuideGrid({
   now,
   onTune,
 }: GuideGridProps) {
-  // The keyboard moves over what is drawn, and nothing else. Only a row
-  // that leaves something out is drawn again as the clock moves.
-  const rows = useMemo(
-    () => drawn(listed, from, to, now),
-    [listed, from, to, now],
-  );
+  // The keyboard moves over what is drawn, and nothing else.
+  const shown = useMemo(() => drawn(listed, from, to), [listed, from, to]);
+  const rows = readyFor(listed, shown, now);
   const scroller = useRef<HTMLDivElement>(null);
   /** The cell the keyboard last went to, while the guide still holds it. */
   const [visited, setVisited] = useState<Cell | null>(null);
@@ -264,20 +263,17 @@ export function GuideGrid({
           </div>
         </div>
 
-        {rows.map(({ number, programmes }) => (
+        {rows.map((row) => (
           <Row
-            key={number}
-            number={number}
-            name={names.get(number) ?? null}
-            programmes={programmes}
+            key={row.number}
+            number={row.number}
+            name={names.get(row.number) ?? null}
+            programmes={row.programmes}
             from={from}
             to={to}
-            onNowAt={
-              programmes.find((programme) => isOnNow(programme, now))
-                ?.startsAt ?? null
-            }
-            current={number === current}
-            stopAt={stop?.channel === number ? stop.startsAt : null}
+            onNowAt={onNowIn(row, now)?.startsAt ?? null}
+            current={row.number === current}
+            stopAt={stop?.channel === row.number ? stop.startsAt : null}
           />
         ))}
 
