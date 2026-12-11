@@ -50,11 +50,15 @@ test("plays the home server's stream muted, with the passcode on every request",
       muted: video.muted,
       width: video.videoWidth,
       inPage: video.isConnected,
+      duration: video.duration,
     };
   });
   expect(video.muted).toBe(true);
   expect(video.inPage).toBe(true);
   expect(video.width).toBeGreaterThan(0);
+  // A stream with no end: what has Safari's picture in picture window and an
+  // iPhone's full screen player say LIVE.
+  expect(video.duration).toBe(Infinity);
   await expectPictureMoving(page);
 
   // Playlists and segments both, and each with the passcode once, written

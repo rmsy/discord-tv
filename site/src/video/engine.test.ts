@@ -211,6 +211,12 @@ test("load plays the stream on the engine's own video element", () => {
   expect(engine.state.get().playback).toBe("playing");
 });
 
+test("the stream is played as one with no end, so that Safari says LIVE", () => {
+  // The video's length itself is hls.js's and the browser's to set:
+  // e2e/videoEngine.spec.ts reads it.
+  expect(playing().hls.config.liveDurationInfinity).toBe(true);
+});
+
 test("waiting before the first picture is still loading", () => {
   const { engine } = playing();
   tell(engine.video, "waiting");
