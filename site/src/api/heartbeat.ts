@@ -11,6 +11,17 @@ import type { Failure } from "./outcome";
 const INTERACTIONS = ["keydown", "pointerdown", "pointermove"] as const;
 
 /**
+ * Heartbeats in a row that told the page nothing, after which a page that
+ * has not learned when the session stops is in the dark (`inTheDark`). It
+ * may be a page that cannot read the server's answers, and asking again
+ * each time the server stops it for idle would keep a tuner for good. Five
+ * minutes at the server's 10 second interval: longer than a restart of the
+ * server or a dropped connection usually lasts, and far shorter than the
+ * 2 hour idle time.
+ */
+export const UNREAD_LIMIT = 30;
+
+/**
  * Calls `listener` at each interaction that counts (T6), until `signal`
  * aborts. While "Still watching?" is showing, which is from `asksAt()` on
  * this browser's clock, none does: only "Keep watching" counts then.
@@ -58,6 +69,7 @@ export interface HeartbeatOptions {
   /**
    * The server no longer has the session, and the heartbeat has stopped.
    * "idle": nobody answered "Still watching?", so the page stays stopped.
+   * Also when the page cannot rule that out (`inTheDark`).
    * "lost": heartbeats were missed or the server restarted, so the page asks
    * to watch again.
    */
@@ -83,6 +95,13 @@ export interface Heartbeat {
    * whatever starts next to report.
    */
   unreported(): boolean;
+  /**
+   * True when the page cannot tell when the server stops the session for
+   * idle: it has not learned `stopsAt`, not since "Keep watching" either,
+   * and the last `UNREAD_LIMIT` heartbeats told it nothing. A session that
+   * ends then may have stopped for idle, so it is not asked for again.
+   */
+  inTheDark(): boolean;
   /** Call when the channel closes. No handler is called after this. */
   stop(): void;
 }
@@ -122,6 +141,8 @@ export function startHeartbeat({
   // Those two moments, moved onto this browser's clock.
   let asksAt = Infinity;
   let stopsAt = Infinity;
+  /** Heartbeats in a row since the last answer read, that failed. */
+  let unread = 0;
 
   /**
    * Takes the moments in an answer, unless they are the ones already taken.
@@ -165,6 +186,7 @@ export function startHeartbeat({
 
     try {
       if (outcome.ok) {
+        unread = 0;
         const receivedAt = Date.now();
         // If `keepWatching()` was pressed while this heartbeat was out, its
         // answer still has the moments the viewer just answered.
@@ -175,8 +197,9 @@ export function startHeartbeat({
         outcome.failure.error.error === "unknown_session"
       ) {
         stop();
-        onSessionEnded(Date.now() >= stopsAt ? "idle" : "lost");
+        onSessionEnded(endedBy());
       } else {
+        unread += 1;
         onFailure?.(outcome.failure);
       }
     } catch (error) {
@@ -202,6 +225,13 @@ export function startHeartbeat({
     }
   }
 
+  const inTheDark = () => stopsAt === Infinity && unread >= UNREAD_LIMIT;
+
+  /** Idle after `stopsAt`, or in the dark. Otherwise lost. */
+  function endedBy(): "idle" | "lost" {
+    return Date.now() >= stopsAt || inTheDark() ? "idle" : "lost";
+  }
+
   function stop() {
     // Also ends the heartbeat in flight and takes the listeners off.
     stopping.abort();
@@ -223,11 +253,15 @@ export function startHeartbeat({
       // to ask again.
       heard = null;
       asksAt = stopsAt = Infinity;
+      // What went unread before counts no more: the moments it would have
+      // brought are the ones the viewer just answered.
+      unread = 0;
       clearTimeout(timer);
       if (inFlight) sendAgain = true;
       else void send();
     },
     unreported: () => interacted || reporting,
+    inTheDark,
     stop,
   };
 }

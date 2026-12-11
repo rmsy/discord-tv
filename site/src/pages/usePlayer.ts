@@ -997,6 +997,9 @@ function createPlayer() {
     // A request that is on its way already answers for this.
     const underWay = () => asking !== null || againTimer !== undefined;
     if (live.access !== "granted" || channel === null || underWay()) return;
+    // The server may have stopped it for idle, and the page cannot tell, so
+    // it does not ask again (T6).
+    if (heartbeat?.inTheDark()) return leave();
 
     // A picture that played a good while had not stopped straight away.
     const steady =

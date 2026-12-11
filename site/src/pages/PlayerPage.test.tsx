@@ -1028,6 +1028,61 @@ describe("Still watching?", () => {
     expect(onAir()).toHaveTextContent(/^Live\s*9\.1 WCGO$/);
   });
 
+  /** The server hears every heartbeat, and the page cannot read one answer. */
+  function unreadable() {
+    const answer = server.client.heartbeat.getMockImplementation()!;
+    server.client.heartbeat.mockImplementation(async (request, options) => {
+      const outcome = await answer(request, options);
+      return outcome.ok ? { ok: false, failure: { kind: "offline" } } : outcome;
+    });
+  }
+
+  it("stays stopped when the home server drops a page that cannot read its heartbeat answers", async () => {
+    unreadable();
+    await watching("7.1");
+    video.engine.stop.mockClear();
+    await pass(IDLE_MS + GRACE_MS - 1000);
+    // The page never learned when to ask, and plays on.
+    expect(asking()).toBeNull();
+    expect(video.engine.stop).not.toHaveBeenCalled();
+
+    // The next heartbeat finds the session gone.
+    await pass(10_000);
+    expect(video.engine.stop).toHaveBeenCalled();
+    expect(onAir()).toBeNull();
+    expect(tuningLine()).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Channels" })).toBeVisible();
+
+    // It does not ask for the channel again by itself.
+    await pass(MINUTE);
+    expect(server.client.watch).toHaveBeenCalledOnce();
+  });
+
+  it("stays stopped when the picture stops on a page that has not read its heartbeat answers for a while", async () => {
+    unreadable();
+    await watching("7.1");
+    await pass(HOUR);
+    await video.stops("ended");
+
+    expect(tuningLine()).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Channels" })).toBeVisible();
+    await pass(MINUTE);
+    expect(server.client.watch).toHaveBeenCalledOnce();
+    expect(server.client.leave).toHaveBeenCalledWith({ sessionId });
+  });
+
+  it("asks again when the picture stops on a page that knows when its session stops, though its answers no longer read", async () => {
+    await watching("7.1");
+    await pass(HOUR);
+    unreadable();
+    await pass(MINUTE);
+    await video.stops("ended");
+
+    expect(tuningLine()).toHaveTextContent("Tuning WDTV");
+    await pass(3000);
+    expect(server.asked[0]?.request.channel).toBe("7.1");
+  });
+
   it("leaves the channel when nobody answers in 60 seconds", async () => {
     await watching("7.1");
     await pass(IDLE_MS + GRACE_MS - 1000);
