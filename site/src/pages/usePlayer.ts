@@ -26,6 +26,8 @@ import {
   createHomeServerClient,
   loadSiteConfig,
   onInteraction,
+  reloadedWithNothingOn,
+  reloadSite,
   startHeartbeat,
   takePasscode,
   type EventStream,
@@ -95,6 +97,13 @@ const ASKS_AGAIN = 2;
 /** A picture that has played this long has not stopped straight away. */
 const STEADY_AFTER_MS = 60_000;
 const HALF_HOUR_MS = 30 * 60_000;
+/** How often a page left open asks whether a newer site is out. */
+const SITE_VERSION_EVERY_MS = 60 * 60_000;
+/**
+ * How long the viewer leaves the page alone before a newer site may reload
+ * it under a menu they have open.
+ */
+const LEFT_ALONE_MS = 2 * 60_000;
 /** Who the offline screen names when the site's own settings cannot be read. */
 const SOMEONE = "whoever sent you the link";
 
@@ -355,6 +364,17 @@ function createPlayer() {
   /** When the picture that is on first moved. Null until it does. */
   let steadySince: Timestamp | null = null;
   let checking: Promise<Live["access"]> | null = null;
+  /**
+   * The version of the site this page runs, as `/config` first named it. It
+   * outlasts a run of the page: the code does not change until it reloads.
+   */
+  let siteVersion: string | undefined;
+  /** `/config` has since named another: the page reloads once it is quiet. */
+  let newerSite = false;
+  /** The page loaded again with nothing on, and starts with nothing on. */
+  let reopenedWithNothingOn = false;
+  /** When the viewer last pressed, clicked, scrolled or typed. */
+  let touchedAt = 0;
   let channelsAt = 0;
   let refreshing = false;
   /**
@@ -373,6 +393,7 @@ function createPlayer() {
   let againTimer: Timer;
   let revealTimer: Timer;
   let settleTimer: Timer;
+  let siteVersionTimer: Timer;
 
   const actions: PlayerActions = {
     tune,
@@ -458,6 +479,7 @@ function createPlayer() {
     live = { ...live, ...change, now: Date.now() };
     snapshot = snapshotOf();
     for (const listener of [...listeners]) listener();
+    reloadWhenQuiet();
   }
 
   /** Keeps a change in the browser (C3, C4) and on screen. */
@@ -471,6 +493,12 @@ function createPlayer() {
   function start(): () => void {
     lifetime = new AbortController();
     const { signal } = lifetime;
+    reopenedWithNothingOn ||= reloadedWithNothingOn();
+    if (reopenedWithNothingOn) {
+      // As it was before it reloaded: nothing on, and channels to pick from.
+      left = true;
+      update({ open: "drawer" });
+    }
     passcode = takePasscode(memory);
     // Without one there is nothing to ask the home server (A3).
     if (passcode === null) {
@@ -494,7 +522,14 @@ function createPlayer() {
     const pressed = { capture: true, signal };
     document.addEventListener("click", resume, pressed);
     document.addEventListener("keydown", resume, pressed);
+    for (const kind of ["pointerdown", "click", "keydown", "wheel"]) {
+      document.addEventListener(kind, touched, { ...pressed, passive: true });
+    }
 
+    siteVersionTimer = setInterval(
+      () => void askSiteVersion(),
+      SITE_VERSION_EVERY_MS,
+    );
     void check();
     return end;
   }
@@ -506,6 +541,7 @@ function createPlayer() {
     events = null;
     clearTimeout(tickTimer);
     clearTimeout(checkTimer);
+    clearInterval(siteVersionTimer);
     engine?.destroy();
     engine = null;
     client = null;
@@ -525,6 +561,10 @@ function createPlayer() {
   function onVisible() {
     // A tab in the background keeps poor time.
     if (document.visibilityState === "visible") tick();
+  }
+
+  function touched() {
+    touchedAt = Date.now();
   }
 
   function resume() {
@@ -551,7 +591,10 @@ function createPlayer() {
           ({ homeServerUrl } = config);
           client = createHomeServerClient({ homeServerUrl, passcode });
           update({ contactName: config.contactName });
+          noteSiteVersion(config.siteVersion);
         }
+      } else {
+        void askSiteVersion();
       }
       const outcome = await (client?.channels({ signal }) ?? unreachable);
       if (signal.aborted) return live.access;
@@ -587,6 +630,8 @@ function createPlayer() {
         },
       }) ?? null;
     if (!arrived) return;
+    // Applied: from here the page is like any other.
+    reopenedWithNothingOn = false;
     tick();
     if (left) return;
 
@@ -656,6 +701,57 @@ function createPlayer() {
     } else if (outcome.failure.kind === "private") {
       shut("private");
     }
+  }
+
+  // --- A newer site ---
+
+  /** Reads `/config` again for the version of the site that is out now. */
+  async function askSiteVersion() {
+    // Found already: the page only waits to be quiet.
+    if (newerSite) return;
+    const { signal } = lifetime;
+    const config = await loadSiteConfig();
+    // One that cannot be read leaves the page as it is.
+    if (!signal.aborted && config) noteSiteVersion(config.siteVersion);
+  }
+
+  function noteSiteVersion(version: string | undefined) {
+    if (version === undefined) return;
+    siteVersion ??= version;
+    if (version === siteVersion) return;
+    newerSite = true;
+    reloadWhenQuiet();
+  }
+
+  /**
+   * Loading the page again takes nothing from the viewer: the offline and
+   * private screens, and a page whose channel stopped or was stopped. Not
+   * while anything plays or is on its way, nor while a channel that could
+   * not be had says so, nor under a menu the viewer is using. The tick wakes
+   * it once they leave the menu alone.
+   */
+  function quiet() {
+    if (live.access === "starting") return false;
+    if (live.access !== "granted") return true;
+    if (live.channel !== null || live.tuning !== null) return false;
+    if (live.failure !== null) return false;
+    return live.open === null || Date.now() - touchedAt >= LEFT_ALONE_MS;
+  }
+
+  /** Reloads for a newer site, once the page is quiet. */
+  function reloadWhenQuiet() {
+    if (!newerSite || !quiet()) return;
+    const { signal } = lifetime;
+    // Once whatever made it quiet has finished: picking a channel can pass
+    // through nothing on on its way to asking for the next.
+    queueMicrotask(() => {
+      if (signal.aborted || !newerSite || !quiet()) return;
+      newerSite = false;
+      // A page let in, or one the viewer stopped, comes back with nothing
+      // on, rather than starting the last channel as a new page does. One
+      // shut out before that starts it once back.
+      reloadSite({ nothingOn: live.access === "granted" || left });
+    });
   }
 
   // --- Watching a channel ---
