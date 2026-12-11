@@ -1103,12 +1103,40 @@ describe("Still watching?", () => {
 });
 
 describe("a newer site", () => {
-  const first = { ...siteConfig, siteVersion: "first" };
-  const next = { ...siteConfig, siteVersion: "next" };
+  /** `/config` from the build the page runs, and from the next one. */
+  const own = { ...siteConfig, siteVersion: "this-build" };
+  const next = { ...siteConfig, siteVersion: "next-build" };
   const comesOut = () => vi.mocked(loadSiteConfig).mockResolvedValue(next);
 
   beforeEach(() => {
-    vi.mocked(loadSiteConfig).mockResolvedValue(first);
+    vi.stubEnv("SITE_BUILD", "this-build");
+    vi.mocked(loadSiteConfig).mockResolvedValue(own);
+  });
+
+  it("finds it when it came out before the page first read /config", async () => {
+    comesOut();
+    await watching("7.1");
+    await pass(IDLE_MS);
+    expect(reloadSite).not.toHaveBeenCalled();
+
+    await press("Stop");
+    await pass(2 * MINUTE);
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: true,
+      siteVersion: "next-build",
+    });
+  });
+
+  it("finds it when it came out while /config could not be read", async () => {
+    vi.mocked(loadSiteConfig).mockResolvedValue(null);
+    await open();
+    comesOut();
+    await press("Check now");
+
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: false,
+      siteVersion: "next-build",
+    });
   });
 
   it("waits while a channel plays, and reloads once the viewer stops it", async () => {
@@ -1127,7 +1155,10 @@ describe("a newer site", () => {
     expect(reloadSite).not.toHaveBeenCalled();
 
     await pass(10_000);
-    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: true,
+      siteVersion: "next-build",
+    });
   });
 
   it("waits while the viewer uses a menu with nothing on", async () => {
@@ -1144,7 +1175,10 @@ describe("a newer site", () => {
 
     // Then left alone.
     await pass(2 * MINUTE);
-    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: true,
+      siteVersion: "next-build",
+    });
   });
 
   it("waits while a channel that could not be had says so", async () => {
@@ -1160,7 +1194,10 @@ describe("a newer site", () => {
       within(unavailable("5.1")).getByRole("button", { name: "Channels" }),
     );
     await pass(2 * MINUTE);
-    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: true,
+      siteVersion: "next-build",
+    });
   });
 
   it("comes back with nothing on when the viewer had stopped before the home server went", async () => {
@@ -1174,7 +1211,10 @@ describe("a newer site", () => {
 
     comesOut();
     await pass(30_000);
-    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: true,
+      siteVersion: "next-build",
+    });
   });
 
   it("reloads when nobody answers Still watching?", async () => {
@@ -1182,7 +1222,10 @@ describe("a newer site", () => {
     comesOut();
     await pass(IDLE_MS + GRACE_MS);
 
-    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: true,
+      siteVersion: "next-build",
+    });
   });
 
   it("waits while a channel is on its way", async () => {
@@ -1212,7 +1255,10 @@ describe("a newer site", () => {
     await pass(30_000);
 
     // It starts the last channel once the home server is back.
-    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: false });
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: false,
+      siteVersion: "next-build",
+    });
   });
 
   it("reloads on the private screen", async () => {
@@ -1222,13 +1268,23 @@ describe("a newer site", () => {
     await video.stops("unauthorized");
 
     expect(screen.getByText("Sorry, Discord TV is private.")).toBeVisible();
-    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: false });
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({
+      nothingOn: false,
+      siteVersion: "next-build",
+    });
   });
 
   it.each([
-    ["names the version the page runs", () => first],
+    ["names the build the page runs", () => own],
     ["cannot be read", () => null],
     ["names no version", () => siteConfig],
+    [
+      "names another, but the page does not know its own build",
+      () => {
+        vi.stubEnv("SITE_BUILD", undefined);
+        return next;
+      },
+    ],
   ])("carries on as it is when /config %s", async (_what, answer) => {
     server.down = { kind: "offline" };
     await open();
