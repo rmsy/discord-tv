@@ -397,15 +397,26 @@ describe("a programme with only a minute or two in the window", () => {
     expect(focused()).toMatch(/^Ghosts, /);
   });
 
-  it("is drawn while it is on, so that its channel can be chosen", async () => {
+  it("hands choosing its channel to the next programme while it is on", async () => {
     // At 8:30 PM the minute that is left is what is on.
     const { props } = shortSheet({ current: "11.1", now: from });
-    const tail = programme("Tail End");
-    expect(tail).toHaveFocus();
-    expect(tail).toHaveAttribute("aria-current", "true");
-    expect(place(tail)).toEqual({ start: 0, span: 1 / 30 });
-    await userEvent.click(tail);
+    expect(
+      within(row("11.1 WPBT")).queryByRole("button", { name: /^Tail End/ }),
+    ).toBeNull();
+    const next = programme("Eternally Yours");
+    expect(next).toHaveFocus();
+    expect(next).toHaveAttribute("data-on-now");
+    expect(next).toHaveAttribute("aria-current", "true");
+    expect(next).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(next);
     expect(props.actions.tune).toHaveBeenCalledWith("11.1");
+  });
+
+  it("is passed over by Up and Down from what is on now", () => {
+    shortSheet({ current: "9.1", now: from });
+    expect(programme("Trivia Night Live")).toHaveFocus();
+    press("ArrowDown");
+    expect(focused()).toMatch(/^Eternally Yours, /);
   });
 });
 

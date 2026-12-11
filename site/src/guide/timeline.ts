@@ -47,22 +47,18 @@ const SHORTEST_DRAWN = 3 * 60_000;
 
 /**
  * The rows with only the programmes the timeline draws: those with at
- * least `SHORTEST_DRAWN` of them inside the window, and the one on now
- * however short, so that its channel can still be chosen. A row left as it
- * was is the same row.
+ * least `SHORTEST_DRAWN` of them inside the window. A row left as it was is
+ * the same row.
  */
 export function drawn(
   rows: readonly GuideChannel[],
   from: Timestamp,
   to: Timestamp,
-  now: Timestamp,
 ): GuideChannel[] {
   return rows.map((row) => {
     const programmes = row.programmes.filter(
-      (programme) =>
-        isOnNow(programme, now) ||
-        Math.min(programme.endsAt, to) - Math.max(programme.startsAt, from) >=
-          SHORTEST_DRAWN,
+      ({ startsAt, endsAt }) =>
+        Math.min(endsAt, to) - Math.max(startsAt, from) >= SHORTEST_DRAWN,
     );
     return programmes.length === row.programmes.length
       ? row
@@ -72,6 +68,44 @@ export function drawn(
 
 export function isOnNow(programme: Programme, now: Timestamp): boolean {
   return programme.startsAt <= now && now < programme.endsAt;
+}
+
+/** A row as drawn, with what chooses its channel while what is on is not. */
+export interface DrawnRow extends GuideChannel {
+  /** The start of the programme drawn after the one on now, which is not. */
+  standIn?: Timestamp;
+}
+
+/**
+ * The drawn rows, `shown`, ready for `now`, so that every channel with
+ * something on can be chosen from a programme that can be seen. While what
+ * is on is too short to draw, the first programme drawn after it chooses
+ * the channel in its place, if it starts within `SHORTEST_DRAWN` of the
+ * end of what is on, whatever short ones lie between. Otherwise, as just
+ * before the window ends, what is on is drawn after all. `listed` is the same rows with every programme, as `drawn` was given.
+ */
+export function readyFor(
+  listed: readonly GuideChannel[],
+  shown: readonly GuideChannel[],
+  now: Timestamp,
+): DrawnRow[] {
+  return shown.map((row, index) => {
+    const on = listed[index]?.programmes.find((programme) =>
+      isOnNow(programme, now),
+    );
+    if (!on || row.programmes.includes(on)) return row;
+    const after = row.programmes.find(({ startsAt }) => startsAt > on.startsAt);
+    return after && after.startsAt - on.endsAt < SHORTEST_DRAWN
+      ? { ...row, standIn: after.startsAt }
+      : { ...row, programmes: [...row.programmes, on] };
+  });
+}
+
+/** The programme of a row that chooses its channel, if one does. */
+export function onNowIn(row: DrawnRow, now: Timestamp): Programme | undefined {
+  return row.standIn === undefined
+    ? row.programmes.find((programme) => isOnNow(programme, now))
+    : row.programmes.find(({ startsAt }) => startsAt === row.standIn);
 }
 
 /** One programme of one channel. A channel has one programme at a time. */
@@ -93,24 +127,26 @@ export function hasCell(rows: readonly GuideChannel[], cell: Cell): boolean {
 }
 
 /**
- * The cell the keyboard starts on: what is on now on the channel on screen.
- * A channel with no programmes gives way to the nearest one that has some,
- * after it, then before it, and a channel with nothing on now to its first
- * programme. Null when the guide holds nothing.
+ * The cell the keyboard starts on: what is on now on the channel on screen,
+ * as `onNowIn` finds it. A channel with no programmes gives way to the
+ * nearest one that has some, after it, then before it, and a channel with
+ * nothing on now to its next programme, or else its first. Null when the
+ * guide holds nothing.
  */
 export function firstCell(
-  rows: readonly GuideChannel[],
+  rows: readonly DrawnRow[],
   current: ChannelNumber | null,
   now: Timestamp,
 ): Cell | null {
-  const listed = (row: GuideChannel) => row.programmes.length > 0;
+  const listed = (row: DrawnRow) => row.programmes.length > 0;
   const at = Math.max(
     rows.findIndex((row) => row.number === current),
     0,
   );
   const row = rows.slice(at).find(listed) ?? rows.slice(0, at).findLast(listed);
   const programme =
-    row?.programmes.find((programme) => isOnNow(programme, now)) ??
+    (row && onNowIn(row, now)) ??
+    row?.programmes.find(({ endsAt }) => endsAt > now) ??
     row?.programmes[0];
   return row && programme
     ? { channel: row.number, startsAt: programme.startsAt }

@@ -8,6 +8,8 @@ import {
   hasCell,
   isOnNow,
   moveFrom,
+  onNowIn,
+  readyFor,
   place,
   slotsFrom,
   type MoveKey,
@@ -83,11 +85,10 @@ describe("place", () => {
 });
 
 describe("drawn", () => {
-  // 8:00 PM to 11:00 PM, seen from the afternoon.
+  // 8:00 PM to 11:00 PM.
   const to = EIGHT + 3 * HOUR;
-  const before = EIGHT - 3 * HOUR;
-  const titles = (listed: GuideChannel[], from = EIGHT, now = before) =>
-    drawn(listed, from, to, now)[0]?.programmes.map(({ title }) => title);
+  const titles = (listed: GuideChannel[], from = EIGHT) =>
+    drawn(listed, from, to)[0]?.programmes.map(({ title }) => title);
 
   it("leaves out a programme with less than three minutes in the window", () => {
     // In a window that opens at 8:30 PM, the first has a minute left in it,
@@ -104,22 +105,77 @@ describe("drawn", () => {
     expect(titles(listed)).toEqual(["Programme 1", "Programme 3"]);
   });
 
-  it("keeps a short programme while it is on", () => {
-    const listed = [{ number: "5.1", programmes: programmes(58, 2, 120) }];
-    expect(titles(listed, EIGHT, EIGHT + 59 * MINUTE)).toEqual([
-      "Programme 1",
-      "Programme 2",
-      "Programme 3",
-    ]);
-  });
-
   it("keeps a programme with three minutes or more in the window", () => {
     const listed = [{ number: "5.1", programmes: programmes(3, 177) }];
-    expect(drawn(listed, EIGHT, to, before)).toEqual(listed);
+    expect(drawn(listed, EIGHT, to)).toEqual(listed);
   });
 
   it("hands back a row it leaves as it was", () => {
-    expect(drawn(rows, EIGHT, to, before)[0]).toBe(rows[0]);
+    expect(drawn(rows, EIGHT, to)[0]).toBe(rows[0]);
+  });
+});
+
+describe("what chooses a channel", () => {
+  // In a window from 8:30 to 10:00 PM.
+  const from = EIGHT + 30 * MINUTE;
+  const to = EIGHT + 2 * HOUR;
+  /** The title of what chooses the channel at `minutes` past 8:00 PM. */
+  function chooser(listed: Programme[], minutes: number) {
+    const rows = [{ number: "11.1", programmes: listed }];
+    const now = EIGHT + minutes * MINUTE;
+    const [row] = readyFor(rows, drawn(rows, from, to), now);
+    return row && onNowIn(row, now)?.title;
+  }
+
+  it("is what is on now", () => {
+    expect(chooser(programmes(31, 30, 60), 31)).toBe("Programme 2");
+    expect(chooser(programmes(31, 30, 60), 65)).toBe("Programme 3");
+  });
+
+  it("is the next programme drawn while what is on is too short to draw", () => {
+    expect(chooser(programmes(31, 30, 60), 30.5)).toBe("Programme 2");
+  });
+
+  it("passes over a run of short programmes", () => {
+    // 8:29 to 8:31, 8:31 to 8:33, then 8:33 to 9:00.
+    const listed = programmes(29, 2, 2, 27, 60).slice(1);
+    expect(chooser(listed, 30)).toBe("Programme 4");
+  });
+
+  it("is what is on, drawn after all, when nothing is drawn after it", () => {
+    // 9:58 to 10:30 PM has two minutes in the window.
+    const listed = programmes(118, 32);
+    const rows = [{ number: "11.1", programmes: listed }];
+    const now = EIGHT + 119 * MINUTE;
+    const [row] = readyFor(rows, drawn(rows, from, to), now);
+    expect(row?.programmes.map(({ title }) => title)).toEqual([
+      "Programme 1",
+      "Programme 2",
+    ]);
+    expect(row && onNowIn(row, now)?.title).toBe("Programme 2");
+  });
+
+  it("is what is on, drawn after all, when what follows starts later", () => {
+    // 8:29 to 8:31, nothing until 8:40, then 8:40 to 10:00.
+    const listed = programmes(29, 2, 9, 80).filter((_, index) => index !== 2);
+    expect(chooser(listed, 30)).toBe("Programme 2");
+  });
+
+  it("is nothing while nothing is on", () => {
+    // Nothing is listed from 9:00 to 9:02 PM.
+    const listed = programmes(60, 60);
+    const later = listed.map((programme, index) =>
+      index === 1
+        ? { ...programme, startsAt: programme.startsAt + 2 * MINUTE }
+        : programme,
+    );
+    expect(chooser(later, 61)).toBe(undefined);
+  });
+
+  it("leaves a row with what is on drawn as it was", () => {
+    const rows = [{ number: "5.1", programmes: programmes(60, 60) }];
+    const shown = drawn(rows, from, to);
+    expect(readyFor(rows, shown, EIGHT + 40 * MINUTE)[0]).toBe(shown[0]);
   });
 });
 
@@ -142,6 +198,21 @@ describe("firstCell", () => {
   it("is what is on now on the channel on screen", () => {
     expect(firstCell(rows, "5.1", EIGHT + 70 * MINUTE)).toEqual(
       cell("5.1", 60),
+    );
+  });
+
+  it("is that channel's next programme when none of them is on", () => {
+    // Nothing is listed between 9:30 and 10:00 PM.
+    const gap = [{ number: "9.1", programmes: programmes(90, 30).slice(0, 1) }];
+    const later = {
+      title: "Later",
+      subtitle: null,
+      startsAt: EIGHT + 2 * HOUR,
+      endsAt: EIGHT + 3 * HOUR,
+    };
+    gap[0]?.programmes.push(later);
+    expect(firstCell(gap, "9.1", EIGHT + 100 * MINUTE)).toEqual(
+      cell("9.1", 120),
     );
   });
 
