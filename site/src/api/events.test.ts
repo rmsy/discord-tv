@@ -4,6 +4,7 @@ import {
   viewers,
   viewersWhenBusy,
 } from "@discord-tv/shared/fixtures";
+import { pushedEventSchema } from "@discord-tv/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openEventStream } from "./events";
 import { FakeEventSource } from "./testing";
@@ -76,6 +77,74 @@ test("a message that is not the contract's is ignored", () => {
 
   expect(onViewers).not.toHaveBeenCalled();
   expect(onAvailability).not.toHaveBeenCalled();
+});
+
+test("a snapshot whose availability cannot be read still delivers viewer counts", () => {
+  const { onViewers, onAvailability } = open();
+
+  latest().sends({
+    ...pushedEvents.snapshot,
+    availability: { anyChannel: "some", joinable: ["7.1"] },
+  });
+
+  expect(onViewers).toHaveBeenCalledExactlyOnceWith(viewers);
+  expect(onAvailability).not.toHaveBeenCalled();
+});
+
+test("a snapshot whose viewer counts cannot be read still delivers availability", () => {
+  const { onViewers, onAvailability } = open();
+
+  latest().sends({ ...pushedEvents.snapshot, viewers: { "7.1": "three" } });
+
+  expect(onAvailability).toHaveBeenCalledExactlyOnceWith({ anyChannel: true });
+  expect(onViewers).not.toHaveBeenCalled();
+});
+
+test("a snapshot with neither part readable delivers nothing", () => {
+  const { onViewers, onAvailability } = open();
+
+  latest().sends({ type: "snapshot" });
+  latest().sends({ type: "snapshot", viewers: [], availability: null });
+
+  expect(onViewers).not.toHaveBeenCalled();
+  expect(onAvailability).not.toHaveBeenCalled();
+});
+
+test("an event delivers only the parts its type carries", () => {
+  const { onViewers, onAvailability } = open();
+
+  latest().sends({
+    ...pushedEvents.viewers,
+    availability: { anyChannel: true },
+  });
+  latest().sends({ ...pushedEvents.availability, viewers });
+
+  expect(onViewers).toHaveBeenCalledExactlyOnceWith(viewersWhenBusy);
+  expect(onAvailability).toHaveBeenCalledExactlyOnceWith({
+    anyChannel: false,
+    joinable: joinableWhenBusy,
+  });
+});
+
+test("an event of a type the page does not know is ignored, whatever it carries", () => {
+  const { onViewers, onAvailability } = open();
+
+  latest().sends({ ...pushedEvents.snapshot, type: "everything" });
+  latest().sends({ ...pushedEvents.snapshot, type: "toString" });
+  latest().sends({ ...pushedEvents.snapshot, type: undefined });
+  latest().sends([pushedEvents.snapshot]);
+  latest().sends(null);
+
+  expect(onViewers).not.toHaveBeenCalled();
+  expect(onAvailability).not.toHaveBeenCalled();
+});
+
+test("every part the contract's events carry is one the page passes on", () => {
+  const parts = pushedEventSchema.options.flatMap((event) =>
+    Object.keys(event.shape),
+  );
+
+  expect(new Set(parts)).toEqual(new Set(["type", "viewers", "availability"]));
 });
 
 test("a dropped connection is left to the browser, which reconnects by itself", () => {

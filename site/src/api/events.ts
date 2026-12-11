@@ -3,6 +3,7 @@ import {
   type Availability,
   type ViewerCounts,
 } from "@discord-tv/shared";
+import type { z } from "zod";
 
 /** The part of the browser's `EventSource` this file uses. */
 export interface EventSourceLike {
@@ -71,13 +72,10 @@ export function openEventStream(
       setConnected(true);
     };
     opened.onmessage = ({ data }) => {
-      const event = readEvent(data);
-      if (!event) return;
-      if ("viewers" in event) handlers.onViewers(event.viewers);
+      const { viewers, availability } = readEvent(data);
+      if (viewers) handlers.onViewers(viewers);
       // A handler may have closed the stream.
-      if ("availability" in event && !closed) {
-        handlers.onAvailability(event.availability);
-      }
+      if (availability && !closed) handlers.onAvailability(availability);
     };
     opened.onerror = () => {
       // Read first: a handler that closes the stream also changes the state.
@@ -102,13 +100,48 @@ export function openEventStream(
   };
 }
 
-/** The event a message carries, or null when it is not the contract's. */
-function readEvent(data: unknown) {
+/** Each type of event in the contract, and the schemas of the parts it carries. */
+const partsOf = new Map<
+  unknown,
+  {
+    viewers?: z.ZodType<ViewerCounts>;
+    availability?: z.ZodType<Availability>;
+  }
+>(
+  pushedEventSchema.options.map(({ shape: { type, ...parts } }) => [
+    type.value,
+    parts,
+  ]),
+);
+
+/**
+ * The parts of a message that read as the contract's. A message of a type
+ * this page does not know gives none. Each part of a known type is read on
+ * its own, so one this page cannot read does not lose the other, and the
+ * last value of the unreadable one stays in place.
+ */
+function readEvent(data: unknown): {
+  viewers?: ViewerCounts;
+  availability?: Availability;
+} {
+  const message = readJson(data);
+  const parts = message && partsOf.get(message.type);
+  if (!parts) return {};
+  return {
+    viewers: parts.viewers?.safeParse(message.viewers).data,
+    availability: parts.availability?.safeParse(message.availability).data,
+  };
+}
+
+/** The object a message's data holds, or undefined. */
+function readJson(data: unknown): Record<string, unknown> | undefined {
+  if (typeof data !== "string") return undefined;
   try {
-    return typeof data === "string"
-      ? pushedEventSchema.parse(JSON.parse(data))
-      : null;
+    const value: unknown = JSON.parse(data);
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
