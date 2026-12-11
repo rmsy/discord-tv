@@ -105,7 +105,8 @@
   align-items: center;
   width: 100%;
   height: 100%;
-  padding: 0 var(--space-12);
+  /* A programme too short for its title keeps to its own width, empty. */
+  padding: 0 min(var(--space-12), 50%);
   border-radius: var(--radius-cell);
   box-shadow: inset 0 0 0 var(--line-width) var(--hairline);
   text-align: left;

@@ -38,6 +38,38 @@ export function place(
   return { start: slotsFrom(from, start), span: slotsFrom(start, end) };
 }
 
+/**
+ * The least of a programme the timeline draws. Less is narrower than a
+ * programme's own edges, as the last minute of one that began before the
+ * window is.
+ */
+const SHORTEST_DRAWN = 3 * 60_000;
+
+/**
+ * The rows with only the programmes the timeline draws: those with at
+ * least `SHORTEST_DRAWN` of them inside the window, and the one on now
+ * however short, so that its channel can still be chosen. A row left as it
+ * was is the same row.
+ */
+export function drawn(
+  rows: readonly GuideChannel[],
+  from: Timestamp,
+  to: Timestamp,
+  now: Timestamp,
+): GuideChannel[] {
+  return rows.map((row) => {
+    const programmes = row.programmes.filter(
+      (programme) =>
+        isOnNow(programme, now) ||
+        Math.min(programme.endsAt, to) - Math.max(programme.startsAt, from) >=
+          SHORTEST_DRAWN,
+    );
+    return programmes.length === row.programmes.length
+      ? row
+      : { ...row, programmes };
+  });
+}
+
 export function isOnNow(programme: Programme, now: Timestamp): boolean {
   return programme.startsAt <= now && now < programme.endsAt;
 }

@@ -9,6 +9,7 @@ import {
   memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -19,6 +20,7 @@ import {
 import { dayPeriod, formatTime, Logo } from "../ui";
 import styles from "./GuideGrid.module.css";
 import {
+  drawn,
   firstCell,
   halfHours,
   hasCell,
@@ -112,20 +114,28 @@ function goTo(view: HTMLElement | null, button: HTMLElement | null) {
 
 /**
  * One window of the guide: a row for each channel under a time axis, with
- * every programme a button as wide as it is long. It scrolls both ways, and
- * the channel names and the times stay in view.
+ * every programme a button as wide as it is long. A programme with only a
+ * minute or two in the window is left out, as it would be too thin to show,
+ * unless it is on now.
+ * It scrolls both ways, and the channel names and the times stay in view.
  *
  * To the keyboard it is one stop. The arrow keys, Home and End move over the
  * programmes from there.
  */
 export function GuideGrid({
   label,
-  window: { from, to, channels: rows },
+  window: { from, to, channels: listed },
   channels,
   current,
   now,
   onTune,
 }: GuideGridProps) {
+  // The keyboard moves over what is drawn, and nothing else. Only a row
+  // that leaves something out is drawn again as the clock moves.
+  const rows = useMemo(
+    () => drawn(listed, from, to, now),
+    [listed, from, to, now],
+  );
   const scroller = useRef<HTMLDivElement>(null);
   /** The cell the keyboard last went to, while the guide still holds it. */
   const [visited, setVisited] = useState<Cell | null>(null);

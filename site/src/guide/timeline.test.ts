@@ -2,6 +2,7 @@ import type { GuideChannel, Programme } from "@discord-tv/shared";
 import { HOUR, MINUTE, NOW } from "@discord-tv/shared/fixtures";
 import { describe, expect, it } from "vitest";
 import {
+  drawn,
   firstCell,
   halfHours,
   hasCell,
@@ -78,6 +79,47 @@ describe("place", () => {
 
   it("leaves out what is after the window", () => {
     expect(place(third, from, to)).toEqual({ start: 2.5, span: 1.5 });
+  });
+});
+
+describe("drawn", () => {
+  // 8:00 PM to 11:00 PM, seen from the afternoon.
+  const to = EIGHT + 3 * HOUR;
+  const before = EIGHT - 3 * HOUR;
+  const titles = (listed: GuideChannel[], from = EIGHT, now = before) =>
+    drawn(listed, from, to, now)[0]?.programmes.map(({ title }) => title);
+
+  it("leaves out a programme with less than three minutes in the window", () => {
+    // In a window that opens at 8:30 PM, the first has a minute left in it,
+    // and the last starts two minutes before it closes.
+    const listed = [{ number: "11.1", programmes: programmes(31, 30, 117, 2) }];
+    expect(titles(listed, EIGHT + 30 * MINUTE)).toEqual([
+      "Programme 2",
+      "Programme 3",
+    ]);
+  });
+
+  it("leaves out a short programme inside the window", () => {
+    const listed = [{ number: "5.1", programmes: programmes(58, 2, 120) }];
+    expect(titles(listed)).toEqual(["Programme 1", "Programme 3"]);
+  });
+
+  it("keeps a short programme while it is on", () => {
+    const listed = [{ number: "5.1", programmes: programmes(58, 2, 120) }];
+    expect(titles(listed, EIGHT, EIGHT + 59 * MINUTE)).toEqual([
+      "Programme 1",
+      "Programme 2",
+      "Programme 3",
+    ]);
+  });
+
+  it("keeps a programme with three minutes or more in the window", () => {
+    const listed = [{ number: "5.1", programmes: programmes(3, 177) }];
+    expect(drawn(listed, EIGHT, to, before)).toEqual(listed);
+  });
+
+  it("hands back a row it leaves as it was", () => {
+    expect(drawn(rows, EIGHT, to, before)[0]).toBe(rows[0]);
   });
 });
 
