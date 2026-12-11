@@ -263,6 +263,14 @@ Tickets are cut by files, not by features, so that agents in separate worktrees 
 
 ## Deploys
 
-This project only develops the application (D28). Isaac deploys it himself, by hand (D24): `pnpm deploy` for the site, and the home server under launchd on the server Mac, behind Caddy, with its settings in an environment file outside the repo. No agent, script or CI job deploys anything or runs anything on the server Mac.
+This project only develops the application (D28). Deploys run by themselves once CI passes on main (D34), and the site and the home server update separately:
 
-What the repo holds for him is files and notes: an example Caddyfile and launchd service in `ops/` and the steps in `docs/deploy.md` (ticket 37), and `docs/runbook.md` (ticket 42). The router, the port forward, DNS and keeping the Mac awake are his and are not covered by any ticket. No secret, token or home IP address goes into the repo.
+- **The site** is deployed from GitHub Actions by a workflow that runs after each CI run on main and deploys only when that run passed (ticket 358). It uses the GitHub environment `production`, which holds the Cloudflare token and is limited to main, so no branch's workflow can reach the token. It does not wait for the home server.
+- **The home server** runs under launchd on the server Mac, behind Caddy, with its settings in an environment file outside the repo. An updater, also under launchd, moves it to the newest commit on main that passed CI and restarts it only when nobody is watching (ticket 359). Isaac stops viewers himself when an update cannot wait.
+- **Merges to main** need the "CI passed" check, through a ruleset Isaac turns on.
+
+Because the two update at different times, a friend can have a new site against an old home server, or a page opened before a deploy against a new home server. Every version of each must keep working with the version of the other before and after it.
+
+Isaac sets all of this up and runs it. An agent writes the workflow, the updater and their notes, and never deploys, starts or re-runs a deploy, or runs anything on the server Mac.
+
+What the repo holds for him is files and notes: an example Caddyfile and launchd services in `ops/` and the steps in `docs/deploy.md` (ticket 37), and `docs/runbook.md` (ticket 42). The router, the port forward, DNS and keeping the Mac awake are his and are not covered by any ticket. No secret, token or home IP address goes into the repo.

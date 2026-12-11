@@ -96,7 +96,7 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 - **D21. The encoder is switchable**: VideoToolbox on the Mac, software x264 in CI, so tests run on Linux runners. **The Mac has no captions for now** (decided 8 Dec). ffmpeg's VideoToolbox encoder cannot carry them, and x264, which can, costs about three times as much of the Mac (`docs/findings/captions.md`). P3 waits on a fixed ffmpeg, and issue 55 stays open to turn captions on then.
 - **D22. Tests use a fake HDHomeRun and synthetic sample streams.** No broadcast recording goes into the repo, and no test calls Silicondust.
 - **D23. Viewer counts and availability reach the page over a heartbeat and server-sent events.** There is no WebSocket.
-- **D24. Deploys are Isaac's, by hand**: `pnpm deploy` for the site, a launchd service for the home server. No agent, script or CI job deploys anything.
+- **D24. Replaced by D34** (11 Dec). It had Isaac deploy by hand: `pnpm deploy` for the site, and a launchd service for the home server.
 - **D25. Frontend**: React, TypeScript and Vite with Cloudflare's Vite plugin, hls.js for playback, CSS modules with tokens lifted from the Whisper design, Hanken Grotesk hosted with the site.
 - **D26. ATSC 3.0 channels are left out of v1**, because many are encrypted and the rest use AC-4 audio.
 - **D27. The free guide is downloaded once every 20 to 28 hours at a random time**, as Silicondust asks, using a fresh `DeviceAuth` from the device.
@@ -124,3 +124,12 @@ The design is Whisper: a full screen picture with no panels or colour, thin whit
 **Logos**
 
 - **D33. Channels show their logo from the free guide** (decided 9 Dec). The home server takes each channel's `<icon>` from Silicondust's guide, keeps its own copy and serves it, so a viewer's browser never contacts Silicondust. A logo sits straight on black with no tile behind it. A logo under 3:1 contrast against black is shown white; every other logo keeps its colours. A channel with no logo shows its guide name in the logo's place. Logos appear in the channel drawer beside the number, small in the now playing line before the channel number, in the guide in place of the call letters, above the number on the tuning screen, and in the phone's lists and now playing line (`docs/findings/logos.md`).
+
+**Deploys**
+
+- **D34. Deploys run by themselves once CI passes** (decided 11 Dec, replacing D24).
+  - The site deploys by itself on every push to main whose CI run passes, from GitHub Actions, using a GitHub environment named `production`. It does not wait for the home server.
+  - The home server is updated by an updater on the server Mac that Isaac installs. It takes the newest commit on main that passed CI and restarts the server only when nobody is watching. Isaac stops viewers himself if an update cannot wait.
+  - Merges to main need the "CI passed" check, through a ruleset Isaac turns on himself.
+  - Because the two update separately, every version of the site must keep working with the home server before and after it, and the other way round.
+  - Agents still never deploy, start or re-run a deploy, or run anything on the server Mac. Writing the deploy workflow and the updater is development; installing and running them is Isaac's (D28).
