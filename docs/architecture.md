@@ -265,7 +265,7 @@ Tickets are cut by files, not by features, so that agents in separate worktrees 
 
 This project only develops the application (D28). Deploys run by themselves once CI passes on main (D34), and the site and the home server update separately:
 
-- **The site** is deployed from GitHub Actions by a workflow that runs after each CI run on main and deploys only when that run passed (ticket 358). It uses the GitHub environment `production`, which holds the Cloudflare token and is limited to main, so no branch's workflow can reach the token. It does not wait for the home server.
+- **The site** is deployed from GitHub Actions by a workflow that runs after CI and deploys only when CI passed on a push to main in this repository, never on a pull request (ticket 358). When a newer merge cancels an older one's CI run, only the newer commit is deployed. The Cloudflare token lives in the GitHub environment `production`, which accepts only main, so a workflow started from any other branch cannot reach it. The deploy does not wait for the home server.
 - **The home server** runs under launchd on the server Mac, behind Caddy, with its settings in an environment file outside the repo. An updater, also under launchd, moves it to the newest commit on main that passed CI and restarts it only when nobody is watching (ticket 359). Isaac stops viewers himself when an update cannot wait.
 - **Merges to main** need the "CI passed" check, through a ruleset Isaac turns on.
 
