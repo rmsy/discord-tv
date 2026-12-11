@@ -4,7 +4,7 @@ For Isaac, once Discord TV is deployed (`docs/deploy.md`). The commands run on t
 
 ## Start, stop and restart
 
-The home server runs as the service `system/me.isaacmoore.discord-tv.server`, and Caddy as `…caddy`. Both start with the Mac and start again whenever they exit. A third, `…logs`, starts once an hour to keep the logs small.
+The home server runs as the service `system/me.isaacmoore.discord-tv.server`, and Caddy as `…caddy`. Both start with the Mac and start again whenever they exit. A third, `…logs`, starts once an hour to keep the logs small, and a fourth, `…update`, every 5 minutes to update the home server ("Updates" below).
 
 | To                               | Run                                                                                            |
 | -------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -16,7 +16,29 @@ The home server runs as the service `system/me.isaacmoore.discord-tv.server`, an
 
 The same lines with `caddy` in place of `server` do the same for Caddy. A service you stop stays stopped until you start it again or the Mac starts. Run `caddy validate --config ~/.config/discord-tv/Caddyfile --adapter caddyfile` before restarting Caddy after a change.
 
+The updater, `ops/update.sh`, starts nothing while the home server is stopped: it waits until the server answers. So a server you stop stays stopped.
+
 While the home server is stopped, friends see "The TV is off right now" with your name. The page checks again every 30 seconds by itself, so it comes back without a reload once the server is running. A restart stops the picture for a few seconds for everyone watching.
+
+## Updates
+
+The home server updates itself to the newest commit of main whose CI passed, only when nobody is watching ("Updates" in `docs/deploy.md`). Each run writes a line to `update.log`:
+
+```sh
+tail ~/Library/Logs/discord-tv/update.log
+```
+
+| It says                           | What to do                                                                                                                       |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `up to date at …`                 | Nothing.                                                                                                                         |
+| `… watching: waiting …`           | Nothing: it updates once nobody is. To update now anyway, update by hand.                                                        |
+| `… changes what you copy by hand` | Update by hand ("Update by hand" in `docs/deploy.md`). It carries on by itself after that.                                       |
+| `updated from … to …`             | Nothing.                                                                                                                         |
+| `did not say listening`           | It went back to the commit before, and tries again later. Read `server.log` from that time to see why the new one did not start. |
+| `could not be installed`          | It went back to the commit before, and tries again later. The lines before say why.                                              |
+| anything else                     | "If it does not start" in `docs/deploy.md`.                                                                                      |
+
+To turn it off: `sudo launchctl bootout system/me.isaacmoore.discord-tv.update`. It stays off until you bootstrap it again or the Mac starts.
 
 ## Change the passcode
 
@@ -36,8 +58,9 @@ The logs are in `~/Library/Logs/discord-tv/`.
 | `caddy.log`       | Caddy: certificates, and requests that failed.                                              |
 | `caddy-start.log` | What Caddy says before it has read your Caddyfile, such as why it could not.                |
 | `rotate.log`      | A line for each time a log could not be rotated. Empty when all is well.                    |
+| `update.log`      | The updater: a line for each check every 5 minutes, and what each update did.               |
 
-Once an hour, `server.log` and `caddy-start.log` are set aside and compressed if they are over 10 MiB, and five old ones are kept: `server.log.1.gz` is the newest. Caddy does the same for `caddy.log` by itself. Read an old one with `gzip -dc`. "What the server's log says" below lists the events that matter when something is wrong.
+`server.log` and `caddy-start.log` once an hour, and `update.log` at each check, are set aside and compressed if they are over 10 MiB, and five old ones are kept: `server.log.1.gz` is the newest. Caddy does the same for `caddy.log` by itself. Read an old one with `gzip -dc`. "What the server's log says" below lists the events that matter when something is wrong.
 
 ## When a friend says it is down
 
