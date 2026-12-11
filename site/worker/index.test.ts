@@ -10,14 +10,14 @@ import type { Env } from "./index";
 const SITE_VERSION_HEADER = "Site-Version";
 const vars = { CONTACT_NAME: "Sam", HOME_SERVER_URL: "https://home.example" };
 
-function setup(path: string, version?: WorkerVersionMetadata) {
+function setup(path: string, build?: string) {
   const assets = {
     fetch: vi.fn(() => Promise.resolve(new Response("the built app"))),
   };
   const env: Env = {
     ...vars,
     ASSETS: assets as unknown as Fetcher,
-    CF_VERSION_METADATA: version,
+    SITE_BUILD: build,
   };
   const request = new Request<unknown, IncomingRequestCfProperties>(
     `https://tv.example${path}`,
@@ -43,16 +43,12 @@ test("GET /config answers with the contact name and home server address from var
   expect(assets.fetch).not.toHaveBeenCalled();
 });
 
-test("GET /config names the version of the site that answers", async () => {
-  const { respond } = setup(SITE_CONFIG_PATH, {
-    id: "0f6a069e-version",
-    tag: "",
-    timestamp: "2026-12-11T00:00:00Z",
-  });
+test("GET /config names the build of the site that answers", async () => {
+  const { respond } = setup(SITE_CONFIG_PATH, "cd047d6c335c7ef4");
 
   const response = await respond();
 
-  expect(response.headers.get(SITE_VERSION_HEADER)).toBe("0f6a069e-version");
+  expect(response.headers.get(SITE_VERSION_HEADER)).toBe("cd047d6c335c7ef4");
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   // The page reads the header by the same name. Its code is written for the
   // browser, so this reads it rather than importing it.
@@ -69,13 +65,9 @@ test("GET /config names no version when the Worker has none to give", async () =
   expect(response.headers.has(SITE_VERSION_HEADER)).toBe(false);
 });
 
-test("wrangler.jsonc gives the version to the Worker in every environment", () => {
-  // A binding is not passed down from the top level to an environment.
-  const bindings = wrangler.match(
-    /"version_metadata":\s*\{\s*"binding":\s*"CF_VERSION_METADATA"\s*\}/g,
-  );
-
-  expect(bindings).toHaveLength(2);
+test("the build is left to vite.config.ts, which builds it into the page too", () => {
+  // One written here would name a build no page runs. A key, quoted or not.
+  expect(wrangler).not.toMatch(/\bSITE_BUILD"?\s*:/);
 });
 
 test("exports the handler alone, as the Workers runtime will start no other", () => {
