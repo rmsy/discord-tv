@@ -80,6 +80,11 @@ beforeEach(() => {
   calls.access.length = 0;
   clock = new FakeClock(START);
   captured = captureLog(clock);
+  app = makeApp(null);
+});
+
+/** The app on stand-ins, told which commit it runs. */
+function makeApp(version: string | null): Hono {
   const { log } = captured;
   const config = loadConfig({
     PASSCODE: "not used by the stand-in",
@@ -87,8 +92,8 @@ beforeEach(() => {
   });
   const runtime = createRuntime({ clock, log, sessions: config.sessions });
   // The stand-ins reach for nothing else, so the modules are left out.
-  app = createApp({ config, runtime, log } as ServerContext);
-});
+  return createApp({ config, runtime, log, version } as ServerContext);
+}
 
 /** Asks as the page at the site's origin would. */
 function ask(
@@ -306,6 +311,51 @@ describe("what is logged", () => {
     const all = captured.lines.join("\n");
     for (const secret of ["Friend", "203.0.113.7", "hunter2", "let-me-in"]) {
       expect(all).not.toContain(secret);
+    }
+  });
+});
+
+describe("which commit answers (issue 368)", () => {
+  const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
+  /** Every kind of answer: served, refused, failed, unknown, preflight. */
+  function everyAnswer(): Promise<Response[]> {
+    return Promise.all([
+      ...ROUTES.map(([method, path]) => ask(method, path)),
+      ask("GET", routes.channels, { passcode: false }),
+      ask("GET", `${routes.channels}?fail=1`),
+      ask("GET", "/nothing-here"),
+      Promise.resolve(
+        app.request(routes.watch, {
+          method: "OPTIONS",
+          headers: { Origin: SITE, "Access-Control-Request-Method": "POST" },
+        }),
+      ),
+    ]);
+  }
+
+  test("is on every answer, with or without the passcode, for the page to read", async () => {
+    app = makeApp(COMMIT);
+    const answers = await everyAnswer();
+
+    expect(answers.map((answer) => answer.status)).toEqual([
+      ...ROUTES.map(() => 200),
+      errorStatus.unauthorized,
+      errorStatus.server_error,
+      errorStatus.bad_request,
+      204,
+    ]);
+    for (const answer of answers) {
+      expect(answer.headers.get("Home-Server-Version")).toBe(COMMIT);
+    }
+    expect(answers[0]?.headers.get("Access-Control-Expose-Headers")).toBe(
+      "Home-Server-Version",
+    );
+  });
+
+  test("is left out when the server could not read it", async () => {
+    for (const answer of await everyAnswer()) {
+      expect(answer.headers.get("Home-Server-Version")).toBeNull();
     }
   });
 });

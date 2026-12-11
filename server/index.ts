@@ -21,6 +21,7 @@ import {
   type Runtime,
 } from "./runtime";
 import { createTranscoder } from "./transcode";
+import { readVersion } from "./version";
 
 export interface RunningServer {
   /** Where it listens, such as "http://127.0.0.1:8080". */
@@ -38,8 +39,10 @@ export async function startServer(options: {
   config: Config;
   log: Logger;
   clock?: Clock;
+  /** The commit it runs, sent on every answer. `pnpm start` reads it. */
+  version?: string | null;
 }): Promise<RunningServer> {
-  const { config, log, clock = systemClock } = options;
+  const { config, log, clock = systemClock, version = null } = options;
   const runtime = createRuntime({ clock, log, sessions: config.sessions });
   const base = { config, runtime, log };
 
@@ -47,7 +50,7 @@ export async function startServer(options: {
   const guide = createGuide({ ...base, device });
   const transcoder = createTranscoder({ ...base, device });
   const poller = createPoller({ ...base, device });
-  const app = createApp({ ...base, device, guide, transcoder });
+  const app = createApp({ ...base, device, guide, transcoder, version });
 
   let http: Server | null = null;
   let stopping: Promise<void> | null = null;
@@ -102,7 +105,7 @@ export async function startServer(options: {
   const { address, family, port } = http.address() as AddressInfo;
   const url = `http://${family === "IPv6" ? `[${address}]` : address}:${port}`;
   // The line that says the server is ready, for whatever started it.
-  log.info("listening", { url, siteOrigin: config.siteOrigin });
+  log.info("listening", { url, siteOrigin: config.siteOrigin, version });
   return { url, runtime, stop };
 }
 
@@ -110,7 +113,10 @@ export async function startServer(options: {
 async function main(): Promise<void> {
   const log = createLogger({ clock: systemClock });
   try {
-    const server = await startServer({ config: loadConfig(process.env), log });
+    const config = loadConfig(process.env);
+    const version = await readVersion();
+    if (version === null) log.warn("version_unknown");
+    const server = await startServer({ config, log, version });
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.once(signal, () => {
         log.info("stopping", { signal });

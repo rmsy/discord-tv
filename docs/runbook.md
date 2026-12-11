@@ -40,6 +40,16 @@ tail ~/Library/Logs/discord-tv/update.log
 
 To turn it off: `sudo launchctl bootout system/me.isaacmoore.discord-tv.update`. It stays off until you bootstrap it again or the Mac starts.
 
+## Which version is running
+
+Every answer from the home server names the commit it runs in a `Home-Server-Version` header, with or without the passcode, so anyone can check from anywhere:
+
+```sh
+curl -sI https://tv-home.isaacmoore.me/channels | grep -i home-server-version
+```
+
+It is read with `git rev-parse HEAD` in the checkout once, as the server starts, so it is the commit the running server started from, not one checked out since, and it does not show files changed by hand in the checkout. On the server Mac the latest `listening` line in `server.log` has it as `version`. A server that could not read it sends no header, logs `version_unknown` as it starts and `version` null in `listening`. A server from before issue 368 sends no header and has no `version` in its `listening` line.
+
 ## Change the passcode
 
 1. Change `PASSCODE` in `~/.config/discord-tv/env`. Letters, digits and hyphens need no quoting in the file or the link.
@@ -113,7 +123,8 @@ If none of these finds it, restart the home server and then Caddy, and read what
 
 | Event                     | What happened                                                                                                              |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `listening`               | The server started.                                                                                                        |
+| `listening`               | The server started. `version` is the commit it runs.                                                                       |
+| `version_unknown`         | The server could not read its commit with git, so its answers do not say which version it is. It starts all the same.      |
 | `start_failed`            | The server could not start, for one because the HDHomeRun did not answer. launchd tries again every 10 seconds.            |
 | `transcode_failed`        | A channel could not be started, or stopped while on. The line names the channel and the reason.                            |
 | `transcode_start_failed`  | A channel could not start because of something other than the HDHomeRun, such as ffmpeg or its folder. The line says what. |
