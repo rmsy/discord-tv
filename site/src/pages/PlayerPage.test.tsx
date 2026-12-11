@@ -9,7 +9,13 @@ import {
 } from "@discord-tv/shared/fixtures";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { browserMemory, createHomeServerClient, loadSiteConfig } from "../api";
+import {
+  browserMemory,
+  createHomeServerClient,
+  loadSiteConfig,
+  reloadedWithNothingOn,
+  reloadSite,
+} from "../api";
 import { IDLE_MS as CONTROLS_IDLE_MS } from "../player/useIdle";
 import { HANDOFF } from "../states/motion";
 import { stubAnimate } from "../states/testing";
@@ -38,6 +44,8 @@ vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   loadSiteConfig: vi.fn(),
   createHomeServerClient: vi.fn(),
+  reloadSite: vi.fn(),
+  reloadedWithNothingOn: vi.fn(() => false),
 }));
 vi.mock("../video", () => ({
   createVideoEngine: vi.fn(),
@@ -1036,6 +1044,156 @@ describe("Still watching?", () => {
     // It stays stopped, whatever the next heartbeat would have said.
     await pass(MINUTE);
     expect(server.client.watch).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a newer site", () => {
+  const first = { ...siteConfig, siteVersion: "first" };
+  const next = { ...siteConfig, siteVersion: "next" };
+  const comesOut = () => vi.mocked(loadSiteConfig).mockResolvedValue(next);
+
+  beforeEach(() => {
+    vi.mocked(loadSiteConfig).mockResolvedValue(first);
+  });
+
+  it("waits while a channel plays, and reloads once the viewer stops it", async () => {
+    await watching("7.1");
+    comesOut();
+    await pass(IDLE_MS);
+
+    // Found within the hour, and not asked for again, but the channel is on.
+    expect(loadSiteConfig).toHaveBeenCalledTimes(2);
+    expect(reloadSite).not.toHaveBeenCalled();
+    expect(onAir()).toHaveTextContent(/^Live\s*7\.1 WDTV$/);
+
+    // Stop opens the channels, and the viewer may be picking one.
+    await press("Stop");
+    await pass(2 * MINUTE - 10_000);
+    expect(reloadSite).not.toHaveBeenCalled();
+
+    await pass(10_000);
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+  });
+
+  it("waits while the viewer uses a menu with nothing on", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await press("Stop");
+    comesOut();
+    // Looking through the channels the whole hour.
+    for (let minute = 0; minute < 60; minute += 1) {
+      fireEvent.wheel(screen.getByRole("dialog", { name: "Channels" }));
+      await pass(MINUTE);
+    }
+    expect(reloadSite).not.toHaveBeenCalled();
+
+    // Then left alone.
+    await pass(2 * MINUTE);
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+  });
+
+  it("waits while a channel that could not be had says so", async () => {
+    await open();
+    comesOut();
+    await pass(HOUR);
+    await server.refuses({ error: "no_signal" });
+    await pass(HOUR);
+    expect(unavailable("5.1")).toBeVisible();
+    expect(reloadSite).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(unavailable("5.1")).getByRole("button", { name: "Channels" }),
+    );
+    await pass(2 * MINUTE);
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+  });
+
+  it("comes back with nothing on when the viewer had stopped before the home server went", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await press("Stop");
+    server.down = { kind: "offline" };
+    server.dropsEvents();
+    await settle();
+    expect(offline()).toBeVisible();
+
+    comesOut();
+    await pass(30_000);
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+  });
+
+  it("reloads when nobody answers Still watching?", async () => {
+    await watching("7.1");
+    comesOut();
+    await pass(IDLE_MS + GRACE_MS);
+
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: true });
+  });
+
+  it("waits while a channel is on its way", async () => {
+    await open();
+    comesOut();
+    await pass(HOUR);
+
+    expect(server.tuning()).toBe("5.1");
+    expect(reloadSite).not.toHaveBeenCalled();
+  });
+
+  it("does not reload as a channel picked after Still watching? ran out starts", async () => {
+    await watching("7.1");
+    comesOut();
+    await pass(IDLE_MS);
+    vi.setSystemTime(NOW + IDLE_MS + GRACE_MS + 1000);
+    await picks("9.1");
+
+    expect(server.asked[0]?.request).toEqual({ channel: "9.1" });
+    expect(reloadSite).not.toHaveBeenCalled();
+  });
+
+  it("finds it when the offline screen checks, and reloads there", async () => {
+    server.down = { kind: "offline" };
+    await open();
+    comesOut();
+    await pass(30_000);
+
+    // It starts the last channel once the home server is back.
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: false });
+  });
+
+  it("reloads on the private screen", async () => {
+    await watching("7.1");
+    comesOut();
+    await pass(HOUR);
+    await video.stops("unauthorized");
+
+    expect(screen.getByText("Sorry, Discord TV is private.")).toBeVisible();
+    expect(reloadSite).toHaveBeenCalledExactlyOnceWith({ nothingOn: false });
+  });
+
+  it.each([
+    ["names the version the page runs", () => first],
+    ["cannot be read", () => null],
+    ["names no version", () => siteConfig],
+  ])("carries on as it is when /config %s", async (_what, answer) => {
+    server.down = { kind: "offline" };
+    await open();
+    vi.mocked(loadSiteConfig).mockResolvedValue(answer());
+    await pass(HOUR);
+
+    expect(loadSiteConfig).toHaveBeenCalledTimes(1 + 120 + 1);
+    expect(reloadSite).not.toHaveBeenCalled();
+    expect(offline()).toBeVisible();
+  });
+
+  it("comes back with nothing on after a reload with nothing on", async () => {
+    vi.mocked(reloadedWithNothingOn).mockReturnValueOnce(true);
+    await open();
+
+    expect(server.client.watch).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Channels" })).toBeVisible();
+
+    await press(row("9.1"));
+    expect(server.asked[0]?.request).toEqual({ channel: "9.1" });
   });
 });
 
