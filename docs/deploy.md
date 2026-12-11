@@ -1,6 +1,6 @@
 # Deploying
 
-Notes for Isaac. He deploys by hand, and nothing in this project deploys anything or runs anything on the server Mac (D24, D28). The files in `ops/` are examples for him to copy and edit.
+Notes for Isaac. Once CI passes on main, the site deploys by itself from GitHub Actions (D34). Isaac sets that up once (install step 6) and installs the home server himself. No agent deploys anything or runs anything on the server Mac (D28). The files in `ops/` are examples for him to copy and edit.
 
 **Not yet tried on a Mac.** The files were checked where development happens, with `ops/validate.sh`. None of them has run under launchd, so the first install is their first real test. "If it does not start" at the end lists what is most likely to need a change.
 
@@ -121,12 +121,18 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
    tail ~/Library/Logs/discord-tv/server.log
    ```
 
-6. **Deploy the site**, from any Mac where wrangler is signed in to Cloudflare. Its two settings are in `site/wrangler.jsonc`.
+6. **Set up the site's deploys.** The workflow "Deploy the site" (`.github/workflows/deploy.yml`) deploys the site to `tv.isaacmoore.me` by itself ("The site" under "Update" below). Its two settings are in `site/wrangler.jsonc`. It needs two things from you, once:
+   1. **A Cloudflare API token.** On Cloudflare's Account API tokens page, choose Create Token, then "Edit Cloudflare Workers" ([Cloudflare's steps](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)). Limit it to your account and to the `isaacmoore.me` zone. Cloudflare shows the token once, so copy it then.
+   2. **The `production` environment on GitHub.** In the repository's Settings, under Environments, make one named `production`. Under "Deployment branches and tags" choose "Selected branches and tags" and add `main`. Leave "Required reviewers" off: a deploy waits for no one (D34). Under "Environment secrets" add two:
 
-   ```sh
-   pnpm install --frozen-lockfile
-   pnpm deploy
-   ```
+      | Secret                  | What it is                                                                                                                            |
+      | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+      | `CLOUDFLARE_API_TOKEN`  | The token.                                                                                                                            |
+      | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account's ID ([where to find it](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/)). |
+
+      Put them in the environment, not in the repository's secrets: a workflow on any branch can read those, and Claude's branches run workflows here.
+
+   A deploy that finds a secret missing fails and names it. Add it, then open the failed run in the Actions tab and choose "Re-run all jobs". If a deploy ran before you made `production`, GitHub made it, with neither limit nor secrets: set it up as above.
 
 With FileVault on, "when the Mac starts" means once someone has unlocked the disk at the login screen.
 
@@ -163,7 +169,7 @@ The site has two settings. They are not secret and live in the repo, in `site/wr
 
 Both are yours to choose, and both are marked in `ops/Caddyfile`.
 
-**The outside port.** The router forwards one outside TCP port to port 443 on the server Mac. With outside port 443 there is nothing more to do. With any other, friends' browsers need the port in the address: add it to `HOME_SERVER_URL` in `site/wrangler.jsonc`, as in `https://tv-home.isaacmoore.me:8443`, and deploy the site again.
+**The outside port.** The router forwards one outside TCP port to port 443 on the server Mac. With outside port 443 there is nothing more to do. With any other, friends' browsers need the port in the address: add it to `HOME_SERVER_URL` in `site/wrangler.jsonc`, as in `https://tv-home.isaacmoore.me:8443`. The site deploys again once that change is on main and CI passes.
 
 **The certificate challenge** is how Caddy proves to the certificate authority that the name is yours. Which ones can work depends on the outside port ([Caddy's notes on automatic HTTPS](https://caddyserver.com/docs/automatic-https)):
 
@@ -234,7 +240,13 @@ The `git diff` line shows whether an example in `ops/` changed. If it did, carry
 - `discord-tv.env.example` or `Caddyfile`: edit your copy in `~/.config/discord-tv/`, then restart that service (`docs/runbook.md`).
 - A service file: install it again with install step 4, both blocks, with only that service's name in the loop. This replaces the installed copy, so repeat any change you made to it ("Change a service file" below).
 
-If the site changed, deploy it again with `pnpm deploy`.
+#### The site
+
+Every push to main whose CI run passes deploys the commit it ran on, unless a newer commit on main has passed CI by the time the deploy starts: then that newer commit's own run deploys it, and the older run says so in a notice. A commit that passed still deploys while a newer one's CI is running, or if that fails. A failed or cancelled CI run deploys nothing. Deploys run one at a time, in the order their CI runs finished.
+
+- **To see a deploy**, open the "Deploy the site" runs in the repository's Actions tab, or the Worker's Deployments page on Cloudflare (Workers & Pages, `discord-tv`, Deployments). `https://tv.isaacmoore.me/config` shows the deployed settings.
+- **To roll back**, on that Deployments page choose the menu beside an earlier version, then Rollback ([Cloudflare's notes](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)). Or, from a Mac where wrangler is signed in to Cloudflare, run `pnpm --filter @discord-tv/site exec wrangler rollback --name discord-tv` inside `~/discord-tv`. It goes back to the version before the current one; put a version's ID from the Deployments page after `rollback` to pick another. The next passing merge deploys over a rollback, so revert the change on main too.
+- **To deploy a commit again**, re-run its "Deploy the site" run. That deploys only a commit no newer one has passed CI since; to go back further, roll back.
 
 ### Change a service file
 

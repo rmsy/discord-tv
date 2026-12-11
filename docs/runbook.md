@@ -78,7 +78,7 @@ Start with what their screen says. Each message points at a different part.
 
 6. **Are the tuners all in use?** The HDHomeRun app shows what each of the four tuners is doing. Each channel that friends watch takes one tuner however many watch it, and so does each TV or app at home. With all four in use, friends can join only the channels already on.
 
-7. **Does the site load?** Open `https://tv.isaacmoore.me/config` in a browser. It should show your name and `https://tv-home.isaacmoore.me`. If it does not, the site needs deploying again (`docs/deploy.md`, step 6), or Cloudflare is having a bad day.
+7. **Does the site load?** Open `https://tv.isaacmoore.me/config` in a browser. It should show your name and `https://tv-home.isaacmoore.me`. If it does not, the latest "Deploy the site" run in the repository's Actions tab shows what was deployed, and a deploy that broke it can be rolled back on Cloudflare ("The site" under "Update" in `docs/deploy.md`). Or Cloudflare is having a bad day.
 
 8. **Is something else using the Mac or its upload?** Each friend takes the whole stream of one channel from the Mac's upload. See "What was measured" below for the size of a stream and what four channels cost the Mac.
 

@@ -1,0 +1,118 @@
+name: Deploy the site
+
+# Deploys the site to Cloudflare Workers once CI has passed on a push to main
+# (D34). GitHub runs this file as it is on main, whatever branch CI ran on,
+# so a pull request cannot change it before it merges.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+# One deploy at a time, none cancelled, in the order CI passed. Without
+# `queue: max` a run waiting here would be dropped when another arrived.
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # Only the newest commit on main that passed CI is deployed, so a re-run of
+  # an old CI run or of an old deploy never puts an older site back. A commit
+  # that passed is still deployed while a newer one's CI runs or after it
+  # fails. Checked in its own job, so that a skipped commit is not recorded as
+  # deployed to the environment, and again just before the deploy, which a
+  # re-run of the failed deploy job alone reaches without this job.
+  newest:
+    name: Check the commit is main's newest to pass CI
+    # A successful push run means every CI job ran and passed. The head
+    # repository check keeps out a fork's pull request from a branch it named
+    # main.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      current: ${{ steps.newest.outputs.current }}
+    steps:
+      - &newest
+        name: Check the commit is main's newest to pass CI
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        # Main's last 100 commits, newest first, and the commits of its last
+        # 100 passing CI runs. Anything older is not deployed either.
+        run: |
+          gh api "repos/$REPO/commits?sha=main&per_page=100" --jq '.[].sha' >"$RUNNER_TEMP/main.txt"
+          gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?branch=main&event=push&status=success&per_page=100" \
+            --jq '.workflow_runs[].head_sha' >"$RUNNER_TEMP/passed.txt"
+          if ! grep -qx "$SHA" "$RUNNER_TEMP/main.txt"; then
+            echo "::notice::Not deployed: $SHA is not among main's last 100 commits."
+            echo "current=false" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          newer=$(sed "/^$SHA\$/,\$d" "$RUNNER_TEMP/main.txt" | grep -m 1 -Fxf "$RUNNER_TEMP/passed.txt" || true)
+          if [ -n "$newer" ]; then
+            echo "::notice::Not deployed: $newer, newer on main, has passed CI too, and its own run deploys it."
+            echo "current=false" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "current=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: Deploy the site
+    needs: newest
+    if: needs.newest.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Isaac limits it to main and keeps the Cloudflare token in it, so no
+    # workflow on another branch can reach the token.
+    environment:
+      name: production
+      url: https://tv.isaacmoore.me
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      # No dependency cache: a deploy installs from the registry and the
+      # lockfile alone.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+      - run: pnpm install --frozen-lockfile
+      - *newest
+      - name: Check the Cloudflare secrets
+        if: steps.newest.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [ -z "$(printenv "$name")" ]; then
+              echo "::error::$name is missing. Add it as a secret of the production environment (install step 6 in docs/deploy.md)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+      # The site's own script: it builds with CLOUDFLARE_ENV=production and
+      # runs the lockfile's wrangler. Named outright, because `pnpm deploy` is
+      # also one of pnpm's own commands. The token is kept out of the install,
+      # though what the install put in node_modules runs here with it.
+      - name: Deploy
+        if: steps.newest.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @discord-tv/site run deploy
