@@ -6,7 +6,8 @@ import {
   scenes,
   type GrantedScene,
 } from "@discord-tv/shared/fixtures";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { chooseLayout } from "../App";
@@ -379,6 +380,32 @@ describe("upright: all channels", () => {
     expect(star).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(star);
     expect(actions.toggleFavorite).toHaveBeenCalledExactlyOnceWith("9.1");
+  });
+
+  it("stops Tab on one row and its star, and moves between rows with Up, Down, Home and End", async () => {
+    const user = userEvent.setup();
+    draw(scenes.playing, UPRIGHT);
+    const inList = () =>
+      screen.getByRole("list").contains(document.activeElement);
+
+    // From the way to the guide, the last control before the rows.
+    act(() => button("Guide").focus());
+    await user.tab();
+    expect(rowOf("7.1").main).toHaveFocus();
+    await user.tab();
+    expect(rowOf("7.1").star).toHaveFocus();
+    await user.tab();
+    expect(inList()).toBe(false);
+
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowDown}");
+    expect(rowOf("9.1").star).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(rowOf("9.1").main).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(rowOf("32.1").main).toHaveFocus();
+    await user.keyboard("{Home}{ArrowUp}");
+    expect(rowOf("5.1").main).toHaveFocus();
   });
 
   it("dims a channel that cannot be watched right now, and still asks for it", () => {

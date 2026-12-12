@@ -1,10 +1,9 @@
 /*
- * The sheet from `ui/`, given the whole of the box it is in: upright, the
- * page under the picture. It is solid black, as that page is.
+ * The sheet from `ui/` that fills the box it is in: upright, the page under
+ * the picture. It is solid black, as that page is.
  */
 .sheet {
   gap: var(--space-4);
-  height: 100%;
   padding: var(--space-10) max(var(--inset-phone), env(safe-area-inset-right)) 0
     max(var(--inset-phone), env(safe-area-inset-left));
   background: var(--color-black);
@@ -55,8 +54,9 @@
 }
 
 /*
- * Sideways: everything under the top bar, over the picture. One line holds
- * the heading, the tabs and the way out, and the rows go two abreast.
+ * Sideways: the peek sheet given everything under the top bar, over the
+ * picture and its shade. One line holds the heading, the tabs and the way
+ * out, and the rows go two abreast.
  */
 .sideways {
   height: calc(100% - var(--drawer-top));

@@ -35,6 +35,13 @@
     padding: 0 var(--inset-x);
   }
 
+  /* Its own padding and background are the box's to give. */
+  .fill {
+    --overlay-from: translateY(var(--space-24));
+
+    height: 100%;
+  }
+
   .modal {
     --overlay-from: translateY(var(--space-36));
 

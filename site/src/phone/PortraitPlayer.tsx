@@ -1,4 +1,4 @@
-import type { ChannelNumber, DrawerTab } from "@discord-tv/shared";
+import type { DrawerTab } from "@discord-tv/shared";
 import {
   useEffect,
   useId,
@@ -6,7 +6,10 @@ import {
   useRef,
   type RefObject,
 } from "react";
-import type { ChannelDrawerProps } from "../channels/ChannelDrawer";
+import {
+  ChannelList,
+  type ChannelDrawerProps,
+} from "../channels/ChannelDrawer";
 import {
   NowPlaying,
   PanelPill,
@@ -15,15 +18,7 @@ import {
   ProgrammeProgress,
   type PlayerChromeProps,
 } from "../player/PlayerChrome";
-import {
-  IconButton,
-  ListRow,
-  Logo,
-  TabPanel,
-  Tabs,
-  ViewerBadge,
-  type Tab,
-} from "../ui";
+import { IconButton, Tabs, ViewerBadge, type Tab } from "../ui";
 import styles from "./PortraitPlayer.module.css";
 import { at } from "./useKeepPlace";
 
@@ -86,7 +81,7 @@ export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
           </div>
         </>
       )}
-      <ChannelList {...list} guide={{ ref: guidePill, open, actions }} />
+      <Channels {...list} guide={{ ref: guidePill, open, actions }} />
     </div>
   );
 }
@@ -128,50 +123,16 @@ const tabs: readonly Tab<DrawerTab>[] = [
  * The channels, as the drawer lists them: the one place to change channel.
  * The tabs and the way to the guide stay in reach while the rows scroll.
  */
-function ChannelList({
-  channels,
-  current,
-  viewers,
-  availability,
-  favorites,
+function Channels({
   tab,
   actions,
   guide,
+  ...lists
 }: ChannelDrawerProps & { guide: Omit<PanelPillProps, "panel"> }) {
   const tabsId = useId();
-  const head = useRef<HTMLDivElement>(null);
-  const rows = useRef<HTMLDivElement>(null);
-  /** Where focus is in the list: how far down, and on a row or on its star. */
-  const holding = useRef<{ index: number; control: string } | null>(null);
-
-  // A row that leaves the list takes focus with it, as a favorite does when
-  // its star is pressed on the Favorites tab. Focus goes to the control that
-  // moved up into its place, or to the tab when none is left. React sends no
-  // blur for what it removes.
-  useLayoutEffect(() => {
-    const held = holding.current;
-    if (!held || document.activeElement !== document.body) return;
-    holding.current = null;
-    const items = rows.current?.children ?? [];
-    const item = items[Math.min(held.index, items.length - 1)];
-    const next =
-      item?.querySelector<HTMLElement>(`[data-control="${held.control}"]`) ??
-      head.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    next?.focus();
-  });
-
-  const listed =
-    tab === "favorites"
-      ? channels.filter((channel) => favorites.includes(channel.number))
-      : channels;
-  const canWatch = (number: ChannelNumber) =>
-    availability.anyChannel ||
-    number === current ||
-    availability.joinable.includes(number);
-
   return (
     <>
-      <div ref={head} className={styles.listHead}>
+      <div className={styles.listHead}>
         <Tabs
           id={tabsId}
           label="Channels"
@@ -181,75 +142,13 @@ function ChannelList({
         />
         <PanelPill panel="guide" {...guide} />
       </div>
-      <TabPanel tabsId={tabsId} tab={tab}>
-        {listed.length === 0 && tab === "favorites" ? (
-          <p className={styles.empty}>Star a channel to add it here.</p>
-        ) : (
-          <div
-            ref={rows}
-            role="list"
-            onFocus={(event) => {
-              const target: Element = event.target;
-              const item = target.closest('[role="listitem"]');
-              const control = target.getAttribute("data-control");
-              holding.current =
-                item && control
-                  ? {
-                      index: [...event.currentTarget.children].indexOf(item),
-                      control,
-                    }
-                  : null;
-            }}
-            onBlur={() => {
-              holding.current = null;
-            }}
-          >
-            {listed.map(({ number, name, now }) => {
-              const favorite = favorites.includes(number);
-              const watching = viewers[number] ?? 0;
-              return (
-                <div role="listitem" key={number}>
-                  <ListRow
-                    size="md"
-                    lead={number}
-                    // The row says the name, under what is on.
-                    logo={<Logo channel={number} name={name} size="md" named />}
-                    // A channel the guide knows nothing about has only its name.
-                    title={now?.title ?? name}
-                    sub={now && name}
-                    meta={
-                      watching > 0 && <ViewerBadge count={watching} compact />
-                    }
-                    current={number === current}
-                    dimmed={!canWatch(number)}
-                    // Its two controls, as the drawer marks its own.
-                    data-control="row"
-                    onClick={() => actions.tune(number)}
-                    trailing={
-                      <IconButton
-                        icon="star"
-                        filled={favorite}
-                        aria-pressed={favorite}
-                        label={`Favorite ${number}`}
-                        data-control="star"
-                        onClick={() => actions.toggleFavorite(number)}
-                        // Enter held down presses once. Without this it
-                        // would go on to press the star that takes the
-                        // place of one that has gone.
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" && event.repeat) {
-                            event.preventDefault();
-                          }
-                        }}
-                      />
-                    }
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </TabPanel>
+      <ChannelList
+        tabsId={tabsId}
+        tab={tab}
+        actions={actions}
+        variant="phone"
+        {...lists}
+      />
     </>
   );
 }

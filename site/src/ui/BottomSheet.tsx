@@ -15,10 +15,12 @@ export interface BottomSheetProps {
   onClose: () => void;
   /**
    * `peek` covers the lower half over a shade and leaves the picture and the
-   * top bar usable above it, as the guide does. `modal` is a panel over a
-   * dimmed page that keeps focus until it closes, as the phone's menu does.
+   * top bar usable above it, as the guide does. `fill` is as `peek`, but
+   * takes the whole of the box it is in, with nothing behind it, as the
+   * phone's guide does. `modal` is a panel over a dimmed page that keeps
+   * focus until it closes, as the phone's menu does.
    */
-  variant: "peek" | "modal";
+  variant: "peek" | "fill" | "modal";
   className?: string;
   children: ReactNode;
 }
@@ -51,17 +53,19 @@ export function BottomSheet({
           through to the picture would win over `blocking`. A press on it may
           be held until it has faded away, so its click is kept from what is
           under it then. */}
-      <div
-        className={cx(
-          overlay.backdrop,
-          modal ? styles.dim : styles.shade,
-          modal && styles.blocking,
-        )}
-        data-leaving={leaving || undefined}
-        onPointerDown={
-          modal ? (event) => swallowNextClick(event.nativeEvent) : undefined
-        }
-      />
+      {variant !== "fill" && (
+        <div
+          className={cx(
+            overlay.backdrop,
+            modal ? styles.dim : styles.shade,
+            modal && styles.blocking,
+          )}
+          data-leaving={leaving || undefined}
+          onPointerDown={
+            modal ? (event) => swallowNextClick(event.nativeEvent) : undefined
+          }
+        />
+      )}
       <div
         {...dialogProps}
         className={cx(overlay.panel, styles.sheet, styles[variant], className)}
