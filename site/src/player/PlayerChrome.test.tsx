@@ -843,3 +843,27 @@ describe("the parts on their own", () => {
     ]);
   });
 });
+
+describe("the bottom block, for the captions to clear", () => {
+  const placed = (scene: GrantedScene, open?: Panel) => {
+    const placeBottom = vi.fn<(block: HTMLDivElement | null) => void>();
+    draw(scene, { placeBottom, ...(open && { open }) });
+    return placeBottom.mock.lastCall?.[0] ?? null;
+  };
+
+  it("is given while the controls show", () => {
+    expect(placed(scenes.playing)).toHaveClass(styles.bottom!);
+  });
+
+  it("is given beside the drawer, where it is still in sight", () => {
+    expect(placed(scenes.playing, "drawer")).toHaveClass(styles.bottom!);
+  });
+
+  it("is not given while the controls are away", () => {
+    expect(placed(scenes.idleCaptions)).toBeNull();
+  });
+
+  it("is not given under the guide", () => {
+    expect(placed(scenes.playing, "guide")).toBeNull();
+  });
+});

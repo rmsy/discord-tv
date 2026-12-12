@@ -285,6 +285,13 @@ Logos are the one piece of live data that reaches the screens without a prop. A 
 
 The address still starts in `site/src/pages/`, so the screens fetch nothing themselves: the browser loads each image from the address it is given.
 
+### Captions over the controls
+
+The engine's captions sit near the bottom of the picture, where the chrome's bottom block and its shade are drawn while the controls show. There they move up above the block, and back down as it fades (issue 172).
+
+- `Picture` still draws them from the `video` slot. Where the screen gives a `CaptionLayer` (`site/src/video/captionLayer.ts`), `CaptionBox` draws into it through a portal. The desktop and a phone held sideways draw that layer just over the chrome's shades, which would darken the words, and under the drawer, the guide and the chrome. It is the picture's size, so the words are sized and placed as on the picture, and it hides while another channel is tuned, as the picture does. It hides while the picture is stopped too, since the play button would lie over the words. Upright, nothing lies over the picture, so the captions stay on it.
+- The chrome gives its bottom block to `placeBottom` only while the block is in sight: the controls show and the guide, or sideways the drawer, has not taken its place. `useCaptionLayer` measures how far up from the layer's bottom the block reaches, each time either changes size, and sets `--caption-lift` on the layer. `Picture.module.css` places the captions at whichever is higher, 7% up or clear of the block.
+
 ### A stopped picture
 
 The page has no pause of its own, so the video engine starts a picture again when something else pauses it, as an iPhone does on the way out of its full screen player. Two pauses are left alone. The engine then reads `paused` with `held` set until the viewer starts the picture:
@@ -296,7 +303,7 @@ While the engine reads `held`, the page passes `paused` to `PlayerScreen`, as a 
 
 ### Scene gallery
 
-`site/src/dev/` renders every fixture scene through `PlayerScreen` in a desktop frame, in phone frames of 390 by 844 and 844 by 390, and in a small desktop window of 854 by 480. It includes the states the design does not draw: no signal, failed tune, an unavailable drawer row, empty favorites, a channel with no captions or one audio track, channel number entry, and a first visit. Screen tickets are built and reviewed against it.
+`site/src/dev/` renders every fixture scene through `PlayerScreen` in a desktop frame, in phone frames of 390 by 844 and 844 by 390, and in a small desktop window of 854 by 480. It includes the states the design does not draw: no signal, failed tune, an unavailable drawer row, empty favorites, a channel with no captions or one audio track, a caption while the controls show, channel number entry, and a first visit. Screen tickets are built and reviewed against it.
 
 ## Working in parallel
 

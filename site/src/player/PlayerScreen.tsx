@@ -31,6 +31,7 @@ import { Offline } from "../states/Offline";
 import { Private } from "../states/Private";
 import { TuneFailed } from "../states/TuneFailed";
 import { Tuning, type TuningProps } from "../states/Tuning";
+import { CaptionLayer } from "../video/captionLayer";
 import {
   PlayerChrome,
   type PlayerChromeProps,
@@ -39,6 +40,7 @@ import {
 import styles from "./PlayerScreen.module.css";
 import type { PresentationState } from "./presentation";
 import { Stopped } from "./Stopped";
+import { useCaptionLayer } from "./useCaptionLayer";
 
 /** Which arrangement of the screen is drawn. `App.tsx` holds the rule. */
 export type Layout = "desktop" | "phonePortrait" | "phoneLandscape";
@@ -161,7 +163,9 @@ export interface PlayerScreenProps {
   /**
    * The slot for the picture: the video element and whatever the engine
    * draws over it, such as captions. It sizes itself to fill the box it is
-   * put in, which is a different box in each layout.
+   * put in, which is a different box in each layout. Where the picture
+   * fills the screen, its captions are drawn in a `CaptionLayer` over the
+   * shades instead, and move up above the controls while they show.
    */
   video: ReactNode;
   /** Left out, the picture is in the page and both controls are offered. */
@@ -182,9 +186,9 @@ export interface PlayerScreenProps {
  *
  * The screen components are filled by tickets 19 to 26, which never edit this
  * file. From the back to the front it draws the picture, the chrome's shades,
- * the drawer and the guide, the chrome, the menus, the full page states, and
- * the prompts. A state or prompt that fills the page keeps the keyboard to
- * itself, as the overlays in `ui/` do.
+ * the captions, the drawer and the guide, the chrome, the menus, the full
+ * page states, and the prompts. A state or prompt that fills the page keeps
+ * the keyboard to itself, as the overlays in `ui/` do.
  */
 export function PlayerScreen({ state, ...rest }: PlayerScreenProps) {
   const { layout, actions } = rest;
@@ -287,6 +291,19 @@ function Granted({
     state.numberEntry === null &&
     !mustAnswer(state);
 
+  const { layer, placeLayer, placeBottom, style } = useCaptionLayer();
+  // Over the shades, which would darken the words, and under the rest. It
+  // goes with the picture while the page waits for another. A stopped
+  // picture's button would lie over the words, so they wait for it too.
+  const captionLayer = (
+    <div
+      ref={placeLayer}
+      className={styles.captions}
+      style={style}
+      hidden={tuning !== null || stopped}
+    />
+  );
+
   const chrome: PlayerChromeProps = {
     channel: find(current),
     now,
@@ -299,6 +316,7 @@ function Granted({
     open: panel,
     presentation,
     paused: stopped,
+    placeBottom,
     actions,
   };
   const drawer: ChannelDrawerProps = {
@@ -343,38 +361,44 @@ function Granted({
 
   return (
     <Screen layout={layout} bare={bare}>
-      {layout === "desktop" ? (
-        <>
-          <div className={styles.picture}>{handoff}</div>
-          <PlayerShades
-            channel={chrome.channel}
-            controls={chrome.controls}
-            open={chrome.open}
+      <CaptionLayer value={layer}>
+        {layout === "desktop" ? (
+          <>
+            <div className={styles.picture}>{handoff}</div>
+            <PlayerShades
+              channel={chrome.channel}
+              controls={chrome.controls}
+              open={chrome.open}
+            />
+            {captionLayer}
+            {/* Over the shades, which would grey its button. */}
+            {stopped && (
+              <Stopped size="lg" over={panel} onPlay={actions.play} />
+            )}
+            <ChannelDrawer {...drawer} />
+            <GuideSheet {...guide} />
+            <PlayerChrome {...chrome} />
+            {captionsAudio && <CaptionsAudio {...captionsAudio} />}
+            <Watching
+              open={panel === "watching"}
+              channels={channels}
+              viewers={viewers}
+              current={current}
+              actions={actions}
+            />
+          </>
+        ) : (
+          <PhoneScreen
+            layout={layout}
+            picture={handoff}
+            chrome={chrome}
+            drawer={drawer}
+            guide={guide}
+            captionsAudio={captionsAudio}
+            captionLayer={captionLayer}
           />
-          {/* Over the shades, which would grey its button. */}
-          {stopped && <Stopped size="lg" over={panel} onPlay={actions.play} />}
-          <ChannelDrawer {...drawer} />
-          <GuideSheet {...guide} />
-          <PlayerChrome {...chrome} />
-          {captionsAudio && <CaptionsAudio {...captionsAudio} />}
-          <Watching
-            open={panel === "watching"}
-            channels={channels}
-            viewers={viewers}
-            current={current}
-            actions={actions}
-          />
-        </>
-      ) : (
-        <PhoneScreen
-          layout={layout}
-          picture={handoff}
-          chrome={chrome}
-          drawer={drawer}
-          guide={guide}
-          captionsAudio={captionsAudio}
-        />
-      )}
+        )}
+      </CaptionLayer>
 
       <Tuning tuning={tuning} />
       <NoSignal

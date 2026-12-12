@@ -32,6 +32,18 @@
 }
 
 /*
+ * Where the captions are drawn while the picture fills the screen: the
+ * picture's size, so they are sized and placed as they are over it.
+ */
+.captions {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+
+/*
  * While the controls are hidden over a bare picture, the pointer goes with
  * them. Every element beneath is included, since a control's own cursor
  * would otherwise show through.

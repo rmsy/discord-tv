@@ -53,6 +53,7 @@ export function LandscapeChrome({
   open,
   presentation,
   paused = false,
+  placeBottom,
   actions,
 }: PlayerChromeProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -82,7 +83,11 @@ export function LandscapeChrome({
 
       {/* Without a channel there is nothing to describe or control. */}
       {channel && (
-        <div className={styles.bottom} inert={covered}>
+        <div
+          ref={controls === "shown" && !covered ? placeBottom : undefined}
+          className={styles.bottom}
+          inert={covered}
+        >
           <div className={styles.row}>
             <div className={styles.playing}>
               <NowPlaying channel={channel} paused={paused} titleSize="md" />

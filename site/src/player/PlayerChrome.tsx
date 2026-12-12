@@ -62,6 +62,12 @@ export interface PlayerChromeProps {
    * then stays up and says "Paused" where it said "Live". Left out, it plays.
    */
   paused?: boolean;
+  /**
+   * Given the bottom block, what is playing and the controls, while it is in
+   * sight, and null while it is not, so that the screen can lift the
+   * captions above it while it shows.
+   */
+  placeBottom?: (block: HTMLDivElement | null) => void;
   actions: Pick<
     PlayerActions,
     | "play"
@@ -159,6 +165,7 @@ export function PlayerChrome({
   open,
   presentation,
   paused = false,
+  placeBottom,
   actions,
 }: PlayerChromeProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -194,7 +201,11 @@ export function PlayerChrome({
       {channel && (
         // Under the guide it stays, unseen and out of reach, so that it fades
         // with the sheet as the sheet arrives and leaves.
-        <div className={styles.bottom} inert={underGuide}>
+        <div
+          ref={controls === "shown" && !underGuide ? placeBottom : undefined}
+          className={styles.bottom}
+          inert={underGuide}
+        >
           <div className={styles.row}>
             <NowPlaying channel={channel} paused={paused} />
             <ControlRow

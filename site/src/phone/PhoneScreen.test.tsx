@@ -7,6 +7,7 @@ import {
   type GrantedScene,
 } from "@discord-tv/shared/fixtures";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { chooseLayout } from "../App";
 import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
@@ -14,11 +15,14 @@ import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
 import chrome from "../player/PlayerChrome.module.css";
 import { PlayerScreen, type PlayerActions } from "../player/PlayerScreen";
+import screenStyles from "../player/PlayerScreen.module.css";
 import { IDLE_MS } from "../player/useIdle";
 import { findLogos, Logos } from "../ui";
+import { CaptionBox } from "../video/Picture";
 import landscape from "./LandscapeChrome.module.css";
 import landscapeCss from "./LandscapeChrome.module.css?raw";
 import phone from "./PhoneScreen.module.css";
+import { LandscapeChrome } from "./LandscapeChrome";
 import { PortraitPlayer } from "./PortraitPlayer";
 
 // These draw the phone layouts the way the page does: through PlayerScreen,
@@ -69,7 +73,12 @@ function spies(): PlayerActions {
  * Draws a scene on a phone of `size`, with the logos its channels have.
  * `change` draws it again, changed or turned.
  */
-function draw(scene: GrantedScene, size: Size, paused = false) {
+function draw(
+  scene: GrantedScene,
+  size: Size,
+  paused = false,
+  video: ReactNode = <div data-testid="picture" />,
+) {
   const actions = spies();
   const view = (state: GrantedScene, [width, height]: Size) => (
     <Logos value={findLogos(state.channels, ({ id }) => `/logos/${id}.png`)}>
@@ -78,7 +87,7 @@ function draw(scene: GrantedScene, size: Size, paused = false) {
         touch
         state={state}
         actions={actions}
-        video={<div data-testid="picture" />}
+        video={video}
         paused={paused}
       />
     </Logos>
@@ -1233,4 +1242,66 @@ describe("turning the phone", () => {
       }
     });
   });
+});
+
+describe("captions", () => {
+  const drawCaption = (size: Size) =>
+    draw(
+      scenes.playing,
+      size,
+      false,
+      <div data-testid="picture">
+        <CaptionBox rows={["AND HE TAKES IT"]} />
+      </div>,
+    );
+  const caption = () => screen.getByText("AND HE TAKES IT").closest("p");
+
+  it("stay on the picture upright, where nothing lies over it", () => {
+    drawCaption(UPRIGHT);
+    expect(screen.getByTestId("picture")).toContainElement(caption());
+  });
+
+  it("lie over the shades sideways, and under the chrome", () => {
+    drawCaption(SIDEWAYS);
+    expect(screen.getByTestId("picture")).not.toContainElement(caption());
+    const layers = Array.from(document.querySelectorAll(`.${landscape.layer}`));
+    const layer = caption()?.closest(`.${screenStyles.captions}`);
+    expect(layers).toHaveLength(2);
+    expect(layer?.previousElementSibling).toBe(layers[0]);
+    expect(layer?.nextElementSibling).not.toBeNull();
+    expect(
+      (layer?.compareDocumentPosition(layers[1]!) ?? 0) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ["the controls show", scenes.playing, null, true],
+    ["the controls are away", scenes.idleCaptions, null, false],
+    ["the drawer is open", scenes.playing, "drawer", false],
+    ["the guide is open", scenes.playing, "guide", false],
+  ] as const)(
+    "sideways, are told of the bottom block only while it is in sight (%s)",
+    (_, scene, open, given) => {
+      const placeBottom = vi.fn<(block: HTMLDivElement | null) => void>();
+      render(
+        <LandscapeChrome
+          channel={scene.channels.find(({ number }) => number === "7.1")!}
+          now={scene.now}
+          watching={5}
+          muted={false}
+          volume={1}
+          touch
+          controls={scene.controls}
+          open={open}
+          placeBottom={placeBottom}
+          actions={spies()}
+        />,
+      );
+      const block = (placeBottom.mock.lastCall?.[0] ??
+        null) as HTMLElement | null;
+      if (given) expect(block).toHaveClass(landscape.bottom!);
+      else expect(block).toBeNull();
+    },
+  );
 });
