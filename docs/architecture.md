@@ -304,7 +304,7 @@ Tickets are cut by files, not by features, so that agents in separate worktrees 
 
 - Wave 0 freezes the contract (ticket 6) and leaves a typed stub at the final path of every module: `server/core/*` from ticket 6, the server modules and routes from ticket 10, the screens and pages from ticket 9. A stub names the ticket that replaces it and throws "not implemented". The `start` and `stop` of the server modules are the exception: they do nothing, so that the server starts ([How the server is wired](#how-the-server-is-wired)).
 - Later tickets fill their own files. Registration, wiring and barrels already exist, so nobody edits `server/http/app.ts`, `server/core/index.ts`, `PlayerScreen.tsx` or `PlayerPage.tsx` to plug themselves in.
-- Ticket 5 installs every dependency and owns CI. Nobody else edits a `package.json` or the lockfile.
+- Ticket 5 installs every dependency and owns CI. Nobody else edits a `package.json` or the lockfile, apart from Dependabot's updates ([Dependency updates](#dependency-updates)).
 - `shared/` is frozen once ticket 6 merges.
 - Docs are the exception: a ticket updates any Markdown doc or README that describes its own change, in the same pull request, even outside its files. Two tickets that touch the same doc meet at the rebase.
 
@@ -315,6 +315,15 @@ Tickets are cut by files, not by features, so that agents in separate worktrees 
 - **End to end**: Playwright in Chromium and WebKit against the fake device, the real server and the built site.
 - **Never in a test**: the real HDHomeRun, a broadcast recording, or Silicondust's servers (D22).
 - **On the real device**: the three check tickets at the start, and the rehearsal (ticket 42) at the end. All of them run on Isaac's dev Mac, never on the server Mac (D28).
+
+## Dependency updates
+
+Dependabot proposes updates (`.github/dependabot.yml`), and Isaac merges them like any other pull request, once CI passes.
+
+- **Version updates** come once a week, for the pnpm workspace and for the actions the workflows use, with a cap on how many are open at once. Each waits until its release is 7 days old (Dependabot's `cooldown`), so that a bad or hijacked release has time to be found first. Each package gets a pull request of its own. Packages are grouped only when one cannot move without the other, and a package added later that must move with another gets a group of its own there.
+- **Security updates** are turned on in the repository's settings and are never held back: the cooldown, the schedule and the cap apply only to version updates. The one wait left is pnpm's own `minimumReleaseAge`, a day by default since pnpm 11. A release less than a day old, the fix itself or a package the new lockfile picks up beside it, can stop Dependabot writing the lockfile or fail the install in CI until it is a day old. The cooldown cannot cover those other packages, so a version update can stall the same way.
+- **A patched package** (`patchedDependencies` in `pnpm-workspace.yaml`) is patched for one version, so Dependabot cannot update it alone: either no pull request appears, only an error on the repository's Dependabot page, or its install fails until the pull request also moves or drops the patch. Such an update is done by hand, with the patch.
+- **The review comment**: `.github/workflows/dependency-review.yml` has Claude read each Dependabot pull request, the package's release notes and how our code uses it, and post its view of the update as a comment. Claude runs with a token that can only read, reads only the checkout and the web, and has no command that sends a file anywhere; a second job, with no secret, posts what it wrote. A review that fails leaves no comment and does not fail the pull request. It needs a Claude credential stored as a Dependabot secret (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`), since a run that Dependabot starts can read no other secret. Without one it does nothing and passes. An update is reviewed once: a rebase or a commit pushed on top does not review it again, a newer version does. For a fresh review, delete the comment and comment `@dependabot recreate`: reopening the pull request yourself starts a run that cannot read the credential.
 
 ## Deploys
 
