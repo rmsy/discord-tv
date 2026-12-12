@@ -12,7 +12,7 @@ export interface PlayButtonProps extends Omit<
 }
 
 /**
- * The ringed button in the middle of a stopped picture: the way to start it
+ * The round button in the middle of a stopped picture: the way to start it
  * again. Not on the canvas (issue 383).
  */
 export function PlayButton({
@@ -27,7 +27,7 @@ export function PlayButton({
       className={cx(styles.button, size === "lg" && styles.lg, className)}
       {...rest}
     >
-      <Icon name="play" />
+      <Icon name="play" filled />
     </button>
   );
 }
