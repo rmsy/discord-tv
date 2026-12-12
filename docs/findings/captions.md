@@ -74,14 +74,14 @@ Issue 92. Measured on December 12, 2026, on the dev Mac (M2 Max, macOS 27.2.1) w
 | One key frame in each segment, at its start? | Yes, in all 45 | Yes, in all 40 |
 | Segment length | 2.002 s (60 pictures), and 1.969 s (59) for 2 of the 45 | The same, for 2 of the 40 |
 | CPU | 0.20 of a core | 0.10 of a core |
-| Plays through hls.js? | Yes, in Chrome 159 and Playwright's WebKit 27.2 | Yes, in both |
-| Changing the audio track? | Yes, in both: the second track's segments loaded and the picture kept playing | Only one track |
+| Plays through hls.js? | Yes, in Chrome 159, Safari 27.2 and Playwright's WebKit 27.2 | Yes, in Chrome and WebKit. Not tried in Safari |
+| Changing the audio track? | Yes, in all three: the second track's segments loaded and the picture kept playing | Only one track |
 
 - **The 59 picture segments are expected.** A key frame is forced at the first picture at or after every even second, and 60 pictures last 2.002 seconds, so about one segment in 17 comes out a picture shorter to catch up. x264 does the same with a test picture at the same rate.
 - **`-g 250` is needed.** With the same test picture, VideoToolbox put a key frame every 12 pictures without it, and only the forced ones with it.
 - **CPU** agrees with the rehearsal, which averaged 0.19 of a core for each channel. The 0.26 above was ffmpeg 8.0.1 on a capture, without `-g 250` and with the first audio track only. Which of those makes the difference was not looked into.
-- **Playing** was read from the site's engine on its development page, in browsers without a window: 1920 by 1080 on 5.1, no dropped pictures and no errors. Both browsers settled 8.0 seconds behind the home server's clock. Nobody listened to the sound.
-- **Safari itself was not opened.** WebKit is Safari's engine, but Playwright's build of it is not Safari.
+- **Playing** was read from the site's engine on its development page, with the sound muted: 1920 by 1080 on 5.1, no dropped pictures and no errors. Chrome and WebKit ran without a window. All three settled 8.0 to 8.1 seconds behind the home server's clock. Nobody listened to the sound.
+- **Safari** on the Mac was driven by `safaridriver`, on 5.1 only: 30 seconds on the first audio track and 35 on the second. In a first try the picture paused whenever Safari counted its window as hidden, so the run was repeated with the window in view throughout.
 
 Nothing in `server/core/ffmpeg-args.ts` had to change.
 
