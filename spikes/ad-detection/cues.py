@@ -8,7 +8,7 @@ import sys
 
 import numpy as np
 
-FPS = 5
+from detect import DEFAULTS, FPS
 
 
 def runs(flags, times):
@@ -28,8 +28,10 @@ def runs(flags, times):
 def main():
     d = np.load(sys.argv[1])
     t = np.arange(len(d["mean"])) / FPS
-    black = runs((d["mean"] < 24) & (d["std"] < 10), t)
+    black = runs((d["mean"] < DEFAULTS["black_mean"]) & (d["std"] < DEFAULTS["black_std"]), t)
     lv = d["levels"]
+    # Quieter than normal speech, not only the detector's silence (-70 dB),
+    # to show where the sound fades out around an edge.
     silent = runs(lv[:, 1] < -50, lv[:, 0])
     for x in map(float, sys.argv[2:]):
         b = [f"{a:.1f}-{e:.1f}" for a, e in black if abs(a - x) < 20 or abs(e - x) < 20]

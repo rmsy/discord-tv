@@ -13,13 +13,15 @@ import sys
 
 import numpy as np
 
+from detect import DEFAULTS
+
 
 def main():
     d = np.load(sys.argv[1])
     out = sys.argv[2]
     os.makedirs(out, exist_ok=True)
     pics = d["pics"]
-    black = (d["mean"] < 24) & (d["std"] < 10)
+    black = (d["mean"] < DEFAULTS["black_mean"]) & (d["std"] < DEFAULTS["black_std"])
     tiles = []
     for k in range(0, len(pics), 10):
         p = pics[k].copy()

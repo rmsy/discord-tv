@@ -12,13 +12,12 @@ same ad is the same pictures, and the thumbnails are already saved by
 extract.py.
 """
 import json
-import os
 import sys
 from datetime import datetime
 
 import numpy as np
 
-FPS = 5
+from detect import FPS
 MATCH = 0.95      # cosine of two thumbnails of the same picture
 MIN_RUN = 5       # seconds of matching pictures to call it the same ad
 MIN_SPREAD = 8.0  # thumbnails flatter than this are left out
@@ -38,8 +37,8 @@ def ad_frames(tr):
     d = np.load(tr["npz"])
     desc, spread = descriptors(d["thumbs"])
     desc[spread < MIN_SPREAD] = 0
-    stem = os.path.basename(tr["npz"]).split("-")
-    t0 = datetime.strptime(stem[0] + stem[1], "%Y%m%d%H%M").timestamp()
+    # record.sh writes when the recording started beside it.
+    t0 = datetime.fromisoformat(open(tr["ts"] + ".start").read().strip()).timestamp()
     out = []
     for b, (s, e) in enumerate(tr["breaks"]):
         for n in range(int(np.ceil(s * FPS)), min(int(e * FPS), len(desc))):

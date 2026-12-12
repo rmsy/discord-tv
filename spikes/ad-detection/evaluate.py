@@ -12,7 +12,7 @@ import sys
 
 import numpy as np
 
-from detect import replay
+from detect import first_logo, replay
 from score import score
 
 
@@ -29,8 +29,7 @@ def evaluate(files, part="tune", **params):
         r["name"], r["channel"] = tr["name"], tr["channel"]
         r["decisions"] = [[k, round(a, 1), round(at, 1)] for k, a, at in det.decisions]
         trace = np.array([x[1] for x in det.trace])
-        first = np.argmax(~np.isnan(trace)) / 5 if (~np.isnan(trace)).any() else None
-        r["logo_first_learned_s"] = first
+        r["logo_first_learned_s"] = first_logo(det)
         r["logo_known_share"] = round(float((~np.isnan(trace)).mean()), 3)
         rows.append(r)
     return rows

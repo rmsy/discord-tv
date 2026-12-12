@@ -49,11 +49,7 @@ DEFAULTS = dict(
     silent_s=0.4,        # ... for at least this long
     edge_before_s=180.0, # no break starts this long before a programme change in the guide ...
     edge_after_s=180.0,  # ... or this long after it, and a break running at the change ends there
-    max_ad_s=300.0,      # unmute anyway after this long ...
-    forget_on_max=1.0,   # ... and, if 1, forget the logo and learn it again
-    unseen_learn_s=180.0,  # after an early unmute, learning waits this long at most for the logo
-    relearn_half_s=10.0, # during a break, half-life of a fresh gradient average
-    relearn_s=float("inf"),  # a new steady corner element this long ends the break (off: see the findings)
+    max_ad_s=300.0,      # unmute anyway after this long, then learn the logo afresh
 )
 
 
@@ -73,7 +69,6 @@ class Detector:
         p = self.p
         self.alpha = 1 - 0.5 ** (1 / (p["learn_half_s"] * FPS))
         self.rel_alpha = 1 - 0.5 ** (1 / (p["rel_half_s"] * FPS))
-        self.fresh_alpha = 1 - 0.5 ** (1 / (p["relearn_half_s"] * FPS))
         self.G = None             # running average gradient per corner
         self.A = None             # running average gradient size
         self.n_learned = 0
@@ -81,11 +76,6 @@ class Detector:
         self.rel = np.zeros(4)    # running average score per corner (bias-corrected below)
         self.n_rel = 0
         self.held = [False] * 4   # corners that hold the logo now
-        self.bridges = []         # new logos found during a break (see _relearn)
-        self.suspect_since = None # since an unmute that may have come before the break ended
-        self.fresh = None         # fresh gradient average while muted
-        self.n_fresh = 0
-        self.steady_since = [None] * 4
         self.scores = deque(maxlen=max(1, int(p["smooth_s"] * FPS)))
         self.last_seen = None     # last time a learned corner's logo score was at least `on`
         self.in_ad = False
@@ -115,7 +105,6 @@ class Detector:
         self.masks = [None] * 4
         self.rel = np.zeros(4)
         self.held = [False] * 4
-        self.bridges = []
         self.last_seen = None
 
     def start_from(self, learned):
@@ -146,26 +135,12 @@ class Detector:
         g = gradients(corners)
         per = self._per_corner(g)
         used = [i for i in range(4) if self.held[i] and self.masks[i] is not None]
-        learned = max(per[i] for i in used) if used else None
-        # Only a learned logo, not a bridge, counts as the show being on
-        # just before a break: a bridge may have come from an ad.
-        if learned is not None and learned >= p["on"]:
+        score = min(1.5, max(per[i] for i in used)) if used else None
+        if score is not None and score >= p["on"]:
             self.last_seen = t
-        scores = [per[i] for i in used] + self._bridges(g)
-        score = min(1.5, max(scores)) if scores else None
-        # Learn only from the show: not while muted, and, after an unmute
-        # that may have come early (a bridge, or the time limit), not until
-        # the logo is seen again, or so long after that the show must have
-        # changed its logo.
-        if self.suspect_since is not None and (
-                (learned is not None and learned >= p["on"])
-                or t - self.suspect_since >= p["unseen_learn_s"]):
-            self.suspect_since = None
-        if not self.in_ad and self.suspect_since is None:
+        if not self.in_ad:               # learn only from the show
             self._learn(g, per)
         self._step(t, score)
-        if self.in_ad:
-            self._relearn(t, g)
         self.trace.append((t, score if score is not None else np.nan,
                            sum(1 << i for i in used), self.in_ad))
 
@@ -222,63 +197,6 @@ class Detector:
             out.append(m if m.sum() >= p["min_px"] else None)
         return out
 
-    def _relearn(self, t, g):
-        """While muted, look for a new steady corner element: the show may
-        have come back with a different logo, as when a new programme
-        starts after the break. Ads rarely keep one still for relearn_s."""
-        p = self.p
-        if self.fresh is None:
-            self.fresh = np.zeros_like(g)
-            self.fresh_A = np.zeros(g.shape[:1] + g.shape[2:], np.float32)
-            self.n_fresh = 0
-            self.steady_since = [None] * 4
-        self.n_fresh += 1
-        scale = 1 - (1 - self.fresh_alpha) ** self.n_fresh
-        if self.n_fresh > 2 * FPS:
-            masks = self._masks_from(self.fresh / scale, self.fresh_A / scale)
-            for i, m in enumerate(masks):
-                ok = False
-                if m is not None:
-                    F = self.fresh[i][:, m] / scale
-                    ok = (g[i][:, m] * F).sum() / (F * F).sum() >= p["on"]
-                if not ok:
-                    self.steady_since[i] = None
-                elif self.steady_since[i] is None:
-                    self.steady_since[i] = t
-        self.fresh += self.fresh_alpha * (g - self.fresh)
-        self.fresh_A += self.fresh_alpha * (np.hypot(g[:, 0], g[:, 1]) - self.fresh_A)
-        found = [i for i, s in enumerate(self.steady_since)
-                 if s is not None and t - s >= p["relearn_s"] - 1e-6]
-        if not found:
-            return
-        # Adopt the new element as that corner's logo; keep the other corners.
-        scale_main = 1 - (1 - self.alpha) ** self.n_learned
-        rel_scale = 1 - (1 - self.rel_alpha) ** self.n_rel if self.n_rel else 1
-        # Keep the new element as a bridge: it counts as the logo until the
-        # corner learners, which carry on once unmuted, have learned the
-        # show's new logo, or until it is not seen for a while. The learned
-        # logo is left alone, in case this was an ad after all.
-        masks = self._masks_from(self.fresh / scale, self.fresh_A / scale)
-        for i in found:
-            self.bridges.append({"corner": i, "mask": masks[i],
-                                 "G": self.fresh[i][:, masks[i]] / scale, "rel": 1.0})
-        self._unmute(min(self.steady_since[i] for i in found), t, early=True)
-
-    def _bridges(self, g):
-        """Scores of the bridges; while the show plays, forget a bridge that
-        is no longer seen."""
-        out, keep = [], []
-        for b in self.bridges:
-            G = b["G"]
-            s = float((g[b["corner"]][:, b["mask"]] * G).sum() / (G * G).sum())
-            if not self.in_ad:
-                b["rel"] += self.rel_alpha * (min(max(s, 0.0), 1.0) - b["rel"])
-            if b["rel"] >= self.p["rel_out"]:
-                out.append(s)
-                keep.append(b)
-        self.bridges = keep
-        return out
-
     # -- decisions ------------------------------------------------------
     def _cue_near(self, start, now):
         p = self.p
@@ -309,12 +227,7 @@ class Detector:
                 return
             if self.absent_since is None:
                 # Date the logo's going back to the first frame it was weak.
-                back = 0
-                for x in reversed(self.scores):
-                    if x > p["off"]:
-                        break
-                    back += 1
-                self.absent_since = t - (back - 1) / FPS
+                self.absent_since = self._run_start(t, lambda x: x <= p["off"])
             if t - self.absent_since >= p["absent_s"] - 1e-6 and not self._near_change(t):
                 cue, black = self._cue_near(self.absent_since, t)
                 seen = (self.last_seen is not None
@@ -337,12 +250,7 @@ class Detector:
                 self.present_since = None
                 return
             if self.present_since is None:
-                back = 0
-                for x in reversed(self.scores):
-                    if x < p["on"]:
-                        break
-                    back += 1
-                self.present_since = t - (back - 1) / FPS
+                self.present_since = self._run_start(t, lambda x: x >= p["on"])
             if t - self.present_since >= p["present_s"] - 1e-6:
                 # A break usually ends on a black frame: the show is back
                 # from the end of it, if the logo came back soon after.
@@ -350,21 +258,30 @@ class Detector:
                         if self.present_since - p["back_to_black_s"] <= b <= self.present_since]
                 self._unmute(min([self.present_since] + ends), t)
 
+    def _run_start(self, t, keep):
+        """When the run of recent scores that `keep` holds for began."""
+        back = 0
+        for x in reversed(self.scores):
+            if not keep(x):
+                break
+            back += 1
+        return t - (back - 1) / FPS
+
     def _near_change(self, t):
         p = self.p
         return any(b - p["edge_before_s"] <= t <= b + p["edge_after_s"] for b in self.boundaries)
 
-    def _unmute(self, applies, t, forced=False, early=False):
+    def _unmute(self, applies, t, forced=False):
         self.in_ad, self.absent_since, self.present_since = False, None, None
-        self.fresh = None
-        forget = forced and self.p["forget_on_max"]
         if forced:
             self.armed = False
-        if forget:
             self.forget()
-        elif forced or early:
-            self.suspect_since = t
         self.decisions.append(("UNMUTE", applies, t))
+
+
+def first_logo(det, t0=0.0):
+    """Seconds from t0 to the first frame scored against a trusted logo."""
+    return next((round(t - t0, 1) for t, _, used, _ in det.trace if used), None)
 
 
 def replay(npz, learned=None, start_s=0.0, end_s=None, boundaries=(), **params):
@@ -397,7 +314,7 @@ def replay(npz, learned=None, start_s=0.0, end_s=None, boundaries=(), **params):
 def live(src, realtime=True, **params):
     from frames import corners, frames
     det = Detector(**params)
-    cpu0, wall0, n, t = time.process_time(), time.time(), 0, 0.0
+    cpu0, wall0, t, printed = time.process_time(), time.time(), 0.0, 0
     for f in frames(src, realtime=realtime):
         for lt, db in f.levels:
             det.audio(lt, db)
@@ -405,17 +322,12 @@ def live(src, realtime=True, **params):
             det.black(start, end)
         g = f.grey
         det.frame(f.t, corners(g), float(g.mean()), float(g.std()))
-        n += 1
         t = f.t
-        while len(det.decisions) > live.printed:
-            k, a, at = det.decisions[live.printed]
+        for k, a, at in det.decisions[printed:]:
             print(f"{k:6} applies from {a:7.1f}s, decided at {at:7.1f}s (lag {at - a:.1f}s)",
                   flush=True)
-            live.printed += 1
+        printed = len(det.decisions)
     return det, t, time.process_time() - cpu0, time.time() - wall0
-
-
-live.printed = 0
 
 
 def main():
