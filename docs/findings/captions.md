@@ -64,6 +64,27 @@ The cause is in ffmpeg, not in macOS. VideoToolbox writes a small message (SEI) 
 
 VideoToolbox without captions costs a third of x264 (0.26 against 0.75 of a core for 1080i). If CPU ever becomes the limit, the two ways back to it are a fixed ffmpeg, or captions sent beside the video as WebVTT. Neither is needed today.
 
+### VideoToolbox, as ticket 14 runs it
+
+Issue 92. Measured on December 12, 2026, on the dev Mac (M2 Max, macOS 27.2.1) with Homebrew ffmpeg 9.1. The home server ran with `ENCODER=videotoolbox`, so the command was the one `server/core/ffmpeg-args.ts` builds, with a live channel on its standard input. It passes `-a53cc 0`, so this says nothing about captions on ffmpeg 9.1: they were not tried. Each channel ran for about 80 to 90 seconds, and the video segments ffmpeg wrote were copied before it deleted them. The Mac was busy with other work at the time. The rehearsal had already run the same command with ffmpeg 8.0.1 on four channels for 31 minutes, twice, without an error (`docs/runbook.md`, "What was measured"). None of those four is H.264, so the run on 23.5 here is the only one of that kind.
+
+| Question | 5.1 (MPEG-2, 1080i, two audio tracks) | 23.5 (H.264, 480i, one) |
+| --- | --- | --- |
+| Does ffmpeg start, and does every picture decode? | Yes: every picture of 45 segments, no errors | Yes: every picture of 40 segments, no errors |
+| One key frame in each segment, at its start? | Yes, in all 45 | Yes, in all 40 |
+| Segment length | 2.002 s (60 pictures), and 1.969 s (59) for 2 of the 45 | The same, for 2 of the 40 |
+| CPU | 0.20 of a core | 0.10 of a core |
+| Plays through hls.js? | Yes, in Chrome 159 and Playwright's WebKit 27.2 | Yes, in both |
+| Changing the audio track? | Yes, in both: the second track's segments loaded and the picture kept playing | Only one track |
+
+- **The 59 picture segments are expected.** A key frame is forced at the first picture at or after every even second, and 60 pictures last 2.002 seconds, so about one segment in 17 comes out a picture shorter to catch up. x264 does the same with a test picture at the same rate.
+- **`-g 250` is needed.** With the same test picture, VideoToolbox put a key frame every 12 pictures without it, and only the forced ones with it.
+- **CPU** agrees with the rehearsal, which averaged 0.19 of a core for each channel. The 0.26 above was ffmpeg 8.0.1 on a capture, without `-g 250` and with the first audio track only. Which of those makes the difference was not looked into.
+- **Playing** was read from the site's engine on its development page, in browsers without a window: 1920 by 1080 on 5.1, no dropped pictures and no errors. Both browsers settled 8.0 seconds behind the home server's clock. Nobody listened to the sound.
+- **Safari itself was not opened.** WebKit is Safari's engine, but Playwright's build of it is not Safari.
+
+Nothing in `server/core/ffmpeg-args.ts` had to change.
+
 ## x264: captions survive
 
 The check: pull the caption text out of the capture and out of the HLS result with ffmpeg, and compare line by line.
