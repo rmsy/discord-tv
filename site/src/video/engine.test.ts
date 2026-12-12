@@ -857,6 +857,35 @@ test("the pause on the way out of an iPhone's full screen is still undone", () =
   expect(play).toHaveBeenCalledTimes(2);
 });
 
+test("the pause on the way from full screen into the window is still undone", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "fullscreen");
+  vi.advanceTimersByTime(5000);
+
+  present(engine.video, "picture-in-picture");
+  vi.advanceTimersByTime(300);
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  expect(engine.state.get().held).toBe(false);
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("a held picture stays held when the viewer's start fails", async () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "picture-in-picture");
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+
+  play.mockRejectedValueOnce(new DOMException("moved on", "AbortError"));
+  engine.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(engine.state.get()).toMatchObject({ playback: "paused", held: true });
+});
+
 test("a new stream is not held for the one before", () => {
   vi.useFakeTimers();
   const { engine } = playing();

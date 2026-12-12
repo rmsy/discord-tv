@@ -553,6 +553,7 @@ describe("a stopped picture", () => {
     "channelUnavailable",
     "stillWatching",
     "firstVisit",
+    "numberEntry",
   ] as const)("is not said during %s", (name) => {
     drawStopped(scenes[name]);
     expect(given.PlayerChrome?.paused).toBe(false);

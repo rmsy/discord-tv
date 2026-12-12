@@ -12,7 +12,7 @@ export interface PlayButtonProps extends Omit<
 }
 
 /**
- * The round button in the middle of a stopped picture: the way to start it
+ * The white triangle in the middle of a stopped picture: the way to start it
  * again. Not on the canvas (issue 383).
  */
 export function PlayButton({
