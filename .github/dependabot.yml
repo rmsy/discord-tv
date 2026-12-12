@@ -1,0 +1,65 @@
+# Version updates once a week, one pull request per package, each only once
+# its release is 7 days old. Security updates are held by none of it. Why,
+# and what it leaves to pnpm: "Dependency updates" in docs/architecture.md.
+version: 2
+
+updates:
+  # The pnpm workspace, read from the root: pnpm-workspace.yaml names the
+  # packages and their catalog, and one lockfile covers them all, so a
+  # package used in several of them still gets one pull request.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Chicago
+    cooldown:
+      default-days: 7
+    # Beyond this, the rest wait until one is merged or closed.
+    open-pull-requests-limit: 5
+    ignore:
+      # The types follow the Node the server runs (22, .tool-versions),
+      # not the newest Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    # Only packages that cannot move one without the other. Everything else
+    # gets a pull request of its own.
+    groups:
+      # react-dom requires the react of its own release.
+      react:
+        patterns: ["react", "react-dom"]
+      # @types/react-dom requires @types/react of the same major.
+      react-types:
+        patterns: ["@types/react", "@types/react-dom"]
+      # Released together from one repository; each release of the Vite
+      # plugin requires the wrangler of the same day or later.
+      cloudflare:
+        patterns: ["@cloudflare/vite-plugin", "wrangler"]
+      # @axe-core/playwright pins its own axe-core, so the screens' unit
+      # tests and the end to end tests check the same rules only when the
+      # two move together.
+      axe:
+        patterns: ["axe-core", "@axe-core/playwright"]
+
+  # The workflows, and the composite actions they share, which Dependabot
+  # reads only from their own folders.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/apt-archives/restore
+      - /.github/actions/apt-archives/save
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Chicago
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      # One pull request per action, across the workflows and the composite
+      # actions, so actions/cache moves in all three places at once.
+      actions:
+        group-by: dependency-name
+        patterns: ["*"]
