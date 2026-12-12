@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  sameSpeed,
   sync,
   timeSpeedChange,
   UNTIMED,
@@ -371,6 +372,36 @@ test("a picture that came out ahead of its speed cost nothing", () => {
   ).toEqual(costing(0, null));
 });
 
+test("a speed given back as the nearest 32-bit number is still the one sync asked for", () => {
+  // Safari gives 0.9 back as 0.8999999761581421 about half a second after
+  // it is set (issue 398).
+  const SLOWING: SyncStep = { playbackRate: 0.9, jumpMs: null };
+  const change = input(-600);
+  const timed = timeSpeedChange(change, SLOWING, false);
+  const rounded = Math.fround(0.9);
+  expect(rounded).not.toBe(0.9);
+  const halfWay = later(change, timed, {
+    ms: 500,
+    lostMs: 270,
+    playbackRate: rounded,
+  });
+  // Sync holds the speed the video reports, and the timing goes on.
+  const held = sync(halfWay);
+  expect(held.playbackRate).toBe(rounded);
+  expect(timeSpeedChange(halfWay, held, false)).toBe(timed);
+  // Asked for 0.9 again, against the video's 0.8999999761581421, it is no
+  // new change either.
+  expect(timeSpeedChange(halfWay, SLOWING, false)).toBe(timed);
+
+  expect(
+    timeSpeedChange(
+      later(change, timed, { lostMs: 270, playbackRate: rounded }),
+      SLOWING,
+      false,
+    ).awayMs,
+  ).toBeCloseTo(270);
+});
+
 test("a timing is given up when something else moved or held the picture", () => {
   const givenUp = costing(40);
   const change = input(300, { speedCost: givenUp });
@@ -421,11 +452,15 @@ const EDGE_BEHIND_MS = 1000;
  * the speed changed to and how many changes came before, and the picture
  * falls as far further behind as it answers. `seeksToChange` is for one
  * that reports a seek at each change as well, so that none can be timed.
+ * `givesBack` is what the browser says the speed is, asked the speed set and
+ * how many times the video has reported since.
  */
 function viewer(
   startDelayMs: number,
   costMs: (playbackRate: number, changesBefore: number) => number = () => 0,
   seeksToChange = false,
+  givesBack: (playbackRate: number, reportsSince: number) => number = (set) =>
+    set,
 ) {
   let speedCost = UNTIMED;
   let interrupted = false;
@@ -433,6 +468,7 @@ function viewer(
   let playingAt = NOW - startDelayMs;
   let loadedTo = NOW - EDGE_BEHIND_MS;
   let playbackRate = 1;
+  let reportsSinceChange = 0;
   /** Every speed sync asked for, and how much was loaded ahead when it did. */
   const asked: { playbackRate: number; bufferedAheadMs: number }[] = [];
   const jumps: number[] = [];
@@ -451,25 +487,29 @@ function viewer(
       playingAt = Math.min(playingAt + REPORT_MS * playbackRate, loadedTo);
 
       const bufferedAheadMs = loadedTo - playingAt;
+      const reported = givesBack(playbackRate, reportsSinceChange);
+      reportsSinceChange += 1;
       // As the engine does: sync, then the timing of what sync answered.
       const report: SyncInput = {
         serverNow: now,
         targetDelayMs: TARGET,
         playingAt,
         bufferedAheadMs,
-        playbackRate,
+        playbackRate: reported,
         speedCost,
       };
       const step = sync(report);
       speedCost = timeSpeedChange(report, step, interrupted);
       interrupted = false;
       asked.push({ playbackRate: step.playbackRate, bufferedAheadMs });
-      if (step.playbackRate !== playbackRate) {
+      // As the engine does: a speed the video already plays at is not set.
+      if (!sameSpeed(step.playbackRate, reported)) {
         playingAt -= costMs(step.playbackRate, changes);
         changes += 1;
         interrupted = seeksToChange;
+        playbackRate = step.playbackRate;
+        reportsSinceChange = 0;
       }
-      playbackRate = step.playbackRate;
       if (step.jumpMs !== null) {
         jumps.push(step.jumpMs);
         playingAt += step.jumpMs;
@@ -557,6 +597,30 @@ test("a phone that loses a fifth of a second at each change of speed settles, an
   expect(phone.changes()).toBe(2);
   expect(phone.offMs()).toBeLessThanOrEqual(100);
   expect(phone.jumps).toEqual([]);
+});
+
+test("a Safari that gives the speed back as a 32-bit number makes two changes, not three", () => {
+  // Issue 398: taken for another speed, 0.8999999761581421 gave the timing
+  // up, and 0.9 set again was timed at nothing, so the first correction
+  // eased off to a twentieth on the way: three stutters where two were meant.
+  for (const startMs of [1200, -4000]) {
+    // Safari says the speed it was set to at first, and the 32-bit number
+    // from about a third of a second on.
+    const safari = viewer(
+      TARGET + startMs,
+      () => 270,
+      false,
+      (set, since) => (since < 2 ? set : Math.fround(set)),
+    );
+    safari.play(60_000);
+    // Away from normal speed and back, and no step between.
+    expect(safari.changes()).toBe(2);
+    expect(safari.asked.at(-1)?.playbackRate).toBe(1);
+    expect(safari.offMs()).toBeLessThanOrEqual(200);
+    safari.play(120_000);
+    expect(safari.changes()).toBe(2);
+    expect(safari.jumps).toEqual([]);
+  }
 });
 
 test("a phone where one change costs twice the next still settles", () => {

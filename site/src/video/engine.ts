@@ -24,7 +24,7 @@ import {
 } from "./errors";
 import { watchPresentation, type PresentationState } from "./presentation";
 import { createStore, type Readable } from "./store";
-import { sync, timeSpeedChange, UNTIMED } from "./sync";
+import { sameSpeed, sync, timeSpeedChange, UNTIMED } from "./sync";
 
 /**
  * What sync needs from the home server (T5). Every `WatchResponse` and
@@ -627,7 +627,7 @@ export function createVideoEngine({
   }
 
   function setSpeed(playbackRate: number): void {
-    if (video.playbackRate === playbackRate) return;
+    if (sameSpeed(video.playbackRate, playbackRate)) return;
     speedChangedAt = performance.now();
     video.playbackRate = playbackRate;
   }

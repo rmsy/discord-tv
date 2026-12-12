@@ -135,6 +135,15 @@ const NOT_FREE_MS = 40;
 const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
 
 /**
+ * Whether two speeds are the same one. Safari keeps the speed as a 32-bit
+ * number, and some time after it is set to 0.9 gives it back as
+ * 0.8999999761581421: still the speed sync asked for (issue 398).
+ */
+export function sameSpeed(a: number, b: number): boolean {
+  return Math.fround(a) === Math.fround(b);
+}
+
+/**
  * Decides how to bring the picture back to the target delay. It is pure:
  * everything it knows is in `input`.
  *
@@ -238,7 +247,7 @@ export function timeSpeedChange(
   const { timing } = speedCost;
   const givenUp: SpeedCost = { ...speedCost, timing: null };
   if (step.jumpMs !== null) return givenUp;
-  if (step.playbackRate !== playbackRate) {
+  if (!sameSpeed(step.playbackRate, playbackRate)) {
     return {
       ...speedCost,
       timing: { serverNow, playingAt, playbackRate: step.playbackRate },
@@ -247,7 +256,9 @@ export function timeSpeedChange(
   if (!timing) return speedCost;
   // A speed sync did not ask for is the engine's own for a new stream, or
   // the browser's when the stream is attached to the video afresh.
-  if (interrupted || playbackRate !== timing.playbackRate) return givenUp;
+  if (interrupted || !sameSpeed(playbackRate, timing.playbackRate)) {
+    return givenUp;
+  }
 
   const elapsedMs = serverNow - timing.serverNow;
   if (elapsedMs < TIMED_OVER_MS) return speedCost;
