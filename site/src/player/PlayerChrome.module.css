@@ -33,16 +33,15 @@
 }
 
 /*
- * Under the guide the bottom block and its shade fade with the sheet as it
- * arrives and leaves. The chrome marks the block inert there, so that it
- * takes no press or focus while it is unseen.
+ * What a panel takes the place of (GivesWay), on the desktop and on a phone
+ * turned sideways: it fades with the panel as the panel arrives and leaves,
+ * and is inert there, so that it takes no press or focus while it is unseen.
  */
-.bottom,
-.shadeBottom {
+.givesWay {
   transition: opacity var(--duration-overlay) var(--ease-standard);
 }
 
-:is(.chrome, .shades)[data-under-guide] :is(.bottom, .shadeBottom) {
+.givesWay[data-under-panel] {
   opacity: 0;
 }
 

@@ -122,6 +122,51 @@ export type ControlPlace =
 /** The props that mark a control as being at `place`. */
 const at = (place: ControlPlace) => ({ "data-place": place });
 
+export interface GivesWayProps {
+  /** What is open over the chrome, if anything. */
+  open: Panel | null;
+  /**
+   * Whether the layout opens the drawer beside it rather than over it, so
+   * that only the guide takes its place. Left out, the drawer takes its
+   * place too. It is the same for a layout whatever is open.
+   */
+  drawerOpensBeside?: boolean;
+  /**
+   * Given the element while no panel takes its place, and null while one
+   * does, as `placeBottom` asks.
+   */
+  place?: ((part: HTMLDivElement | null) => void) | undefined;
+  /** Where it is drawn, from the layout's own stylesheet. */
+  className: string | undefined;
+  children?: ReactNode;
+}
+
+/**
+ * A part of a chrome that the drawer and the guide take the place of: its
+ * bottom block, or the shade behind it. Under either it stays drawn, unseen
+ * and out of reach, so that it fades as the panel arrives and leaves instead
+ * of going and coming back at once.
+ */
+export function GivesWay({
+  open,
+  drawerOpensBeside = false,
+  place,
+  className,
+  children,
+}: GivesWayProps) {
+  const under = open === "guide" || (open === "drawer" && !drawerOpensBeside);
+  return (
+    <div
+      className={cx(styles.givesWay, className)}
+      ref={under ? undefined : place}
+      data-under-panel={under || undefined}
+      inert={under}
+    >
+      {children}
+    </div>
+  );
+}
+
 export type PlayerShadesProps = Pick<
   PlayerChromeProps,
   "channel" | "controls" | "open"
@@ -134,13 +179,15 @@ export type PlayerShadesProps = Pick<
  */
 export function PlayerShades({ channel, controls, open }: PlayerShadesProps) {
   return (
-    <div
-      className={styles.shades}
-      data-controls={controls}
-      data-under-guide={open === "guide" || undefined}
-    >
+    <div className={styles.shades} data-controls={controls}>
       <div className={styles.shadeTop} />
-      {channel && <div className={styles.shadeBottom} />}
+      {channel && (
+        <GivesWay
+          open={open}
+          drawerOpensBeside
+          className={styles.shadeBottom}
+        />
+      )}
     </div>
   );
 }
@@ -189,7 +236,6 @@ export function PlayerChrome({
       className={styles.chrome}
       data-controls={controls}
       data-beside-drawer={besideDrawer || undefined}
-      data-under-guide={underGuide || undefined}
       // Without a programme there is no progress row under the controls, so
       // they sit lower, and the captions and audio menu, drawn just after the
       // chrome, follows them down. It goes by the channel alone, so a menu
@@ -199,12 +245,13 @@ export function PlayerChrome({
       <TopBar watching={watching} open={open} actions={actions} />
 
       {channel && (
-        // Under the guide it stays, unseen and out of reach, so that it fades
-        // with the sheet as the sheet arrives and leaves.
-        <div
-          ref={controls === "shown" && !underGuide ? placeBottom : undefined}
+        // The drawer opens beside it, and it is arranged for that. In a
+        // window too narrow for both, the stylesheet hides it there instead.
+        <GivesWay
+          open={open}
+          drawerOpensBeside
+          place={controls === "shown" ? placeBottom : undefined}
           className={styles.bottom}
-          inert={underGuide}
         >
           <div className={styles.row}>
             <NowPlaying channel={channel} paused={paused} />
@@ -219,7 +266,7 @@ export function PlayerChrome({
             />
           </div>
           {programme && <ProgrammeProgress programme={programme} now={now} />}
-        </div>
+        </GivesWay>
       )}
     </div>
   );

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneView } from "../dev/SceneView";
 import {
+  GivesWay,
   NowPlaying,
   PictureControls,
   PlayerChrome,
@@ -576,8 +577,8 @@ describe("under the guide", () => {
       .closest(`.${styles.bottom ?? "missing"}`);
 
   it("keeps only the top bar within reach", () => {
-    const { chrome } = draw(scenes.guideToday);
-    expect(chrome).toHaveAttribute("data-under-guide");
+    draw(scenes.guideToday);
+    expect(block()).toHaveAttribute("data-under-panel");
     expect(
       screen
         .getAllByRole("button")
@@ -616,7 +617,7 @@ describe("under the guide", () => {
     expect(chrome).toHaveAttribute("data-beside-drawer");
 
     rerender(<PlayerChrome {...props} open="guide" />);
-    expect(chrome).toHaveAttribute("data-under-guide");
+    expect(block()).toHaveAttribute("data-under-panel");
     expect(chrome).toHaveAttribute("data-beside-drawer");
     expect(screen.queryByRole("progressbar")).toBeNull();
 
@@ -639,19 +640,75 @@ describe("under the guide", () => {
   it.each([null, "drawer", "captions-audio", "watching", "shortcuts"] as const)(
     "is not marked with %s open",
     (open) => {
-      const { chrome } = draw(scenes.playing, { open });
-      expect(chrome).not.toHaveAttribute("data-under-guide");
+      draw(scenes.playing, { open });
+      expect(block()).not.toHaveAttribute("data-under-panel");
       expect(block()).not.toHaveAttribute("inert");
     },
   );
 
   it("is what the stylesheet fades, with the sheet", () => {
+    draw(scenes.playing);
+    expect(block()).toHaveClass(styles.givesWay!);
     expect(css).toMatch(
-      /\.bottom,\s*\.shadeBottom\s*\{\s*transition: opacity var\(--duration-overlay\)/,
+      /\.givesWay\s*\{\s*transition: opacity var\(--duration-overlay\)/,
     );
-    expect(css).toMatch(
-      /\[data-under-guide\] :is\(\.bottom, \.shadeBottom\)\s*\{\s*opacity: 0;/,
+    expect(css).toMatch(/\.givesWay\[data-under-panel\]\s*\{\s*opacity: 0;/);
+  });
+});
+
+// Both the desktop chrome and the phone's sideways one give way through it.
+describe("what gives way to a panel", () => {
+  function part(open: Panel | null, drawerOpensBeside?: boolean) {
+    const { container } = render(
+      <GivesWay
+        open={open}
+        drawerOpensBeside={drawerOpensBeside}
+        className="part"
+      >
+        <button type="button">Mute</button>
+      </GivesWay>,
     );
+    return container.firstElementChild;
+  }
+
+  it.each([
+    [null, false, false],
+    [null, true, false],
+    ["guide", false, true],
+    ["guide", true, true],
+    ["drawer", false, true],
+    ["drawer", true, false],
+    ["captions-audio", false, false],
+    ["watching", false, false],
+    ["shortcuts", false, false],
+  ] as const)(
+    "with %s open, the drawer beside it %s, is under a panel: %s",
+    (open, drawerOpensBeside, under) => {
+      const drawn = part(open, drawerOpensBeside);
+      expect(drawn).toHaveClass("part", styles.givesWay!);
+      expect(drawn?.hasAttribute("data-under-panel")).toBe(under);
+      expect(drawn?.hasAttribute("inert")).toBe(under);
+    },
+  );
+
+  it("is under the drawer unless told it opens beside it", () => {
+    expect(part("drawer")).toHaveAttribute("data-under-panel");
+  });
+
+  // The screen lifts the captions above it only while it is in sight.
+  it("is given to `place` only while no panel takes its place", () => {
+    const place = vi.fn<(part: HTMLDivElement | null) => void>();
+    const given = () => place.mock.lastCall?.[0];
+    const { container, rerender } = render(
+      <GivesWay open={null} place={place} className="part" />,
+    );
+    expect(given()).toBe(container.firstElementChild);
+
+    rerender(<GivesWay open="guide" place={place} className="part" />);
+    expect(given()).toBeNull();
+
+    rerender(<GivesWay open="captions-audio" place={place} className="part" />);
+    expect(given()).toBe(container.firstElementChild);
   });
 });
 
@@ -683,10 +740,12 @@ describe("the shades", () => {
 
   // It fades with the guide sheet, as the bottom block does.
   it("keep the bottom one under the guide, marked", () => {
-    const drawn = shades(scenes.guideToday);
-    expect(drawn).toHaveAttribute("data-under-guide");
-    expect(drawn?.querySelector(bottom)).not.toBeNull();
-    expect(shades(scenes.playing)).not.toHaveAttribute("data-under-guide");
+    const shade = shades(scenes.guideToday)?.querySelector(bottom);
+    expect(shade).toHaveAttribute("data-under-panel");
+    expect(shade).toHaveClass(styles.givesWay!);
+    expect(shades(scenes.playing)?.querySelector(bottom)).not.toHaveAttribute(
+      "data-under-panel",
+    );
   });
 
   it("stay as they are beside the drawer", () => {
