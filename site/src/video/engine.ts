@@ -44,11 +44,19 @@ export interface VideoState extends PresentationState {
    * - `loading`: a stream is loaded and its picture has not started.
    * - `playing`: the picture is moving.
    * - `waiting`: the picture has stopped for more of the stream.
-   * - `paused`: the browser or the viewer's device is holding the picture.
-   *   The engine starts it again when it may; `resume` from the viewer's
-   *   click or tap starts it at once.
+   * - `paused`: the picture is stopped, by the browser, the viewer's device
+   *   or the viewer in a picture in picture window. Where the engine may, it
+   *   starts it again by itself within a moment; see `held`.
    */
   playback: "idle" | "loading" | "playing" | "waiting" | "paused";
+  /**
+   * True while a `paused` picture waits for the viewer, and the engine will
+   * not start it by itself: the browser refused to start it, a stuck picture
+   * could not be moved, or it was paused in picture in picture. `resume`
+   * from the viewer's click or tap starts it. This is when a page offers
+   * the viewer a way to play: a pause the engine undoes lasts only a moment.
+   */
+  held: boolean;
   muted: boolean;
   /** From 0 to 1. */
   volume: number;
@@ -174,6 +182,13 @@ const STUCK_WITH_LOADED_AHEAD_S = 0.5;
 /** How far a stuck picture is moved on to start it again. */
 const UNSTICK_STEP_S = 0.1;
 
+/**
+ * How long after the picture left picture in picture a pause still counts as
+ * made there. Coming out of an iPhone's full screen player, the pause is
+ * told about 0.3 seconds after the change of place.
+ */
+const PICTURE_IN_PICTURE_PAUSES_WITHIN_MS = 1000;
+
 /** How long after hls.js restarted the decoder a failure may restart it again. */
 const RESTART_DECODER_AGAIN_AFTER_MS = 30_000;
 
@@ -225,6 +240,7 @@ export function createVideoEngine({
   const presentation = watchPresentation(video, onPresentationChange, signal);
   const state = createStore<VideoState>({
     playback: "idle",
+    held: false,
     muted: video.muted,
     volume: video.volume,
     stream: null,
@@ -260,8 +276,7 @@ export function createVideoEngine({
   let movingSince: number | null = null;
   /** True once a stuck picture was moved on, until it plays again. */
   let steppedOn = false;
-  /** True once a step did not start it: the picture waits for the viewer's tap. */
-  let heldForViewer = false;
+  let leftPictureInPictureAt = -Infinity;
   /** True while the captions were last set for the video shown on its own. */
   let captionsAlone = false;
   /** The track the engine itself showed there, if any. */
@@ -318,7 +333,7 @@ export function createVideoEngine({
     setSpeed(1);
     interrupted = true;
     captions.set({ rows: [] });
-    state.set({ playback: "idle", stream: null });
+    state.set({ playback: "idle", held: false, stream: null });
   }
 
   function fail(kind: VideoErrorKind): void {
@@ -355,22 +370,21 @@ export function createVideoEngine({
       const notAllowed =
         error instanceof DOMException && error.name === "NotAllowedError";
       if (!notAllowed || hls !== stream) return;
-      if (video.muted) return state.set({ playback: "paused" });
+      if (video.muted) return state.set({ playback: "paused", held: true });
       mute(true);
       resume();
     });
   }
 
   /**
-   * There is no pause in v1, so a picture that something else paused starts
-   * again: an iPhone pauses it on the way out of full screen, for one. Not
-   * more than once in a while, so that a browser set on pausing is not
-   * fought.
+   * The page has no pause of its own, so a picture that something else
+   * paused starts again: an iPhone pauses it on the way out of full screen,
+   * for one. Not more than once in a while, so that a browser set on pausing
+   * is not fought. One held for the viewer is theirs to start.
    */
   function resumeIfPaused(): void {
-    if (!hls || !video.paused || video.ended || page.hidden || heldForViewer) {
-      return;
-    }
+    const held = state.get().held;
+    if (!hls || !video.paused || video.ended || page.hidden || held) return;
     const wait = lastResumeAt + RESUME_AGAIN_AFTER_MS - performance.now();
     if (wait <= 0) return resume();
     resumeTimer ??= setTimeout(() => {
@@ -388,11 +402,27 @@ export function createVideoEngine({
 
   // --- A stuck picture ---
 
+  /**
+   * A pause in a picture in picture window is the viewer's: its own pause
+   * button, or closing it, which pauses in Safari and in Chrome. That one
+   * stays stopped (issue 383). On an iPhone the page counts as on screen for
+   * as long as the window is up, with Safari itself long gone, so starting
+   * it again would leave the sound playing with nothing to see. Whether the
+   * pause or the window's going is told first is the browser's to choose.
+   */
+  function pausedInPictureInPicture(): boolean {
+    return (
+      state.get().pictureInPicture ||
+      performance.now() - leftPictureInPictureAt <
+        PICTURE_IN_PICTURE_PAUSES_WITHIN_MS
+    );
+  }
+
   function forgetStuck(): void {
     lastAt = -1;
     movingSince = null;
     steppedOn = false;
-    heldForViewer = false;
+    state.set({ held: false });
   }
 
   /**
@@ -441,9 +471,8 @@ export function createVideoEngine({
       video.currentTime = at + UNSTICK_STEP_S;
       return;
     }
-    heldForViewer = true;
     video.pause();
-    state.set({ playback: "paused" });
+    state.set({ playback: "paused", held: true });
   }
 
   // --- Tracks ---
@@ -659,7 +688,11 @@ export function createVideoEngine({
   function onPresentationChange(): void {
     // An iPhone's picture stands still a moment on its way out of full screen.
     interrupted = true;
-    state.set(presentation.read());
+    const now = presentation.read();
+    if (state.get().pictureInPicture && !now.pictureInPicture) {
+      leftPictureInPictureAt = performance.now();
+    }
+    state.set(now);
     applyCaptions();
   }
 
@@ -669,8 +702,7 @@ export function createVideoEngine({
     () => {
       // Started some other way than by the viewer's tap on the page: by the
       // phone's own controls, for one.
-      heldForViewer = false;
-      state.set({ playback: "playing" });
+      state.set({ playback: "playing", held: false });
     },
     listening,
   );
@@ -690,7 +722,10 @@ export function createVideoEngine({
       interrupted = true;
       // The end of a stream pauses too, and "ended" follows.
       if (!hls || video.ended) return;
-      state.set({ playback: "paused" });
+      state.set({
+        playback: "paused",
+        held: state.get().held || pausedInPictureInPicture(),
+      });
       resumeIfPaused();
     },
     listening,

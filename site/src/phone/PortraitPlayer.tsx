@@ -45,7 +45,7 @@ export interface PortraitPlayerProps {
  * channels show.
  */
 export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
-  const { channel, now, watching, muted, open, actions } = chrome;
+  const { channel, now, watching, muted, open, paused, actions } = chrome;
   const guidePill = useFocusBack(covered);
 
   return (
@@ -54,7 +54,7 @@ export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
       {channel && (
         <>
           <div className={styles.playing}>
-            <NowPlaying channel={channel} />
+            <NowPlaying channel={channel} paused={paused} />
             {/* Plain text: the phone has no who is watching menu (D15). */}
             {watching > 0 && (
               <ViewerBadge count={watching} className={styles.watching} />

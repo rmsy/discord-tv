@@ -70,6 +70,7 @@ function fakeActions(): PlayerActions {
   return {
     tune: vi.fn(),
     stay: vi.fn(),
+    play: vi.fn(),
     setMuted: vi.fn(),
     setVolume: vi.fn(),
     togglePictureInPicture: vi.fn(),

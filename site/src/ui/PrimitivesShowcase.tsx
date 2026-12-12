@@ -7,6 +7,7 @@ import {
   ListRow,
   LiveBadge,
   PillButton,
+  PlayButton,
   Popover,
   ProgressBar,
   Scrim,
@@ -259,6 +260,7 @@ export function PrimitivesShowcase({ open = [] }: PrimitivesShowcaseProps) {
           <IconButton icon="pictureInPicture" label="Picture in picture" />
           <IconButton icon="fullScreen" label="Full screen" />
           <IconButton icon="captions" label="Captions, phone" size="lg" />
+          <PlayButton />
           <PillButton variant="outline" onClick={() => set("scrim", true)}>
             Still watching?
           </PillButton>

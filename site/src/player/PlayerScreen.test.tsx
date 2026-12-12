@@ -4,6 +4,7 @@ import {
   type Scene,
 } from "@discord-tv/shared/fixtures";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChannelDrawerProps } from "../channels/ChannelDrawer";
@@ -26,6 +27,7 @@ import {
   mustAnswer,
   type Layout,
   type PlayerActions,
+  type PlayerScreenProps,
 } from "./PlayerScreen";
 
 /** What PlayerScreen gave each screen component the last time it drew. */
@@ -87,13 +89,18 @@ vi.mock("../states/TuneFailed", () => noting("TuneFailed"));
 
 const actions = {} as PlayerActions;
 
-const page = (scene: Scene, layout: Layout = "desktop") => (
+const page = (
+  scene: Scene,
+  layout: Layout = "desktop",
+  more: Partial<PlayerScreenProps> = {},
+) => (
   <PlayerScreen
     layout={layout}
     touch={layout !== "desktop"}
     state={scene}
     actions={actions}
     video={<video data-testid="video" />}
+    {...more}
   />
 );
 
@@ -489,6 +496,72 @@ describe("the picture", () => {
     const video = screen.getByTestId("video");
     rerender(page(scenes.playing, "phoneLandscape"));
     expect(screen.getByTestId("video")).toBe(video);
+  });
+});
+
+describe("a stopped picture", () => {
+  const drawStopped = (scene: Scene, layout?: Layout) => {
+    const play = vi.fn();
+    const drawn = render(
+      page(scene, layout, { paused: true, actions: { ...actions, play } }),
+    );
+    return { ...drawn, play };
+  };
+  const playButton = () => screen.queryByRole("button", { name: "Play" });
+
+  it("plays when nobody says otherwise", () => {
+    draw(scenes.playing);
+    expect(given.PlayerChrome?.paused).toBe(false);
+    expect(playButton()).not.toBeInTheDocument();
+  });
+
+  it("shows the way to play over a desktop's picture, and tells the chrome", async () => {
+    const { play } = drawStopped(scenes.playing);
+    expect(given.PlayerChrome?.paused).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it.each(["phonePortrait", "phoneLandscape"] as const)(
+    "leaves the button to the phone's own arrangement in the %s layout",
+    (layout) => {
+      drawStopped(scenes.playing, layout);
+      expect(given.PhoneScreen?.chrome.paused).toBe(true);
+      expect(playButton()).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(["drawerAll", "guideToday"] as const)(
+    "keeps the button back while the panel of %s lies over the picture",
+    (name) => {
+      drawStopped(scenes[name]);
+      expect(given.PlayerChrome?.paused).toBe(true);
+      expect(playButton()).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the button under a menu, which covers a corner", () => {
+    drawStopped(scenes.captionsAudio);
+    expect(playButton()).toBeInTheDocument();
+  });
+
+  // What the viewer is shown then is the tuning screen or the prompt, and
+  // on a first visit there is no picture to speak of.
+  it.each([
+    "tuning",
+    "noSignal",
+    "channelUnavailable",
+    "stillWatching",
+    "firstVisit",
+  ] as const)("is not said during %s", (name) => {
+    drawStopped(scenes[name]);
+    expect(given.PlayerChrome?.paused).toBe(false);
+    expect(playButton()).not.toBeInTheDocument();
+  });
+
+  it("keeps the mouse pointer, whatever the controls do", () => {
+    const { container } = drawStopped(scenes.idleCaptions);
+    expect(container.firstElementChild).not.toHaveAttribute("data-pointer");
   });
 });
 

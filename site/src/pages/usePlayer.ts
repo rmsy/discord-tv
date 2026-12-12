@@ -397,6 +397,7 @@ function createPlayer() {
   const actions: PlayerActions = {
     tune,
     stay: () => update({ failure: null }),
+    play: resume,
     setMuted: (muted) => engine?.setMuted(muted),
     setVolume(volume) {
       const clamped = Math.min(Math.max(volume, 0), 1);

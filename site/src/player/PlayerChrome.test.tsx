@@ -27,6 +27,7 @@ vi.mock("../ui/clock", () => ({
 
 function spies(): PlayerChromeProps["actions"] {
   return {
+    play: vi.fn(),
     setMuted: vi.fn(),
     setVolume: vi.fn(),
     togglePictureInPicture: vi.fn(),
@@ -420,6 +421,14 @@ describe("the idle scene", () => {
   });
 });
 
+describe("a stopped picture", () => {
+  it("says Paused where it said Live", () => {
+    draw(scenes.playing, { paused: true });
+    expect(screen.getByText("Paused")).toBeVisible();
+    expect(screen.queryByText("Live")).toBeNull();
+  });
+});
+
 // How the wait behaves is in useIdle.test.tsx. These check the chrome uses it.
 describe("when the viewer is still", () => {
   beforeEach(() => {
@@ -450,6 +459,12 @@ describe("when the viewer is still", () => {
       expect(actions.setControls).not.toHaveBeenCalled();
     },
   );
+
+  it("stays for as long as the picture is stopped", () => {
+    const { actions } = draw(scenes.playing, { paused: true });
+    vi.advanceTimersByTime(IDLE_MS * 2);
+    expect(actions.setControls).not.toHaveBeenCalled();
+  });
 
   it("stays while the mouse rests on one of its controls", () => {
     const { actions } = draw(scenes.playing);

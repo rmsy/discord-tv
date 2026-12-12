@@ -207,6 +207,28 @@ describe("opening the link", () => {
     fireEvent.click(document.body);
     expect(video.engine.resume).toHaveBeenCalled();
   });
+
+  it("offers Play over a stopped picture, until it plays again", async () => {
+    await watching();
+    expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+    expect(screen.getByText("Live")).toBeVisible();
+
+    // A pause the engine is about to undo, as on the way out of an iPhone's
+    // full screen, is over before a button could be pressed.
+    video.pauses();
+    expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+    expect(screen.getByText("Live")).toBeVisible();
+
+    // As closing its picture in picture window leaves it.
+    video.holds();
+    expect(screen.getByText("Paused")).toBeVisible();
+    await press("Play");
+    expect(video.engine.resume).toHaveBeenCalled();
+
+    await video.plays();
+    expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+    expect(screen.getByText("Live")).toBeVisible();
+  });
 });
 
 describe("sound", () => {

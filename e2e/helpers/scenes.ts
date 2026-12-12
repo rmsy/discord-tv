@@ -18,8 +18,15 @@ export const GALLERY = "/src/dev/gallery.html";
 const SCENE = "/src/dev/scene.html";
 
 /**
- * The address of every scene, as the gallery lists them. With `touch`, each
- * is drawn as on a phone, worked by touch.
+ * A picture that is stopped and waits for the viewer, which no fixture can
+ * say: the gallery's "The picture" menu does, for any scene (issue 383).
+ */
+const STOPPED = "?scene=playing&picture=paused";
+
+/**
+ * The address of every scene, as the gallery lists them, and of the playing
+ * scene with its picture stopped. With `touch`, each is drawn as on a phone,
+ * worked by touch.
  */
 export async function sceneAddresses(
   page: Page,
@@ -34,7 +41,7 @@ export async function sceneAddresses(
     all.map((link) => (link as HTMLAnchorElement).search),
   );
   expect(queries.length).toBeGreaterThan(25);
-  return queries.map(
+  return [...queries, STOPPED].map(
     (query) => `${origin}${SCENE}${query}${touch ? "&touch" : ""}`,
   );
 }
@@ -47,9 +54,12 @@ export const sceneAddress = (
 ) =>
   `${origin}${SCENE}?scene=${encodeURIComponent(scene)}${touch ? "&touch" : ""}`;
 
-/** The scene's name, from its address. */
-export const sceneOf = (address: string) =>
-  new URL(address).searchParams.get("scene") ?? address;
+/** The scene's name, from its address, with what its picture is doing if that is said. */
+export function sceneOf(address: string): string {
+  const asked = new URL(address).searchParams;
+  const picture = asked.get("picture");
+  return `${asked.get("scene") ?? address}${picture ? `, ${picture}` : ""}`;
+}
 
 /**
  * Draws a scene, waits until it is still, and gives what `look` finds in it.

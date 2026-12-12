@@ -12,7 +12,8 @@ export const isSceneName = (name: string | null): name is SceneName =>
 /**
  * What the browser does with the picture. The fixtures cannot say, so a
  * scene's address does, with `&picture=fullScreen` for one. Without it the
- * picture is in the page with both controls offered, as the artboards draw it.
+ * picture plays in the page with both controls offered, as the artboards
+ * draw it. `paused` is a picture that is stopped and waits for the viewer.
  */
 export const presentations = {
   inThePage: { title: "In the page", presentation: IN_THE_PAGE },
@@ -32,7 +33,15 @@ export const presentations = {
       canPictureInPicture: false,
     },
   },
-} satisfies Record<string, { title: string; presentation: PresentationState }>;
+  paused: {
+    title: "Stopped, waiting for the viewer",
+    presentation: IN_THE_PAGE,
+    paused: true,
+  },
+} satisfies Record<
+  string,
+  { title: string; presentation: PresentationState; paused?: boolean }
+>;
 
 export type PresentationName = keyof typeof presentations;
 

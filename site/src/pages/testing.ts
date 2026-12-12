@@ -177,6 +177,7 @@ export function fakeEngine() {
   const errorListeners = new Set<(error: { kind: VideoErrorKind }) => void>();
   let state: VideoState = {
     playback: "idle",
+    held: false,
     muted: true,
     volume: 1,
     stream: null,
@@ -201,7 +202,7 @@ export function fakeEngine() {
     },
     captions: { get: () => ({ rows: [] }), subscribe: () => () => {} },
     load: vi.fn<VideoEngine["load"]>(() => set({ playback: "loading" })),
-    stop: vi.fn(() => set({ playback: "idle", stream: null })),
+    stop: vi.fn(() => set({ playback: "idle", held: false, stream: null })),
     setClock: vi.fn(),
     delayMs: () => null,
     resume: vi.fn(),
@@ -221,21 +222,28 @@ export function fakeEngine() {
     engine,
     /** The picture is moving. */
     async plays() {
-      act(() => set({ playback: "playing" }));
+      act(() => set({ playback: "playing", held: false }));
       await settle();
     },
     /** The browser changes, or says, what it does with the picture. */
     presents(change: Partial<VideoState>) {
       act(() => set(change));
     },
-    /** The browser will not start the picture by itself. */
+    /**
+     * The picture is stopped and waits for the viewer: the browser will not
+     * start it by itself, or it was paused in picture in picture.
+     */
     holds() {
-      act(() => set({ playback: "paused" }));
+      act(() => set({ playback: "paused", held: true }));
+    },
+    /** Something paused the picture, and the engine is about to start it again. */
+    pauses() {
+      act(() => set({ playback: "paused", held: false }));
     },
     /** The picture stopped, as the engine reports it. */
     async stops(kind: VideoErrorKind) {
       act(() => {
-        set({ playback: "idle", stream: null });
+        set({ playback: "idle", held: false, stream: null });
         for (const listener of [...errorListeners]) listener({ kind });
       });
       await settle();

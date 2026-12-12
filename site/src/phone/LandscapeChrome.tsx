@@ -55,12 +55,13 @@ export function LandscapeChrome({
   muted,
   controls,
   open,
+  paused = false,
   actions,
 }: PlayerChromeProps) {
   const root = useRef<HTMLDivElement>(null);
   useIdle(root, {
     controls,
-    hold: open !== null,
+    hold: open !== null || paused,
     setControls: actions.setControls,
     tapHides: true,
   });
@@ -121,7 +122,7 @@ export function LandscapeChrome({
         <div className={styles.bottom} inert={covered}>
           <div className={styles.row}>
             <div className={styles.playing}>
-              <NowPlaying channel={channel} />
+              <NowPlaying channel={channel} paused={paused} />
             </div>
             {/* No volume slider: a phone has its own buttons for that. */}
             <div className={styles.controls} role="group" aria-label="Controls">

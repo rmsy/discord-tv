@@ -55,8 +55,14 @@ export interface PlayerChromeProps {
    * offered, as the artboards draw it.
    */
   presentation?: PresentationState;
+  /**
+   * True while the picture is stopped and waits for the viewer. The chrome
+   * then stays up and says "Paused" where it said "Live". Left out, it plays.
+   */
+  paused?: boolean;
   actions: Pick<
     PlayerActions,
+    | "play"
     | "setMuted"
     | "setVolume"
     | "togglePictureInPicture"
@@ -134,12 +140,13 @@ export function PlayerChrome({
   controls,
   open,
   presentation,
+  paused = false,
   actions,
 }: PlayerChromeProps) {
   const root = useRef<HTMLDivElement>(null);
   useIdle(root, {
     controls,
-    hold: open !== null,
+    hold: open !== null || paused,
     setControls: actions.setControls,
   });
 
@@ -171,7 +178,7 @@ export function PlayerChrome({
         // with the sheet as the sheet arrives and leaves.
         <div className={styles.bottom} inert={underGuide}>
           <div className={styles.row}>
-            <NowPlaying channel={channel} />
+            <NowPlaying channel={channel} paused={paused} />
             <ControlRow
               muted={muted}
               volume={volume}
@@ -225,13 +232,19 @@ export function TopBar({ watching, ...opening }: TopBarProps) {
 /**
  * "Live", the channel's logo, number and name, and what the guide says is
  * on. A channel the guide knows nothing about shows as its number and name
- * alone.
+ * alone. While the picture is stopped, "Live" reads "Paused".
  */
-export function NowPlaying({ channel }: { channel: ChannelNowNext }) {
+export function NowPlaying({
+  channel,
+  paused,
+}: {
+  channel: ChannelNowNext;
+  paused?: boolean;
+}) {
   return (
     <div className={styles.nowPlaying}>
       <p className={styles.channel}>
-        <LiveBadge />{" "}
+        <LiveBadge paused={paused} />{" "}
         {/* Small, and only when there is one: the line says the name. */}
         <Logo
           channel={channel.number}

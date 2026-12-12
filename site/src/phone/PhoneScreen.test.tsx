@@ -45,6 +45,7 @@ function spies(): PlayerActions {
   return {
     tune: vi.fn(),
     stay: vi.fn(),
+    play: vi.fn(),
     setMuted: vi.fn(),
     setVolume: vi.fn(),
     togglePictureInPicture: vi.fn(),
@@ -67,7 +68,7 @@ function spies(): PlayerActions {
  * Draws a scene on a phone of `size`, with the logos its channels have.
  * `change` draws it again, changed or turned.
  */
-function draw(scene: GrantedScene, size: Size) {
+function draw(scene: GrantedScene, size: Size, paused = false) {
   const actions = spies();
   const view = (state: GrantedScene, [width, height]: Size) => (
     <Logos value={findLogos(state.channels, ({ id }) => `/logos/${id}.png`)}>
@@ -77,6 +78,7 @@ function draw(scene: GrantedScene, size: Size) {
         state={state}
         actions={actions}
         video={<div data-testid="picture" />}
+        paused={paused}
       />
     </Logos>
   );
@@ -903,6 +905,71 @@ describe("sideways", () => {
       vi.advanceTimersByTime(IDLE_MS * 3);
       expect(actions.setControls).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("a stopped picture", () => {
+  const playButton = () => screen.queryByRole("button", { name: "Play" });
+
+  it("has no button while the picture plays", () => {
+    draw(scenes.playing, UPRIGHT);
+    expect(playButton()).toBeNull();
+    expect(screen.getByText("Live")).toBeVisible();
+  });
+
+  it("upright, has the way to play over the picture and says Paused", () => {
+    const { actions } = draw(scenes.playing, UPRIGHT, true);
+    const box = picture().closest(`.${phone.picture}`);
+    fireEvent.click(
+      within(box as HTMLElement).getByRole("button", { name: "Play" }),
+    );
+    expect(actions.play).toHaveBeenCalledOnce();
+    expect(screen.getByText("Paused")).toBeVisible();
+    expect(screen.queryByText("Live")).toBeNull();
+  });
+
+  it("upright, keeps the invitation to unmute beside it", () => {
+    draw(scenes.muted, UPRIGHT, true);
+    expect(playButton()).toBeVisible();
+    expect(button("Tap to unmute")).toBeVisible();
+  });
+
+  it("upright, keeps the button while the guide covers the page under the picture", () => {
+    draw(scenes.guideToday, UPRIGHT, true);
+    expect(playButton()).toBeVisible();
+  });
+
+  it("sideways, has the way to play over the shades and says Paused", () => {
+    const { actions } = draw(scenes.playing, SIDEWAYS, true);
+    const play = button("Play");
+    // Drawn after the shades, which would grey it, and before the chrome.
+    const [shades, chrome] = [
+      ...document.querySelectorAll(`.${landscape.layer ?? "missing"}`),
+    ];
+    expect(
+      shades!.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      chrome!.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
+    fireEvent.click(play);
+    expect(actions.play).toHaveBeenCalledOnce();
+    expect(screen.getByText("Paused")).toBeVisible();
+  });
+
+  it.each(["drawerAll", "guideToday"] as const)(
+    "sideways, keeps the button back while the panel of %s lies over the picture",
+    (name) => {
+      draw(scenes[name], SIDEWAYS, true);
+      expect(playButton()).toBeNull();
+    },
+  );
+
+  it("sideways, the controls stay for as long as it is stopped", () => {
+    vi.useFakeTimers();
+    const { actions } = draw(scenes.playing, SIDEWAYS, true);
+    vi.advanceTimersByTime(IDLE_MS * 3);
+    expect(actions.setControls).not.toHaveBeenCalled();
   });
 });
 

@@ -8,6 +8,7 @@ import iconButtonCss from "./IconButton.module.css?raw";
 import { iconNames } from "./iconPaths";
 import { ListRow } from "./ListRow";
 import { LiveBadge } from "./LiveBadge";
+import { PlayButton } from "./PlayButton";
 import { PillButton } from "./PillButton";
 import { ProgressBar } from "./ProgressBar";
 import { TabPanel, Tabs } from "./Tabs";
@@ -273,6 +274,28 @@ describe("LiveBadge", () => {
   it("says Live", () => {
     render(<LiveBadge />);
     expect(screen.getByText("Live")).toBeInTheDocument();
+  });
+
+  it("says Paused while the picture is stopped", () => {
+    render(<LiveBadge paused />);
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    expect(screen.queryByText("Live")).not.toBeInTheDocument();
+  });
+});
+
+describe("PlayButton", () => {
+  it("is a button called Play, and its icon is decoration", () => {
+    render(<PlayButton />);
+    const button = screen.getByRole("button", { name: "Play" });
+    expect(button).toHaveAttribute("type", "button");
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("answers a press", async () => {
+    const onClick = vi.fn();
+    render(<PlayButton size="lg" onClick={onClick} />);
+    await userEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });
 

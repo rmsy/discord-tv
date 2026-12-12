@@ -32,6 +32,7 @@ const grantedOn = (channel: string): ScreenState => ({
 function fakePage() {
   let video: VideoState = {
     playback: "playing",
+    held: false,
     muted: true,
     volume: 1,
     stream: null,

@@ -38,6 +38,7 @@ import {
 } from "./PlayerChrome";
 import styles from "./PlayerScreen.module.css";
 import type { PresentationState } from "./presentation";
+import { Stopped } from "./Stopped";
 
 /** Which arrangement of the screen is drawn. `App.tsx` holds the rule. */
 export type Layout = "desktop" | "phonePortrait" | "phoneLandscape";
@@ -124,6 +125,8 @@ export interface PlayerActions {
   setMuted: (muted: boolean) => void;
   /** From 0 to 1. */
   setVolume: (volume: number) => void;
+  /** Starts a picture that is stopped and waits for the viewer. */
+  play: () => void;
   togglePictureInPicture: () => void;
   toggleFullScreen: () => void;
   /** The chrome asks to hide once the viewer is still, and to come back. */
@@ -165,6 +168,11 @@ export interface PlayerScreenProps {
   presentation?: PresentationState;
   /** The chrome's `canSetVolume`. */
   canSetVolume?: boolean;
+  /**
+   * True while the picture is stopped and waits for the viewer to start it,
+   * as after closing its picture in picture window. Left out, it plays.
+   */
+  paused?: boolean;
 }
 
 /**
@@ -245,6 +253,7 @@ function Granted({
   video,
   presentation,
   canSetVolume,
+  paused = false,
 }: PlayerScreenProps & { state: GrantedState }) {
   const { channels, viewers, picture, failure, now } = state;
   const find = (number: ChannelNumber | null): ChannelNowNext | null =>
@@ -269,6 +278,10 @@ function Granted({
           title: station?.now?.title ?? null,
         };
   const asking = askingNow(state);
+  // Stopped is said of the picture on screen. While another is on its way,
+  // or a prompt has to be answered first, that is what the viewer is shown.
+  const stopped =
+    paused && picture !== null && tuning === null && !mustAnswer(state);
 
   const chrome: PlayerChromeProps = {
     channel: find(current),
@@ -281,6 +294,7 @@ function Granted({
     controls: state.controls,
     open: panel,
     presentation,
+    paused: stopped,
     actions,
   };
   const drawer: ChannelDrawerProps = {
@@ -317,6 +331,7 @@ function Granted({
   const bare =
     layout === "desktop" &&
     state.controls === "hidden" &&
+    !stopped &&
     panel === null &&
     tuning === null &&
     !mustAnswer(state) &&
@@ -332,6 +347,8 @@ function Granted({
             controls={chrome.controls}
             open={chrome.open}
           />
+          {/* Over the shades, which would grey its button. */}
+          {stopped && <Stopped size="lg" over={panel} onPlay={actions.play} />}
           <ChannelDrawer {...drawer} />
           <GuideSheet {...guide} />
           <PlayerChrome {...chrome} />

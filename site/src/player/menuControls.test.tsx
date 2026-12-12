@@ -16,6 +16,7 @@ const noop = () => undefined;
 const rest: Omit<PlayerActions, "open" | "close"> = {
   tune: noop,
   stay: noop,
+  play: noop,
   setMuted: noop,
   setVolume: noop,
   togglePictureInPicture: noop,
