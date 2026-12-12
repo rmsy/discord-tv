@@ -727,7 +727,7 @@ describe("upright: the captions and audio sheet", () => {
 
 describe("sideways", () => {
   const bar = () => within(screen.getByRole("banner"));
-  /** The shades and the chrome, which hide together and give way together. */
+  /** The shades and the chrome, which hide together. */
   const layers = () => document.querySelectorAll("[data-controls]");
 
   it("has the top bar: the wordmark, a plain count, and the two pills (D10, D15)", () => {
@@ -845,11 +845,13 @@ describe("sideways", () => {
   // that the stylesheet fades them as the panel comes and goes instead of
   // them going and coming back at once.
   describe("while a panel arrives and leaves", () => {
-    /** Whether the shades and the chrome are each marked as under a panel. */
-    const underPanel = () =>
-      [...layers()].map((layer) => layer.hasAttribute("data-under-panel"));
     const bottomShade = () =>
       document.querySelector(`.${landscape.shadeBottom ?? "missing"}`);
+    /** Whether what is playing and its shade are each marked as under a panel. */
+    const underPanel = () =>
+      [playingBlock(), bottomShade()].map((part) =>
+        part?.hasAttribute("data-under-panel"),
+      );
 
     it.each([
       ["playing", "drawerAll"],
@@ -899,13 +901,20 @@ describe("sideways", () => {
       expect(underPanel()).toEqual([false, false]);
     });
 
-    it("is what the stylesheet fades, with the panel", () => {
-      expect(landscapeCss).toMatch(
-        /\.bottom,\s*\.shadeBottom\s*\{\s*transition: opacity var\(--duration-overlay\)/,
+    // The desktop's rule, which PlayerChrome.test.tsx holds to its fade.
+    it("is what the stylesheet fades, with the panel, as on the desktop", () => {
+      draw(scenes.playing, SIDEWAYS);
+      expect(playingBlock()).toHaveClass(chrome.givesWay!);
+      expect(bottomShade()).toHaveClass(chrome.givesWay!);
+      // Nothing of the phone's own overrides how the shared rule fades them.
+      const rules = [...landscapeCss.matchAll(/([^{}]*)\{([^}]*)\}/g)];
+      const theirs = rules.filter(([, selector]) =>
+        /\.(bottom|shadeBottom)\b/.test(selector!),
       );
-      expect(landscapeCss).toMatch(
-        /\[data-under-panel\] :is\(\.bottom, \.shadeBottom\)\s*\{\s*opacity: 0;/,
-      );
+      expect(theirs).not.toHaveLength(0);
+      for (const [, , body] of theirs) {
+        expect(body).not.toMatch(/\b(transition|opacity)\b/);
+      }
     });
   });
 

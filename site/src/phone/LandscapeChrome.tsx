@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import {
   ControlRow,
+  GivesWay,
   NowPlaying,
   ProgrammeProgress,
   TopBar,
@@ -8,14 +9,6 @@ import {
 } from "../player/PlayerChrome";
 import { useIdle } from "../player/useIdle";
 import styles from "./LandscapeChrome.module.css";
-
-/**
- * The drawer and the guide take the room under the top bar, so what is
- * playing gives way to them: it stays drawn, unseen and out of reach, so
- * that it fades as the panel arrives and leaves.
- */
-const underPanel = (open: PlayerChromeProps["open"]) =>
-  open === "drawer" || open === "guide" || undefined;
 
 /**
  * The shades behind the chrome. They are drawn under the drawer and the
@@ -27,13 +20,9 @@ export function LandscapeShades({
   controls,
 }: Pick<PlayerChromeProps, "channel" | "open" | "controls">) {
   return (
-    <div
-      className={styles.layer}
-      data-controls={controls}
-      data-under-panel={underPanel(open)}
-    >
+    <div className={styles.layer} data-controls={controls}>
       <div className={styles.shadeTop} />
-      {channel && <div className={styles.shadeBottom} />}
+      {channel && <GivesWay open={open} className={styles.shadeBottom} />}
     </div>
   );
 }
@@ -64,15 +53,8 @@ export function LandscapeChrome({
     tapHides: true,
   });
 
-  const covered = underPanel(open);
-
   return (
-    <div
-      ref={root}
-      className={styles.layer}
-      data-controls={controls}
-      data-under-panel={covered}
-    >
+    <div ref={root} className={styles.layer} data-controls={controls}>
       {/* The count is plain text: the phone has no who is watching menu (D15). */}
       <TopBar
         watching={watching}
@@ -83,10 +65,10 @@ export function LandscapeChrome({
 
       {/* Without a channel there is nothing to describe or control. */}
       {channel && (
-        <div
-          ref={controls === "shown" && !covered ? placeBottom : undefined}
+        <GivesWay
+          open={open}
+          place={controls === "shown" ? placeBottom : undefined}
           className={styles.bottom}
-          inert={covered}
         >
           <div className={styles.row}>
             <div className={styles.playing}>
@@ -106,7 +88,7 @@ export function LandscapeChrome({
           {channel.now && (
             <ProgrammeProgress programme={channel.now} now={now} />
           )}
-        </div>
+        </GivesWay>
       )}
     </div>
   );
