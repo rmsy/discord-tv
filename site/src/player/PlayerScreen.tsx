@@ -281,7 +281,11 @@ function Granted({
   // Stopped is said of the picture on screen. While another is on its way,
   // or a prompt has to be answered first, that is what the viewer is shown.
   const stopped =
-    paused && picture !== null && tuning === null && !mustAnswer(state);
+    paused &&
+    picture !== null &&
+    tuning === null &&
+    state.numberEntry === null &&
+    !mustAnswer(state);
 
   const chrome: PlayerChromeProps = {
     channel: find(current),

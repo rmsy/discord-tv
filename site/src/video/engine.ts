@@ -183,9 +183,9 @@ const STUCK_WITH_LOADED_AHEAD_S = 0.5;
 const UNSTICK_STEP_S = 0.1;
 
 /**
- * How long after the picture left picture in picture a pause still counts as
- * made there. Coming out of an iPhone's full screen player, the pause is
- * told about 0.3 seconds after the change of place.
+ * How long after the picture left picture in picture, or full screen, a
+ * pause still counts as made there. Coming out of an iPhone's full screen
+ * player, the pause is told about 0.3 seconds after the change of place.
  */
 const PICTURE_IN_PICTURE_PAUSES_WITHIN_MS = 1000;
 
@@ -277,6 +277,7 @@ export function createVideoEngine({
   /** True once a stuck picture was moved on, until it plays again. */
   let steppedOn = false;
   let leftPictureInPictureAt = -Infinity;
+  let leftFullScreenAt = -Infinity;
   /** True while the captions were last set for the video shown on its own. */
   let captionsAlone = false;
   /** The track the engine itself showed there, if any. */
@@ -330,6 +331,8 @@ export function createVideoEngine({
     if (stuckCheck !== null) clearInterval(stuckCheck);
     stuckCheck = null;
     forgetStuck();
+    leftPictureInPictureAt = -Infinity;
+    leftFullScreenAt = -Infinity;
     setSpeed(1);
     interrupted = true;
     captions.set({ rows: [] });
@@ -393,7 +396,10 @@ export function createVideoEngine({
     }, wait);
   }
 
-  /** The viewer asked, so there is no waiting. */
+  /**
+   * The viewer asked, so there is no waiting. A held picture stays held
+   * until it plays, so the way to start it stays if this start fails.
+   */
   function resumeNow(): void {
     if (!hls || !video.paused) return;
     forgetStuck();
@@ -409,12 +415,17 @@ export function createVideoEngine({
    * as long as the window is up, with Safari itself long gone, so starting
    * it again would leave the sound playing with nothing to see. Whether the
    * pause or the window's going is told first is the browser's to choose.
+   * The pause an iPhone makes on the way out of its full screen player is
+   * not the viewer's, even when the way out is into the window.
    */
   function pausedInPictureInPicture(): boolean {
+    const now = performance.now();
+    if (now - leftFullScreenAt < PICTURE_IN_PICTURE_PAUSES_WITHIN_MS) {
+      return false;
+    }
     return (
       state.get().pictureInPicture ||
-      performance.now() - leftPictureInPictureAt <
-        PICTURE_IN_PICTURE_PAUSES_WITHIN_MS
+      now - leftPictureInPictureAt < PICTURE_IN_PICTURE_PAUSES_WITHIN_MS
     );
   }
 
@@ -422,7 +433,6 @@ export function createVideoEngine({
     lastAt = -1;
     movingSince = null;
     steppedOn = false;
-    state.set({ held: false });
   }
 
   /**
@@ -688,9 +698,13 @@ export function createVideoEngine({
   function onPresentationChange(): void {
     // An iPhone's picture stands still a moment on its way out of full screen.
     interrupted = true;
+    const before = state.get();
     const now = presentation.read();
-    if (state.get().pictureInPicture && !now.pictureInPicture) {
+    if (before.pictureInPicture && !now.pictureInPicture) {
       leftPictureInPictureAt = performance.now();
+    }
+    if (before.fullScreen && !now.fullScreen) {
+      leftFullScreenAt = performance.now();
     }
     state.set(now);
     applyCaptions();
