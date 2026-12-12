@@ -243,6 +243,33 @@ describe.each(held)("held %s", (way, size, drawn) => {
       expect(video.engine.toggleFullScreen).toHaveBeenCalledOnce();
       expect(video.engine.togglePictureInPicture).toHaveBeenCalledOnce();
     });
+
+    it("tells the controls what the browser does with the picture", async () => {
+      await watching(size);
+      expect(button("Picture in picture")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+
+      video.presents({ pictureInPicture: true });
+      expect(button("Picture in picture")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+      video.presents({
+        pictureInPicture: false,
+        fullScreen: true,
+        canPictureInPicture: false,
+      });
+      expect(button("Exit full screen")).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Picture in picture" }),
+      ).toBeNull();
+
+      video.presents({ fullScreen: false, canFullScreen: false });
+      expect(screen.queryByRole("button", { name: /full screen/i })).toBeNull();
+    });
   });
 
   describe("changing channel", () => {

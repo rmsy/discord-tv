@@ -55,6 +55,7 @@ export function PhonePage({ layout }: PhonePageProps) {
         state={state}
         actions={actions}
         video={engine && <Picture engine={engine} />}
+        presentation={video ?? undefined}
         paused={video?.held}
         canSetVolume={volumeSettable}
       />
