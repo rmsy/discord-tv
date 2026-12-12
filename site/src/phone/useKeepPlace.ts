@@ -6,23 +6,11 @@ import {
   type RefObject,
 } from "react";
 import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
+import type { ControlPlace } from "../player/PlayerChrome";
 import { centre, scrollerOf } from "./scroll";
 
-/**
- * What a control is, in either layout. A control that both layouts draw
- * carries the same `data-place` in each, as "Captions" does.
- */
-type PlaceName =
-  | "sound"
-  | "captions"
-  | "audio"
-  | "pictureInPicture"
-  | "fullScreen"
-  | "guide"
-  | "channels";
-
 /** The props that mark a control as being at `place`. */
-export const at = (place: PlaceName) => ({ "data-place": place });
+export const at = (place: ControlPlace) => ({ "data-place": place });
 
 /**
  * Where focus was, said so that the other layout can find its counterpart:

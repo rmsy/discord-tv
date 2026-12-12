@@ -7,9 +7,11 @@ import {
   type RefObject,
 } from "react";
 import type { ChannelDrawerProps } from "../channels/ChannelDrawer";
-import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import {
   NowPlaying,
+  PanelPill,
+  type PanelPillProps,
+  PictureControls,
   ProgrammeProgress,
   type PlayerChromeProps,
 } from "../player/PlayerChrome";
@@ -17,15 +19,11 @@ import {
   IconButton,
   ListRow,
   Logo,
-  PillButton,
-  type PillButtonProps,
   TabPanel,
   Tabs,
   ViewerBadge,
   type Tab,
 } from "../ui";
-import { opener } from "./opener";
-import { PictureControls } from "./PictureControls";
 import styles from "./PortraitPlayer.module.css";
 import { at } from "./useKeepPlace";
 
@@ -45,7 +43,8 @@ export interface PortraitPlayerProps {
  * channels show.
  */
 export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
-  const { channel, now, watching, muted, open, paused, actions } = chrome;
+  const { channel, now, watching, muted, open, presentation, paused, actions } =
+    chrome;
   const guidePill = useFocusBack(covered);
 
   return (
@@ -53,13 +52,17 @@ export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
     <div className={styles.player} inert={covered} data-channel-list>
       {channel && (
         <>
-          <div className={styles.playing}>
-            <NowPlaying channel={channel} paused={paused} />
-            {/* Plain text: the phone has no who is watching menu (D15). */}
-            {watching > 0 && (
-              <ViewerBadge count={watching} className={styles.watching} />
-            )}
-          </div>
+          <NowPlaying
+            channel={channel}
+            paused={paused}
+            titleSize="md"
+            end={
+              // Plain text: the phone has no who is watching menu (D15).
+              watching > 0 && (
+                <ViewerBadge count={watching} className={styles.watching} />
+              )
+            }
+          />
           {channel.now && (
             <ProgrammeProgress programme={channel.now} now={now} />
           )}
@@ -72,24 +75,18 @@ export function PortraitPlayer({ chrome, list, covered }: PortraitPlayerProps) {
               label={muted ? "Unmute" : "Mute"}
               onClick={() => actions.setMuted(!muted)}
             />
+            {/* The sheet these open dims the page, so neither is underlined. */}
             <PictureControls
               size="lg"
+              mark={false}
               open={open}
+              presentation={presentation}
               actions={actions}
-              captionsClassName={styles.ringed}
-              audioClassName={styles.ringed}
             />
           </div>
         </>
       )}
-      <ChannelList
-        {...list}
-        guide={{
-          ref: guidePill,
-          ...at("guide"),
-          ...opener("guide", GUIDE_SHEET_ID, chrome),
-        }}
-      />
+      <ChannelList {...list} guide={{ ref: guidePill, open, actions }} />
     </div>
   );
 }
@@ -140,7 +137,7 @@ function ChannelList({
   tab,
   actions,
   guide,
-}: ChannelDrawerProps & { guide: Omit<PillButtonProps, "variant"> }) {
+}: ChannelDrawerProps & { guide: Omit<PanelPillProps, "panel"> }) {
   const tabsId = useId();
   const head = useRef<HTMLDivElement>(null);
   const rows = useRef<HTMLDivElement>(null);
@@ -182,9 +179,7 @@ function ChannelList({
           selected={tab}
           onSelect={actions.setDrawerTab}
         />
-        <PillButton variant="outline" size="sm" icon="guide" {...guide}>
-          Guide
-        </PillButton>
+        <PanelPill panel="guide" {...guide} />
       </div>
       <TabPanel tabsId={tabsId} tab={tab}>
         {listed.length === 0 && tab === "favorites" ? (

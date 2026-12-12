@@ -10,24 +10,13 @@
   transition: opacity var(--duration-overlay) var(--ease-standard);
 }
 
-.cluster,
-.controls {
-  display: flex;
-  flex: none;
-  align-items: center;
-  pointer-events: auto;
-}
-
 /*
  * Hidden, it is only unseen: a press goes through to the picture, and the
- * controls can still take the keyboard's focus, which brings it back.
+ * controls can still take the keyboard's focus, which brings it back. The
+ * chrome's own stylesheet keeps the controls from taking a press.
  */
 .layer[data-controls="hidden"] {
   opacity: 0;
-}
-
-.layer[data-controls="hidden"] :is(.cluster, .controls) {
-  pointer-events: none;
 }
 
 /*
@@ -67,31 +56,6 @@
   background: var(--shade-bottom);
 }
 
-.topBar {
-  position: absolute;
-  inset: var(--inset-top) var(--inset-x) auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-24);
-}
-
-.wordmark {
-  font-size: var(--text-wordmark);
-  font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wordmark);
-  white-space: nowrap;
-}
-
-.cluster {
-  gap: var(--space-12);
-}
-
-.watching {
-  padding: 0 var(--space-6);
-  font-size: var(--text-ui);
-}
-
 .bottom {
   position: absolute;
   inset: auto var(--inset-x) var(--inset-bottom);
@@ -111,18 +75,4 @@
 .playing {
   flex: 1;
   min-width: 0;
-}
-
-.playing h1 {
-  font-size: var(--text-title-md);
-}
-
-.controls {
-  gap: var(--space-10);
-}
-
-/* "Audio track" opens the same sheet as "Captions", which carries the mark. */
-.unmarked[aria-expanded="true"] {
-  border-radius: var(--radius-round);
-  box-shadow: none;
 }

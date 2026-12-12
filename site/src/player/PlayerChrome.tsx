@@ -1,12 +1,14 @@
 import type { ChannelNowNext, Programme, Timestamp } from "@discord-tv/shared";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
 import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
 import { WATCHING_MENU_ID } from "../menus/Watching";
 import {
+  cx,
   formatTime,
   IconButton,
+  type IconButtonProps,
   LiveBadge,
   Logo,
   PillButton,
@@ -97,6 +99,22 @@ function opener(panel: keyof typeof PANEL_IDS, { open, actions }: Opening) {
     onClick: () => (expanded ? actions.close() : actions.open(panel)),
   };
 }
+
+/**
+ * What each control is, wherever it is drawn. A layout that changes, as the
+ * phone's does when it is turned, finds a control's counterpart by it.
+ */
+export type ControlPlace =
+  | "sound"
+  | "captions"
+  | "audio"
+  | "pictureInPicture"
+  | "fullScreen"
+  | "guide"
+  | "channels";
+
+/** The props that mark a control as being at `place`. */
+const at = (place: ControlPlace) => ({ "data-place": place });
 
 export type PlayerShadesProps = Pick<
   PlayerChromeProps,
@@ -196,37 +214,84 @@ export function PlayerChrome({
   );
 }
 
-export type TopBarProps = Pick<PlayerChromeProps, "watching"> & Opening;
+export type TopBarProps = Pick<PlayerChromeProps, "watching"> &
+  Opening & {
+    /**
+     * Whether "5 watching" opens the who is watching menu. Left out, it does.
+     * The phone has no such menu, and writes it as plain text (D15).
+     */
+    watchingMenu?: boolean;
+  };
 
 /** The wordmark, how many are watching, and the way to the channels and the guide. */
-export function TopBar({ watching, ...opening }: TopBarProps) {
+export function TopBar({
+  watching,
+  watchingMenu = true,
+  ...opening
+}: TopBarProps) {
   return (
     <header className={styles.topBar}>
       <div className={styles.wordmark}>Discord TV</div>
       <div className={styles.cluster}>
         {/* With nobody watching the menu would be empty. */}
         {watching > 0 && (
-          <ViewerBadge count={watching} {...opener("watching", opening)} />
+          <ViewerBadge
+            count={watching}
+            {...(watchingMenu
+              ? opener("watching", opening)
+              : { className: styles.watchingText })}
+          />
         )}
-        <PillButton
-          variant="outline"
-          size="sm"
-          icon="channels"
-          {...opener("drawer", opening)}
-        >
-          Channels
-        </PillButton>
-        <PillButton
-          variant="outline"
-          size="sm"
-          icon="guide"
-          {...opener("guide", opening)}
-        >
-          Guide
-        </PillButton>
+        <PanelPill panel="drawer" {...opening} />
+        <PanelPill panel="guide" {...opening} />
       </div>
     </header>
   );
+}
+
+const PANEL_PILLS = {
+  drawer: { icon: "channels", label: "Channels", place: "channels" },
+  guide: { icon: "guide", label: "Guide", place: "guide" },
+} as const;
+
+export type PanelPillProps = Opening &
+  Pick<PillButtonProps, "ref"> & {
+    panel: keyof typeof PANEL_PILLS;
+  };
+
+/**
+ * The small outlined pill that opens the channels or the guide, and closes
+ * it when it is open, as the top bar draws them.
+ */
+export function PanelPill({ panel, ref, ...opening }: PanelPillProps) {
+  const { icon, label, place } = PANEL_PILLS[panel];
+  return (
+    <PillButton
+      ref={ref}
+      variant="outline"
+      size="sm"
+      icon={icon}
+      {...at(place)}
+      {...opener(panel, opening)}
+    >
+      {label}
+    </PillButton>
+  );
+}
+
+export interface NowPlayingProps {
+  channel: ChannelNowNext;
+  paused?: boolean;
+  /**
+   * How large the programme's title is. Left out, it is the desktop's; the
+   * phone's is `md`. Beside the drawer the desktop's is smaller still.
+   */
+  titleSize?: "xl" | "md";
+  /**
+   * Something at the end of the first line, such as how many are watching.
+   * It sits beside the channel's line, which is cut short before it.
+   */
+  end?: ReactNode;
 }
 
 /**
@@ -237,27 +302,43 @@ export function TopBar({ watching, ...opening }: TopBarProps) {
 export function NowPlaying({
   channel,
   paused,
-}: {
-  channel: ChannelNowNext;
-  paused?: boolean;
-}) {
+  titleSize = "xl",
+  end,
+}: NowPlayingProps) {
+  const line = (
+    <p className={styles.channel}>
+      <LiveBadge paused={paused} />{" "}
+      {/* Small, and only when there is one: the line says the name. */}
+      <Logo
+        channel={channel.number}
+        name={channel.name}
+        size="sm"
+        named
+        standIn={false}
+      />{" "}
+      <span className={styles.name}>
+        {channel.number} {channel.name}
+      </span>
+    </p>
+  );
   return (
     <div className={styles.nowPlaying}>
-      <p className={styles.channel}>
-        <LiveBadge paused={paused} />{" "}
-        {/* Small, and only when there is one: the line says the name. */}
-        <Logo
-          channel={channel.number}
-          name={channel.name}
-          size="sm"
-          named
-          standIn={false}
-        />{" "}
-        {channel.number} {channel.name}
-      </p>
+      {/* Beside the line, not in it, so it is read as a part of its own. */}
+      {end ? (
+        <div className={styles.firstLine}>
+          {line}
+          {end}
+        </div>
+      ) : (
+        line
+      )}
       {channel.now && (
         <>
-          <h1 className={styles.title}>{channel.now.title}</h1>
+          <h1
+            className={cx(styles.title, titleSize === "md" && styles.titleMd)}
+          >
+            {channel.now.title}
+          </h1>
           <p className={styles.line}>{untilLine(channel.now)}</p>
         </>
       )}
@@ -299,7 +380,7 @@ export function UnmutePill({ touch, ...button }: UnmutePillProps) {
   );
 }
 
-type ControlRowProps = Pick<
+export type ControlRowProps = Pick<
   PlayerChromeProps,
   | "muted"
   | "volume"
@@ -310,13 +391,18 @@ type ControlRowProps = Pick<
   | "actions"
 >;
 
-function ControlRow({
+/**
+ * The controls under what is playing: the sound, then `PictureControls`.
+ * Muted, the invitation to unmute stands in for "Mute" and the slider.
+ * Without `canSetVolume`, as on a phone, "Mute" has no slider.
+ */
+export function ControlRow({
   muted,
   volume,
   canSetVolume = true,
   touch,
   open,
-  presentation = IN_THE_PAGE,
+  presentation,
   actions,
 }: ControlRowProps) {
   // "Mute" and the invitation to unmute take each other's place. Focus that
@@ -332,15 +418,12 @@ function ControlRow({
     };
   }, []);
 
-  // One menu holds the captions and the audio tracks, and either control
-  // opens it. Both say so, and the artboard underlines the first.
-  const tracks = opener("captions-audio", { open, actions });
-
   return (
     <div className={styles.controls} role="group" aria-label="Controls">
       {muted ? (
         <UnmutePill
           ref={sound}
+          {...at("sound")}
           touch={touch}
           onClick={() => actions.setMuted(false)}
         />
@@ -348,6 +431,7 @@ function ControlRow({
         <>
           <IconButton
             ref={sound}
+            {...at("sound")}
             icon="volume"
             label="Mute"
             onClick={() => actions.setMuted(true)}
@@ -357,23 +441,86 @@ function ControlRow({
           )}
         </>
       )}
-      <IconButton icon="captions" label="Captions" {...tracks} />
-      <IconButton icon="audio" label="Audio track" mark={false} {...tracks} />
-      {presentation.canPictureInPicture && (
+      <PictureControls
+        open={open}
+        presentation={presentation}
+        actions={actions}
+      />
+    </div>
+  );
+}
+
+export type PictureControlsProps = Pick<
+  PlayerChromeProps,
+  "open" | "presentation"
+> & {
+  actions: Pick<
+    PlayerActions,
+    "open" | "close" | "togglePictureInPicture" | "toggleFullScreen"
+  >;
+  size?: IconButtonProps["size"];
+  /**
+   * Whether "Captions" is underlined while the menu of tracks is open. Left
+   * out, it is. Where that menu dims what is under it, neither is.
+   */
+  mark?: boolean;
+};
+
+/**
+ * The controls after the sound: "Captions", "Audio track", "Picture in
+ * picture" and "Full screen". A control the browser cannot work is not
+ * drawn.
+ */
+export function PictureControls({
+  open,
+  presentation,
+  actions,
+  size,
+  mark = true,
+}: PictureControlsProps) {
+  // One menu holds the captions and the audio tracks, and either control
+  // opens it. Both say so, and the artboard underlines the first.
+  const tracks = opener("captions-audio", { open, actions });
+  const { canPictureInPicture, pictureInPicture, canFullScreen, fullScreen } =
+    presentation ?? IN_THE_PAGE;
+  return (
+    <>
+      <IconButton
+        size={size}
+        icon="captions"
+        {...at("captions")}
+        label="Captions"
+        mark={mark}
+        {...tracks}
+      />
+      <IconButton
+        size={size}
+        icon="audio"
+        {...at("audio")}
+        label="Audio track"
+        mark={false}
+        {...tracks}
+      />
+      {canPictureInPicture && (
         <IconButton
+          size={size}
           icon="pictureInPicture"
+          {...at("pictureInPicture")}
           label="Picture in picture"
-          aria-pressed={presentation.pictureInPicture}
+          // Said only when the page has said where the picture is.
+          aria-pressed={presentation && pictureInPicture}
           onClick={() => actions.togglePictureInPicture()}
         />
       )}
-      {presentation.canFullScreen && (
+      {canFullScreen && (
         <IconButton
-          icon={presentation.fullScreen ? "exitFullScreen" : "fullScreen"}
-          label={presentation.fullScreen ? "Exit full screen" : "Full screen"}
+          size={size}
+          icon={fullScreen ? "exitFullScreen" : "fullScreen"}
+          {...at("fullScreen")}
+          label={fullScreen ? "Exit full screen" : "Full screen"}
           onClick={() => actions.toggleFullScreen()}
         />
       )}
-    </div>
+    </>
   );
 }

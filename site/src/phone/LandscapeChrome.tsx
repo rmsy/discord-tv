@@ -1,18 +1,13 @@
-import { useCallback, useRef } from "react";
-import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
-import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
+import { useRef } from "react";
 import {
+  ControlRow,
   NowPlaying,
   ProgrammeProgress,
-  UnmutePill,
+  TopBar,
   type PlayerChromeProps,
 } from "../player/PlayerChrome";
 import { useIdle } from "../player/useIdle";
-import { IconButton, PillButton, ViewerBadge } from "../ui";
 import styles from "./LandscapeChrome.module.css";
-import { opener } from "./opener";
-import { PictureControls } from "./PictureControls";
-import { at } from "./useKeepPlace";
 
 /**
  * The drawer and the guide take the room under the top bar, so what is
@@ -53,8 +48,10 @@ export function LandscapeChrome({
   now,
   watching,
   muted,
+  volume,
   controls,
   open,
+  presentation,
   paused = false,
   actions,
 }: PlayerChromeProps) {
@@ -66,20 +63,6 @@ export function LandscapeChrome({
     tapHides: true,
   });
 
-  // "Mute" and the invitation to unmute take each other's place. Focus that
-  // was on the one taken away would be left nowhere, so it moves to the other.
-  const hadFocus = useRef(false);
-  const sound = useCallback((node: HTMLButtonElement) => {
-    if (hadFocus.current && document.activeElement === document.body) {
-      node.focus();
-    }
-    hadFocus.current = false;
-    return () => {
-      hadFocus.current = document.activeElement === node;
-    };
-  }, []);
-
-  const opening = { open, actions };
   const covered = underPanel(open);
 
   return (
@@ -89,65 +72,31 @@ export function LandscapeChrome({
       data-controls={controls}
       data-under-panel={covered}
     >
-      <header className={styles.topBar}>
-        <div className={styles.wordmark}>Discord TV</div>
-        <div className={styles.cluster}>
-          {/* Plain text: the phone has no who is watching menu (D15). */}
-          {watching > 0 && (
-            <ViewerBadge count={watching} className={styles.watching} />
-          )}
-          <PillButton
-            variant="outline"
-            size="sm"
-            icon="channels"
-            {...at("channels")}
-            {...opener("drawer", CHANNEL_DRAWER_ID, opening)}
-          >
-            Channels
-          </PillButton>
-          <PillButton
-            variant="outline"
-            size="sm"
-            icon="guide"
-            {...at("guide")}
-            {...opener("guide", GUIDE_SHEET_ID, opening)}
-          >
-            Guide
-          </PillButton>
-        </div>
-      </header>
+      {/* The count is plain text: the phone has no who is watching menu (D15). */}
+      <TopBar
+        watching={watching}
+        watchingMenu={false}
+        open={open}
+        actions={actions}
+      />
 
       {/* Without a channel there is nothing to describe or control. */}
       {channel && (
         <div className={styles.bottom} inert={covered}>
           <div className={styles.row}>
             <div className={styles.playing}>
-              <NowPlaying channel={channel} paused={paused} />
+              <NowPlaying channel={channel} paused={paused} titleSize="md" />
             </div>
             {/* No volume slider: a phone has its own buttons for that. */}
-            <div className={styles.controls} role="group" aria-label="Controls">
-              {muted ? (
-                <UnmutePill
-                  ref={sound}
-                  {...at("sound")}
-                  touch
-                  onClick={() => actions.setMuted(false)}
-                />
-              ) : (
-                <IconButton
-                  ref={sound}
-                  {...at("sound")}
-                  icon="volume"
-                  label="Mute"
-                  onClick={() => actions.setMuted(true)}
-                />
-              )}
-              <PictureControls
-                open={open}
-                actions={actions}
-                audioClassName={styles.unmarked}
-              />
-            </div>
+            <ControlRow
+              muted={muted}
+              volume={volume}
+              canSetVolume={false}
+              touch
+              open={open}
+              presentation={presentation}
+              actions={actions}
+            />
           </div>
           {channel.now && (
             <ProgrammeProgress programme={channel.now} now={now} />
