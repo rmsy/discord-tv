@@ -67,9 +67,9 @@ def score(decisions, breaks, lo, hi, duration, budget=BUDGET_S):
             merged[-1] = (merged[-1][0], b)
         else:
             merged.append((a, b))
-    # A false mute that ends or starts within NEXT_S of a true edge is the
-    # show muted beside a break (a bumper, or the logo back late); the rest
-    # is the show muted in the middle of a programme.
+    # A false mute that lies wholly within NEXT_S of a true edge is the show
+    # muted beside a break (a bumper, or the logo back late); the rest is
+    # the show muted in the middle of a programme.
     edges = [x for b in breaks for x in b]
     beside = [m for m in merged if any(e - NEXT_S <= m[0] and m[1] <= e + NEXT_S for e in edges)]
     caught = length(subtract(brk, subtract([(lo, hi)], muted)))

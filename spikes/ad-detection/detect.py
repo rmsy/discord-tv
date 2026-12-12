@@ -265,7 +265,7 @@ class Detector:
             if not keep(x):
                 break
             back += 1
-        return t - (back - 1) / FPS
+        return t - max(back - 1, 0) / FPS
 
     def _near_change(self, t):
         p = self.p

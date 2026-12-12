@@ -66,7 +66,8 @@ def main():
     # next MIN_RUN - 1 seconds, each against the frame a second later (or
     # one frame either side of it).
     match = np.zeros((n, nb), bool)
-    pos = {round(t * FPS): j for j, t in enumerate(bwhen)}
+    # Recordings made at the same time share clock times: key by break too.
+    pos = {(bkey[j], round(t * FPS)): j for j, t in enumerate(bwhen)}
     for c in range(0, n, 512):
         rows = sec[c:c + 512]
         ok = (B[rows] @ B.T >= MATCH) & (bkey[rows][:, None] != bkey[None, :])
@@ -74,13 +75,13 @@ def main():
             for j in np.nonzero(ok[r])[0]:
                 good = True
                 for k in range(1, MIN_RUN):
-                    a = pos.get(round((bwhen[i] + k) * FPS))
-                    if a is None or bkey[a] != bkey[i]:
+                    a = pos.get((bkey[i], round((bwhen[i] + k) * FPS)))
+                    if a is None:
                         good = False
                         break
-                    cands = [pos.get(round((bwhen[j] + k) * FPS) + o) for o in (-1, 0, 1)]
-                    if not any(b is not None and bkey[b] == bkey[j]
-                               and B[a] @ B[b] >= MATCH for b in cands):
+                    cands = [pos.get((bkey[j], round((bwhen[j] + k) * FPS) + o))
+                             for o in (-1, 0, 1)]
+                    if not any(b is not None and B[a] @ B[b] >= MATCH for b in cands):
                         good = False
                         break
                 if good:
@@ -88,11 +89,11 @@ def main():
     # Spread each run over the seconds it covers.
     any_match = np.zeros(n, bool)
     earlier = np.zeros(n, bool)
-    sidx = {round(t * FPS): i for i, t in enumerate(when)}
+    sidx = {(kc[i], round(t * FPS)): i for i, t in enumerate(when)}
     pairs = []
     for i, j in zip(*np.nonzero(match)):
         for k in range(MIN_RUN):
-            a = sidx.get(round((when[i] + k) * FPS))
+            a = sidx.get((kc[i], round((when[i] + k) * FPS)))
             if a is None:
                 continue
             any_match[a] = True

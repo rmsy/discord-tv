@@ -14,9 +14,11 @@ set -eu
 
 HOST="${HDHR_HOST:-hdhomerun.local}"
 OUT="${CAPTURES:-$HOME/discord-tv-captures/rec}"
-case "$OUT" in "$(git rev-parse --show-toplevel 2>/dev/null || echo /nonexistent)"*)
+mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd -P)
+repo=$(cd "$(dirname "$0")" && git rev-parse --show-toplevel)
+repo=$(cd "$repo" && pwd -P)
+case "$OUT/" in "$repo/"*)
   echo "refusing to record inside the repo" >&2; exit 1 ;; esac
-mkdir -p "$OUT"
 
 if [ "${1:-}" = "--at" ]; then
   at="$2"; shift 2
@@ -45,8 +47,14 @@ record_until_end() {  # <channel> <file stem>
     date -u +%Y-%m-%dT%H:%M:%SZ > "$f.start"
     curl -s --max-time $((end - $(date +%s))) -o "$f" "http://$HOST:5004/auto/v$1" || true
     if [ "$(date +%s)" -lt "$((end - 5))" ]; then
-      echo "$(date '+%F %T') $1 dropped, reconnecting" >> "$OUT/$stamp.log"
       sleep 3
+      # The dropped stream freed its tuner: take it back only if one stays free.
+      free=$(free_tuners || echo 0)
+      if [ "$free" -le 1 ]; then
+        echo "$(date '+%F %T') $1 dropped, stopping: $free tuner(s) free" >> "$OUT/$stamp.log"
+        return
+      fi
+      echo "$(date '+%F %T') $1 dropped, reconnecting" >> "$OUT/$stamp.log"
     fi
     part=$((part + 1))
   done
