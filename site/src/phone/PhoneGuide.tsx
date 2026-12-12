@@ -1,30 +1,21 @@
 import { useLayoutEffect, useRef } from "react";
 import { GuideGrid, type GuideGridProps } from "../guide/GuideGrid";
-import { GUIDE_SHEET_ID, type GuideSheetProps } from "../guide/GuideSheet";
-import { isOnNow } from "../guide/timeline";
 import {
-  BottomSheet,
-  cx,
-  formatTime,
-  IconButton,
-  ListRow,
-  Logo,
-  TabPanel,
-  Tabs,
-} from "../ui";
+  DayPanel,
+  DayTabs,
+  GUIDE_SHEET_ID,
+  type GuideSheetProps,
+} from "../guide/GuideSheet";
+import { isOnNow } from "../guide/timeline";
+import { BottomSheet, cx, formatTime, IconButton, ListRow, Logo } from "../ui";
 import styles from "./PhoneGuide.module.css";
-import { centre } from "./scroll";
+import { centre } from "../channels/scroll";
 
 export interface PhoneGuideProps extends GuideSheetProps {
   /** True when the phone is turned sideways. */
   sideways: boolean;
 }
 
-/** The day tabs in order: a tab's place is the day it asks for (D29). */
-const DAYS = [
-  { id: "today", label: "Today" },
-  { id: "tomorrow", label: "Tomorrow" },
-] as const;
 const TABS_ID = "phone-guide-day";
 
 /**
@@ -40,37 +31,28 @@ export function PhoneGuide({
   now,
   actions,
 }: PhoneGuideProps) {
-  const day = (guide && DAYS[guide.day]) ?? DAYS[0];
-  /** What either view of a day is given. */
-  const shown = guide && {
-    window: guide.window,
-    channels,
-    current,
-    now,
-    onTune: actions.tune,
-  };
+  /** What either view of a day is given, besides the guide. */
+  const shown = { channels, current, now, onTune: actions.tune };
 
   return (
     <BottomSheet
-      variant="peek"
+      // Upright it fills the page under the picture. Sideways it lies over
+      // the picture, under the top bar, with the shade behind it.
+      variant={sideways ? "peek" : "fill"}
       open={guide !== null}
       label="Guide"
       id={GUIDE_SHEET_ID}
       onClose={actions.close}
       className={cx(styles.sheet, sideways && styles.sideways)}
     >
-      {shown && (
+      {guide && (
         <>
           <div className={styles.head}>
             <h2 className={styles.heading}>Guide</h2>
-            <Tabs
+            <DayTabs
               id={TABS_ID}
-              label="Day"
-              tabs={DAYS}
-              selected={day.id}
-              onSelect={(id) =>
-                actions.setGuideDay(DAYS.findIndex((tab) => tab.id === id))
-              }
+              day={guide.day}
+              onSelect={actions.setGuideDay}
               className={styles.days}
             />
             <IconButton
@@ -80,13 +62,15 @@ export function PhoneGuide({
               className={styles.close}
             />
           </div>
-          <TabPanel tabsId={TABS_ID} tab={day.id} className={styles.panel}>
-            {day.id === "today" ? (
-              <OnNow {...shown} />
-            ) : (
-              <GuideGrid label={day.label} {...shown} />
-            )}
-          </TabPanel>
+          <DayPanel tabsId={TABS_ID} day={guide.day} className={styles.panel}>
+            {(day) =>
+              day.id === "today" ? (
+                <OnNow window={guide.window} {...shown} />
+              ) : (
+                <GuideGrid label={day.label} window={guide.window} {...shown} />
+              )
+            }
+          </DayPanel>
         </>
       )}
     </BottomSheet>

@@ -7,7 +7,7 @@ import {
 } from "react";
 import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
 import type { ControlPlace } from "../player/PlayerChrome";
-import { centre, scrollerOf } from "./scroll";
+import { centre, scrollerOf } from "../channels/scroll";
 
 /** The props that mark a control as being at `place`. */
 export const at = (place: ControlPlace) => ({ "data-place": place });

@@ -15,6 +15,7 @@ import {
 } from "react";
 import type { PlayerActions } from "../player/PlayerScreen";
 import {
+  cx,
   Drawer,
   IconButton,
   ListRow,
@@ -26,6 +27,7 @@ import {
 } from "../ui";
 import styles from "./ChannelDrawer.module.css";
 import { nextLine } from "./nextLine";
+import { centre, scrollerOf } from "./scroll";
 
 export interface ChannelDrawerProps {
   open: boolean;
@@ -53,14 +55,6 @@ function column(list: HTMLElement | null, kind: string | undefined) {
   return [
     ...(list?.querySelectorAll<HTMLElement>(`[data-control="${kind}"]`) ?? []),
   ];
-}
-
-/** The nearest box that scrolls an element up and down, if there is one. */
-function scrollerOf(element: Element) {
-  for (let box = element.parentElement; box; box = box.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box;
-  }
-  return null;
 }
 
 /** The drawer's id, for the `aria-controls` of the control that opens it. */
@@ -106,19 +100,43 @@ export function ChannelDrawer({
         </div>
       }
     >
-      <TabPanel tabsId={tabsId} tab={tab}>
-        {/* Each tab's list starts afresh, with the channel on screen in view. */}
-        <ChannelList key={tab} tab={tab} actions={actions} {...lists} />
-      </TabPanel>
+      <ChannelList tabsId={tabsId} tab={tab} actions={actions} {...lists} />
     </Drawer>
   );
 }
 
+export interface ChannelListProps extends Omit<
+  ChannelDrawerProps,
+  "open" | "actions"
+> {
+  actions: Pick<PlayerActions, "tune" | "toggleFavorite">;
+  /** The `id` given to the `Tabs` that choose the tab. */
+  tabsId: string;
+  /**
+   * `drawer` rows say what is on now and what is next, and the channel on
+   * screen is brought to the middle of the box that scrolls them. `phone`
+   * rows are smaller and say what is on now and the channel's name, on a
+   * page that stays where the viewer left it.
+   */
+  variant?: "drawer" | "phone";
+}
+
 /**
- * One tab's rows. Tab stops on one row and then on its star. Up, Down, Home
- * and End move between rows, staying on the row or on the star.
+ * One tab's panel of rows: which channels it lists, which can be watched,
+ * and where focus goes. The list is one Tab stop, on one row and then on its
+ * star. Up, Down, Home and End move between rows, staying on the row or on
+ * the star.
  */
-function ChannelList({
+export function ChannelList({ tabsId, ...list }: ChannelListProps) {
+  return (
+    <TabPanel tabsId={tabsId} tab={list.tab}>
+      {/* Each tab's list starts afresh, with the channel on screen in view. */}
+      <Rows key={list.tab} {...list} />
+    </TabPanel>
+  );
+}
+
+function Rows({
   channels,
   current,
   viewers,
@@ -126,19 +144,23 @@ function ChannelList({
   favorites,
   tab,
   actions,
-}: Omit<ChannelDrawerProps, "open">) {
+  variant = "drawer",
+}: Omit<ChannelListProps, "tabsId">) {
+  const phone = variant === "phone";
+  const rowSize = phone ? "md" : "lg";
   const list = useRef<HTMLDivElement>(null);
   /** The row focus was last on. */
   const [focused, setFocused] = useState<ChannelNumber | null>(null);
   /** The control that has focus now: how far down the list, and which kind. */
   const holding = useRef<{ index: number; control?: string } | null>(null);
-  const centred = useRef(false);
+  /** Whether the list has been centred once. */
+  const drawn = useRef(false);
 
   const listed =
     tab === "favorites"
       ? channels.filter((channel) => favorites.includes(channel.number))
       : channels;
-  // The row Tab stops on, and where focus starts when the drawer opens: the
+  // The row Tab stops on, and where focus starts when a drawer opens: the
   // row it was last on, else the channel on screen, else the first.
   const stop =
     [focused, current].find((number) =>
@@ -150,21 +172,16 @@ function ChannelList({
   // out of view. `scrollIntoView` would also move whatever else can scroll,
   // the picture included.
   useLayoutEffect(() => {
-    const scroller = list.current && scrollerOf(list.current);
+    if (phone || !list.current) return;
+    const scroller = scrollerOf(list.current);
     if (!scroller) return;
-    const first = !centred.current;
-    centred.current = true;
-    const row = list.current?.querySelector('[aria-current="true"]');
-    if (!row) {
-      // The box that scrolls outlives the list of the tab before.
-      if (first) scroller.scrollTop = 0;
-      return;
-    }
-    const { top, bottom } = row.getBoundingClientRect();
-    const box = scroller.getBoundingClientRect();
-    if (!first && top >= box.top && bottom <= box.bottom) return;
-    scroller.scrollTop += (top + bottom) / 2 - (box.top + box.bottom) / 2;
-  }, [current]);
+    const first = !drawn.current;
+    drawn.current = true;
+    const row = list.current.querySelector('[aria-current="true"]');
+    if (row) centre(scroller, row, { unlessInView: !first });
+    // The box that scrolls outlives the list of the tab before.
+    else if (first) scroller.scrollTop = 0;
+  }, [phone, current]);
 
   // A row that leaves the list takes focus with it, as a favorite does when
   // its star is pressed on the Favorites tab. Focus goes to the control that
@@ -175,7 +192,7 @@ function ChannelList({
     holding.current = null;
     const controls = column(list.current, held.control);
     const next = controls[Math.min(held.index, controls.length - 1)];
-    (next ?? list.current?.closest<HTMLElement>('[role="dialog"]'))?.focus();
+    (next ?? emptied(list.current))?.focus();
   });
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -213,7 +230,9 @@ function ChannelList({
   return (
     <div ref={list}>
       {listed.length === 0 && tab === "favorites" ? (
-        <p className={styles.empty}>Star a channel to add it here.</p>
+        <p className={cx(styles.empty, styles[variant])}>
+          Star a channel to add it here.
+        </p>
       ) : (
         <div role="list">
           {listed.map((channel, index) => {
@@ -237,25 +256,32 @@ function ChannelList({
             return (
               <div role="listitem" key={number}>
                 <ListRow
+                  size={rowSize}
                   lead={number}
                   logo={
                     <Logo
                       channel={number}
                       name={channel.name}
-                      size="lg"
-                      named={!channel.now}
+                      size={rowSize}
+                      // The phone's row says the name, under what is on.
+                      named={phone || !channel.now}
                     />
                   }
                   // A channel the guide knows nothing about has only its name.
                   title={channel.now?.title ?? channel.name}
-                  sub={channel.next && nextLine(channel.next)}
+                  sub={
+                    phone
+                      ? channel.now && channel.name
+                      : channel.next && nextLine(channel.next)
+                  }
                   meta={
                     watching > 0 && <ViewerBadge count={watching} compact />
                   }
                   current={number === current}
                   dimmed={!canWatch(number)}
                   data-control="row"
-                  data-autofocus={number === stop || undefined}
+                  // Where a drawer puts focus as it opens.
+                  data-autofocus={(!phone && number === stop) || undefined}
                   onClick={() => actions.tune(number)}
                   {...roving}
                   trailing={
@@ -276,5 +302,18 @@ function ChannelList({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Where focus goes when the last row leaves the list: the drawer it is in,
+ * or with none, the tab that shows the list.
+ */
+function emptied(list: HTMLElement | null) {
+  const panel = list?.closest('[role="tabpanel"]');
+  const tab = panel?.getAttribute("aria-labelledby");
+  return (
+    list?.closest<HTMLElement>('[role="dialog"]') ??
+    (tab ? document.getElementById(tab) : null)
   );
 }

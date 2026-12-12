@@ -6,6 +6,15 @@
 }
 
 .empty {
-  padding-top: var(--space-16);
   color: var(--color-text-muted);
+}
+
+/* In the drawer. */
+.drawer {
+  padding-top: var(--space-16);
+}
+
+/* On the phone's page, close under the tabs. */
+.phone {
+  padding-top: var(--space-4);
 }

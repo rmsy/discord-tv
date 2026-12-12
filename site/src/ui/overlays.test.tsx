@@ -37,6 +37,11 @@ const overlays = {
       {content}
     </BottomSheet>
   ),
+  "BottomSheet, fill": (open, onClose) => (
+    <BottomSheet variant="fill" open={open} label="Guide" onClose={onClose}>
+      {content}
+    </BottomSheet>
+  ),
   "BottomSheet, modal": (open, onClose) => (
     <BottomSheet variant="modal" open={open} label="Captions" onClose={onClose}>
       {content}
@@ -172,21 +177,23 @@ describe.each(["BottomSheet, modal", "Scrim"] as const)("%s", (name) => {
   });
 });
 
-describe.each(["Drawer", "BottomSheet, peek", "Popover"] as const)(
-  "%s",
-  (name) => {
-    it("leaves the rest of the page reachable", async () => {
-      const user = userEvent.setup();
-      render(<Page overlay={overlays[name]} startOpen />);
+describe.each([
+  "Drawer",
+  "BottomSheet, peek",
+  "BottomSheet, fill",
+  "Popover",
+] as const)("%s", (name) => {
+  it("leaves the rest of the page reachable", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlays[name]} startOpen />);
 
-      expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-modal");
-      act(() => elsewhere().focus());
-      expect(elsewhere()).toHaveFocus();
-      await user.tab();
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-    });
-  },
-);
+    expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-modal");
+    act(() => elsewhere().focus());
+    expect(elsewhere()).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
 
 describe.each(["Popover", "BottomSheet, modal"] as const)("%s", (name) => {
   const overlay = overlays[name];
@@ -323,18 +330,40 @@ describe("BottomSheet, modal", () => {
   });
 });
 
-describe.each(["Drawer", "BottomSheet, peek", "Scrim"] as const)(
-  "%s",
-  (name) => {
-    it("stays open on a press outside", async () => {
-      const user = userEvent.setup();
-      render(<Page overlay={overlays[name]} startOpen />);
+describe.each([
+  "Drawer",
+  "BottomSheet, peek",
+  "BottomSheet, fill",
+  "Scrim",
+] as const)("%s", (name) => {
+  it("stays open on a press outside", async () => {
+    const user = userEvent.setup();
+    render(<Page overlay={overlays[name]} startOpen />);
 
-      await user.click(document.body);
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-    });
-  },
-);
+    await user.click(document.body);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("BottomSheet", () => {
+  /** What the sheet draws in its box besides itself. */
+  const behind = () => {
+    const sheet = screen.getByRole("dialog");
+    return [...(sheet.parentElement?.children ?? [])].filter(
+      (part) => part !== sheet,
+    );
+  };
+
+  it("draws a shade behind a peek sheet", () => {
+    render(<Page overlay={overlays["BottomSheet, peek"]} startOpen />);
+    expect(behind()).toHaveLength(1);
+  });
+
+  it("draws nothing behind a sheet that fills its box", () => {
+    render(<Page overlay={overlays["BottomSheet, fill"]} startOpen />);
+    expect(behind()).toHaveLength(0);
+  });
+});
 
 describe("Scrim", () => {
   it("stays open on Esc when it has to be answered", async () => {

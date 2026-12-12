@@ -11,6 +11,8 @@
     max(var(--inset-phone), env(safe-area-inset-left));
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A row that takes focus is brought out from under the head of the list. */
+  scroll-padding-top: calc(var(--space-6) + var(--target) + var(--page-gap));
   /* The head of the list is raised over its rows, and over nothing else. */
   isolation: isolate;
 }
@@ -47,9 +49,4 @@
   margin: calc(-1 * var(--space-6)) 0 calc(-1 * var(--page-gap));
   padding: var(--space-6) 0 var(--page-gap);
   background: var(--color-black);
-}
-
-.empty {
-  padding-top: var(--space-4);
-  color: var(--color-text-muted);
 }
