@@ -32,6 +32,11 @@ export interface PhoneScreenProps {
   guide: GuideSheetProps;
   /** Null while there is no picture yet. */
   captionsAudio: CaptionsAudioProps | null;
+  /**
+   * The layer the captions are drawn in over the shades. Only sideways has
+   * shades over the picture: upright the captions stay on it.
+   */
+  captionLayer: ReactNode;
 }
 
 /**
@@ -52,6 +57,7 @@ export function PhoneScreen({
   drawer,
   guide,
   captionsAudio,
+  captionLayer,
 }: PhoneScreenProps) {
   const sideways = layout === "phoneLandscape";
   const { channel, muted, paused, actions } = chrome;
@@ -84,6 +90,7 @@ export function PhoneScreen({
         {sideways ? (
           <>
             <LandscapeShades {...chrome} />
+            {captionLayer}
             {/* Over the shades, which would grey its button. */}
             {paused && <Stopped over={chrome.open} onPlay={actions.play} />}
           </>

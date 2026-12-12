@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { useDevServer } from "./helpers/devServer";
-import { GALLERY, sceneAddress, settle } from "./helpers/scenes";
+import { GALLERY, sceneAddress, settle, showScene } from "./helpers/scenes";
 import { whitest } from "./helpers/pixels";
 
 // The player's chrome is drawn over the channel drawer, so that its top bar
@@ -38,3 +38,36 @@ test("the chrome's shades do not dim the last row of the channel drawer", async 
   // Under that shade its white text would come out at about 40.
   expect(await whitest(page, row)).toBeGreaterThan(200);
 });
+
+// A caption sits near the bottom of the picture, where the chrome's bottom
+// block and its shade are. While the controls show, it moves up above them
+// and is drawn over the shade (issue 172).
+for (const { name, width, height, touch } of [
+  { name: "a desktop", width: 1280, height: 800, touch: false },
+  { name: "a small window", width: 854, height: 480, touch: false },
+  { name: "a phone turned sideways", width: 844, height: 390, touch: true },
+]) {
+  test(`a caption clears the controls on ${name}, undimmed`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await showScene(
+      page,
+      sceneAddress(devServer.origin, "captionsWithControls", { touch }),
+    );
+    const caption = page.getByText("and he takes it all the way to the forty");
+    const title = page.getByRole("heading", { name: "Friday Night Football" });
+    await expect(caption).toBeVisible();
+
+    const words = await caption.boundingBox();
+    const block = await title.boundingBox();
+    // The channel's line is above the title: "Live", its logo and number.
+    const channel = await page.getByText("7.1 WDTV").boundingBox();
+    expect(words && block && channel).toBeTruthy();
+    expect(words!.y + words!.height).toBeLessThanOrEqual(
+      Math.min(block!.y, channel!.y),
+    );
+    // Under the shade its white words would come out far darker.
+    expect(await whitest(page, caption)).toBeGreaterThan(200);
+  });
+}

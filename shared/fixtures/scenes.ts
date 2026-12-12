@@ -34,6 +34,13 @@ const picture: NonNullable<GrantedScene["picture"]> = {
   captionLine: null,
 };
 
+/** The same picture with captions on, and a line of them on screen. */
+const captioned: NonNullable<GrantedScene["picture"]> = {
+  ...picture,
+  captionTrack: "cc1",
+  captionLine: "and he takes it all the way to the forty",
+};
+
 /** Channel 7.1 playing with sound, controls showing, nothing open. */
 const playing: GrantedScene = {
   title: "Player, controls showing",
@@ -106,13 +113,12 @@ export const scenes = {
     ["Player-idle.dc.html"],
     {
       controls: "hidden",
-      picture: {
-        ...picture,
-        captionTrack: "cc1",
-        captionLine: "and he takes it all the way to the forty",
-      },
+      picture: captioned,
     },
   ),
+  captionsWithControls: scene("Controls showing, with captions", [], {
+    picture: captioned,
+  }),
 
   drawerAll: scene(
     "Channel drawer, all channels",

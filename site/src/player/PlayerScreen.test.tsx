@@ -21,6 +21,7 @@ import type { NoSignalProps } from "../states/NoSignal";
 import type { OfflineProps } from "../states/Offline";
 import type { TuneFailedProps } from "../states/TuneFailed";
 import type { TuningProps } from "../states/Tuning";
+import { CaptionBox } from "../video/Picture";
 import type { PlayerChromeProps, PlayerShadesProps } from "./PlayerChrome";
 import {
   PlayerScreen,
@@ -498,6 +499,58 @@ describe("the picture", () => {
     expect(screen.getByTestId("video")).toBe(video);
   });
 });
+
+describe("the captions", () => {
+  // The picture draws its captions into the layer it is given, if any.
+  const withCaption = (scene: Scene, layout: Layout = "desktop") =>
+    render(page(scene, layout, { video: <Caption /> }));
+  const caption = () => screen.getByText("AND HE TAKES IT").closest("p");
+
+  it("are drawn over the desktop's shades, in a layer of their own", () => {
+    const { container } = withCaption(scenes.playing);
+    const layer = caption()?.parentElement;
+    const picture = screen.getByTestId("picture");
+    expect(picture).not.toContainElement(caption() ?? null);
+    // The shades draw nothing here, so the picture is all that lies under it.
+    expect(layer?.previousElementSibling).toContainElement(picture);
+    expect(container.querySelector("main")).toContainElement(layer ?? null);
+  });
+
+  it("go with the picture while another channel is tuned", () => {
+    withCaption(scenes.tuning);
+    expect(caption()?.parentElement).not.toBeVisible();
+  });
+
+  it("wait while the picture is stopped, whose button would cover them", () => {
+    render(
+      page(scenes.playing, "desktop", { video: <Caption />, paused: true }),
+    );
+    expect(caption()?.parentElement).not.toBeVisible();
+  });
+
+  it("are told where the desktop's bottom block is", () => {
+    draw(scenes.playing);
+    expect(given.PlayerChrome?.placeBottom).toBeTypeOf("function");
+  });
+
+  it.each(["phonePortrait", "phoneLandscape"] as const)(
+    "give the phone a layer to draw where it wants them (%s)",
+    (layout) => {
+      draw(scenes.playing, layout);
+      expect(given.PhoneScreen?.captionLayer).toBeTruthy();
+      expect(given.PhoneScreen?.chrome.placeBottom).toBeTypeOf("function");
+    },
+  );
+});
+
+/** A picture with a caption on it, as `Picture` draws one. */
+function Caption() {
+  return (
+    <div data-testid="picture">
+      <CaptionBox rows={["AND HE TAKES IT"]} />
+    </div>
+  );
+}
 
 describe("a stopped picture", () => {
   const drawStopped = (scene: Scene, layout?: Layout) => {

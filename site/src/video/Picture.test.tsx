@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { CaptionLayer } from "./captionLayer";
 import type { CaptionsOnScreen, VideoEngine } from "./engine";
 import { Picture } from "./Picture";
 import { createStore } from "./store";
@@ -58,4 +59,17 @@ test("drawn somewhere else on the page, it moves the same video element there", 
   );
   expect(container.querySelectorAll("video")).toHaveLength(1);
   expect(container.querySelector("article video")).toBe(video);
+});
+
+test("given a layer of the screen's own, it draws the captions there", () => {
+  const { engine, captions } = fakeEngine();
+  captions.set({ rows: ["AND HE TAKES IT"] });
+  const layer = document.createElement("div");
+  const { container } = render(
+    <CaptionLayer value={layer}>
+      <Picture engine={engine} />
+    </CaptionLayer>,
+  );
+  expect(container.querySelector("p")).toBeNull();
+  expect(layer.querySelector("p")).toHaveTextContent("AND HE TAKES IT");
 });

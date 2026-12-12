@@ -28,11 +28,15 @@
  * As design/Player-idle.dc.html has them at 1280 by 800: centred, 56px up,
  * 26px type on a 75% black box. The type follows the gallery's stand-in in a
  * smaller box, and grows with the picture in a larger one.
+ *
+ * While the chrome's controls show, the screen sets `--caption-lift` to the
+ * height they take from the bottom of the box, and the captions move up
+ * above them, and back down as they fade.
  */
 .captions {
   position: absolute;
   right: 0;
-  bottom: 7%;
+  bottom: max(7%, var(--caption-lift, 0px));
   left: 0;
   width: fit-content;
   max-width: 90%;
@@ -44,6 +48,7 @@
   text-align: center;
   /* A click on the words is a click on the picture. */
   pointer-events: none;
+  transition: bottom var(--duration-overlay) var(--ease-standard);
 }
 
 .row {

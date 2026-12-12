@@ -1,6 +1,8 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useContext, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 // The font and the tokens the captions are drawn with.
 import "../ui";
+import { CaptionLayer } from "./captionLayer";
 import type { VideoEngine } from "./engine";
 import styles from "./Picture.module.css";
 
@@ -39,12 +41,13 @@ export function Picture({ engine }: PictureProps) {
 
 /**
  * The captions as the design draws them: centred rows on one dark box near
- * the bottom of the nearest box that is a size container. Nothing when there
- * are no rows.
+ * the bottom of the nearest box that is a size container, or of the
+ * screen's `CaptionLayer` when it has one. Nothing when there are no rows.
  */
 export function CaptionBox({ rows }: { rows: readonly string[] }) {
+  const layer = useContext(CaptionLayer);
   if (rows.length === 0) return null;
-  return (
+  const box = (
     <p className={styles.captions}>
       {rows.map((row, index) => (
         <span className={styles.row} key={index}>
@@ -53,4 +56,5 @@ export function CaptionBox({ rows }: { rows: readonly string[] }) {
       ))}
     </p>
   );
+  return layer ? createPortal(box, layer) : box;
 }
