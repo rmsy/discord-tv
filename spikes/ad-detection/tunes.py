@@ -20,15 +20,12 @@ import sys
 
 import numpy as np
 
-from detect import FPS, replay
+from detect import FPS, first_logo, replay
+from evaluate import total
 from score import score
 
 WINDOW_S = 600.0
 STEP_S = 300.0
-
-
-def first_logo(det, t0):
-    return next((round(t - t0, 1) for t, _, used, _ in det.trace if used), None)
 
 
 def tune(tr, start, learned):
@@ -40,14 +37,10 @@ def tune(tr, start, learned):
 
 def summary(runs):
     logo = [x for x, _ in runs if x is not None]
-    ad = sum(r["ad_s"] for _, r in runs)
     return {"tunes": len(runs),
             "median_logo_after_s": statistics.median(logo) if logo else None,
             "no_logo_in_10_min": sum(x is None for x, _ in runs),
-            "false_mutes": sum(r["false_mutes"] for _, r in runs),
-            "false_mute_s": round(sum(r["false_mute_s"] for _, r in runs), 1),
-            "ad_share": round(sum(r["ad_muted_s"] for _, r in runs) / ad, 3) if ad else None,
-            "ad_s": round(ad, 1)}
+            **total([r for _, r in runs])}
 
 
 def main():
