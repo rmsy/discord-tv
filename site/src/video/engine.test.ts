@@ -173,6 +173,33 @@ function present(
   tell(video, "webkitpresentationmodechanged");
 }
 
+/**
+ * As a browser has the video: `readyState` 4 is enough loaded to play on,
+ * and `reachesTo` is the end of what it can be moved to. jsdom has neither.
+ */
+function setVideo(
+  video: HTMLVideoElement,
+  {
+    readyState = 4,
+    seeking = false,
+    reachesTo,
+  }: { readyState?: number; seeking?: boolean; reachesTo?: number },
+) {
+  Object.defineProperty(video, "readyState", {
+    value: readyState,
+    configurable: true,
+  });
+  Object.defineProperty(video, "seeking", {
+    value: seeking,
+    configurable: true,
+  });
+  if (reachesTo === undefined) return;
+  Object.defineProperty(video, "seekable", {
+    value: { length: 1, start: () => 0, end: () => reachesTo },
+    configurable: true,
+  });
+}
+
 /** jsdom changes `paused` for nobody, and the engine only reads it. */
 function setPaused(video: HTMLVideoElement, paused: boolean) {
   Object.defineProperty(video, "paused", { value: paused, configurable: true });
@@ -1221,6 +1248,8 @@ test("a listener that stopped listening hears nothing", () => {
 test("the picture starts the server's target delay behind the newest part of the stream", () => {
   const { engine, hls } = playing();
   expect(hls.config.liveSyncDuration).toBe(8);
+  // And no more after the picture has waited.
+  expect(hls.config.liveSyncOnStallIncrease).toBe(0);
 
   // The same target again changes nothing, and a new one reaches hls.js.
   engine.setClock({
@@ -1246,12 +1275,16 @@ test("sync is asked each time the video reports its position, with the server's 
   vi.advanceTimersByTime(3000);
   hls.playingDate = new Date(SOURCE.serverTime - 6000);
   hls.mainForwardBufferInfo = { len: 4.5 };
+  engine.video.currentTime = 40;
+  setVideo(engine.video, { reachesTo: 45.25 });
   tell(engine.video, "timeupdate");
   expect(sync).toHaveBeenLastCalledWith({
     serverNow: SOURCE.serverTime + 3000,
     targetDelayMs: 8000,
     playingAt: SOURCE.serverTime - 6000,
     bufferedAheadMs: 4500,
+    reachableAheadMs: 5250,
+    standingStill: false,
     playbackRate: 1,
     speedCost: UNTIMED,
   });
@@ -1267,6 +1300,98 @@ test("sync is asked each time the video reports its position, with the server's 
   expect(vi.mocked(sync).mock.lastCall?.[0].serverNow).toBe(
     SOURCE.serverTime + 4200,
   );
+});
+
+test("sync is told when the picture stands still, and that it cannot be moved before the stream is listed", () => {
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 9000);
+  const asked = () => vi.mocked(sync).mock.lastCall?.[0];
+
+  // Waiting for more of the stream.
+  setVideo(engine.video, { readyState: 2 });
+  tell(engine.video, "timeupdate");
+  expect(asked()).toMatchObject({ standingStill: true, reachableAheadMs: 0 });
+  // Being moved.
+  setVideo(engine.video, { seeking: true });
+  tell(engine.video, "timeupdate");
+  expect(asked()?.standingStill).toBe(true);
+  // Playing.
+  setVideo(engine.video, {});
+  tell(engine.video, "timeupdate");
+  expect(asked()?.standingStill).toBe(false);
+});
+
+test.each<[string, (started: Playing) => void]>([
+  // hls.js moving a picture left behind its playlist, for one.
+  ["the picture is moved", ({ engine }) => tell(engine.video, "seeking")],
+  ["the page is back in sight", () => tell(document, "visibilitychange")],
+  [
+    "the playlist reaches further",
+    ({ hls }) => hls.emit(Events.LEVEL_UPDATED, {}),
+  ],
+])(
+  "sync is asked as soon as %s, when the picture reports nothing",
+  (_when, then) => {
+    const started = playing();
+    const { engine, hls } = started;
+    hls.playingDate = new Date(SOURCE.serverTime - 9900);
+    hls.mainForwardBufferInfo = { len: 0 };
+    engine.video.currentTime = 40;
+    setVideo(engine.video, { readyState: 2, reachesTo: 47 });
+    vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: 1900 });
+
+    then(started);
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sync).mock.lastCall?.[0]).toMatchObject({
+      bufferedAheadMs: 0,
+      reachableAheadMs: 7000,
+      standingStill: true,
+    });
+    expect(engine.video.currentTime).toBe(41.9);
+  },
+);
+
+test("a change of speed made while the picture stands still is not timed", () => {
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  const at = SOURCE.serverTime - 8300;
+  hls.playingDate = new Date(at);
+  setVideo(engine.video, { readyState: 2 });
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  hls.emit(Events.LEVEL_UPDATED, {});
+
+  // It moves again 400 ms on, and has lost those to the wait, not the change.
+  vi.advanceTimersByTime(400);
+  setVideo(engine.video, {});
+  vi.advanceTimersByTime(600);
+  hls.playingDate = new Date(at + 630);
+  tell(engine.video, "timeupdate");
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].speedCost).toEqual(UNTIMED);
+});
+
+test("a picture sync moved as it stood still is left to wait where it was put", () => {
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 9900);
+  hls.mainForwardBufferInfo = { len: 0 };
+  setVideo(engine.video, { readyState: 2, reachesTo: 47 });
+  const asked = () => vi.mocked(sync).mock.lastCall?.[0];
+  vi.mocked(sync).mockReturnValueOnce({ playbackRate: 1, jumpMs: 1900 });
+  hls.emit(Events.LEVEL_UPDATED, {});
+  expect(asked()?.standingStill).toBe(true);
+
+  // Waiting there, it is no longer standing still for sync: the next
+  // playlist does not move it on from what is loading for it.
+  hls.emit(Events.LEVEL_UPDATED, {});
+  tell(engine.video, "seeking");
+  expect(asked()?.standingStill).toBe(false);
+
+  // Until it has been seen moving, and stopped again.
+  setVideo(engine.video, {});
+  tell(engine.video, "timeupdate");
+  setVideo(engine.video, { readyState: 2 });
+  hls.emit(Events.LEVEL_UPDATED, {});
+  expect(asked()?.standingStill).toBe(true);
 });
 
 test("a heartbeat's timing takes the answer's time on the way out of the clock", () => {
@@ -1332,6 +1457,7 @@ test("a speed Safari gives back as a 32-bit number is not set again", () => {
   // Issue 398: Safari gives 0.9 back as 0.8999999761581421. Setting 0.9
   // again would be one more change of speed, to time and to stutter at.
   const { engine, hls } = playing();
+  setVideo(engine.video, {});
   hls.playingDate = new Date(SOURCE.serverTime - 4000);
   vi.mocked(sync).mockReturnValue({ playbackRate: 0.9, jumpMs: null });
   tell(engine.video, "timeupdate");
@@ -1360,6 +1486,7 @@ test("a speed Safari gives back as a 32-bit number is not set again", () => {
 function costOfAChange(meanwhile: (started: Playing) => void = () => {}) {
   vi.useFakeTimers();
   const started = playing();
+  setVideo(started.engine.video, {});
   const at = SOURCE.serverTime - 8300;
   started.hls.playingDate = new Date(at);
   vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });

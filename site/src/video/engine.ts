@@ -264,6 +264,13 @@ export function createVideoEngine({
    * next asked: what it lost was not lost to a change of speed.
    */
   let interrupted = false;
+  /**
+   * True once sync moved the picture while it stood still, until it is
+   * seen moving again. It waits at the target for the stream then, and is
+   * not standing still for sync: moving it on as it waits would give up
+   * what is loading for it, again at each new playlist on a slow line.
+   */
+  let jumpedWhileStill = false;
   let decoderRestartedAt = -Infinity;
   let lastResumeAt = -Infinity;
   let resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -302,6 +309,10 @@ export function createVideoEngine({
       // There is no going back in v1. Left at hls.js's own setting, hours of
       // picture and every caption shown would stay in memory.
       backBufferLength: BACK_BUFFER_SECONDS,
+      // Where hls.js itself moves a picture that fell behind the playlist,
+      // it would allow a second more for each time the picture waited:
+      // short of the target sync holds every viewer to (issue 399).
+      liveSyncOnStallIncrease: 0,
       // A stream with no end, which is what tells Safari's picture in
       // picture window and an iPhone's full screen player to say LIVE where
       // they would draw a bar to move along. Left at hls.js's own setting,
@@ -313,6 +324,9 @@ export function createVideoEngine({
     // The request to switch. The sound itself follows a moment later.
     hls.on(Events.AUDIO_TRACK_SWITCHING, readTracks);
     hls.on(Events.ERROR, (_event, data) => onHlsError(data));
+    // After hls.js has told the video how far the stream now reaches, and
+    // before it moves a picture left behind the playlist itself.
+    hls.on(Events.LEVEL_UPDATED, () => standsStill() && keepInStep());
     hls.loadSource(source.url);
     hls.attachMedia(video);
 
@@ -331,6 +345,7 @@ export function createVideoEngine({
     if (stuckCheck !== null) clearInterval(stuckCheck);
     stuckCheck = null;
     forgetStuck();
+    jumpedWhileStill = false;
     leftPictureInPictureAt = -Infinity;
     leftFullScreenAt = -Infinity;
     setSpeed(1);
@@ -675,22 +690,51 @@ export function createVideoEngine({
     return now && now.serverNow - now.playingAt;
   }
 
-  /** Asks sync what to do, each time the video reports its position. */
+  /** Not moving, and not until more of the stream loads. */
+  function standsStill(): boolean {
+    return video.seeking || video.readyState < video.HAVE_FUTURE_DATA;
+  }
+
+  /**
+   * How far on the browser would move the picture: hls.js gives it the
+   * playlist's reach as the part of the stream that can be moved to.
+   */
+  function reachableAheadMs(): number {
+    const { seekable } = video;
+    if (seekable.length === 0) return 0;
+    return (seekable.end(seekable.length - 1) - video.currentTime) * 1000;
+  }
+
+  /**
+   * Asks sync what to do, each time the video reports its position. Also
+   * as soon as anything moves the picture, when the page is back in sight
+   * and when the playlist reaches further: a picture that stands still
+   * reports nothing, and hls.js moves one left behind its playlist to a
+   * moment of its own choosing, short of the target (issue 399).
+   */
   function keepInStep(): void {
     const now = moment();
     if (!hls || targetDelayMs === null || !now) return;
+    const still = standsStill();
+    if (!still) jumpedWhileStill = false;
     const asked = {
       ...now,
       targetDelayMs,
       bufferedAheadMs: (hls.mainForwardBufferInfo?.len ?? 0) * 1000,
+      reachableAheadMs: reachableAheadMs(),
+      standingStill: still && !jumpedWhileStill,
       playbackRate: video.playbackRate,
       speedCost,
     };
     const step = sync(asked);
-    speedCost = timeSpeedChange(asked, step, interrupted);
-    interrupted = false;
+    // A picture asked while it stands still loses time that no change of
+    // speed made it lose, until it moves again.
+    speedCost = timeSpeedChange(asked, step, interrupted || still);
+    interrupted = still;
     setSpeed(step.playbackRate);
-    if (step.jumpMs) video.currentTime += step.jumpMs / 1000;
+    if (!step.jumpMs) return;
+    jumpedWhileStill = still;
+    video.currentTime += step.jumpMs / 1000;
   }
 
   // --- What the video and the page report ---
@@ -746,8 +790,16 @@ export function createVideoEngine({
   );
   // A stream that says it is over, as ffmpeg's does when it is stopped.
   video.addEventListener("ended", () => hls && fail("ended"), listening);
-  // A step on from a stuck picture, or hls.js over a gap in the stream.
-  video.addEventListener("seeking", () => (interrupted = true), listening);
+  // A step on from a stuck picture, hls.js over a gap in the stream or to
+  // where it reckons the live edge is, or sync's own jump.
+  video.addEventListener(
+    "seeking",
+    () => {
+      interrupted = true;
+      keepInStep();
+    },
+    listening,
+  );
   video.addEventListener("volumechange", onVolumeChange, listening);
   video.addEventListener("timeupdate", keepInStep, listening);
   video.textTracks.addEventListener(
@@ -760,7 +812,14 @@ export function createVideoEngine({
   );
   video.textTracks.addEventListener("removetrack", onTracksChanged, listening);
   video.textTracks.addEventListener("change", applyCaptions, listening);
-  page.addEventListener("visibilitychange", resumeIfPaused, listening);
+  page.addEventListener(
+    "visibilitychange",
+    () => {
+      resumeIfPaused();
+      if (!page.hidden) keepInStep();
+    },
+    listening,
+  );
 
   function destroy(): void {
     if (signal.aborted) return;
