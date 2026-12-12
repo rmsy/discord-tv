@@ -30,6 +30,14 @@ const run = promisify(execFile);
  */
 const VIDEO_FRAMES = 960;
 const AUDIO_FRAMES = 1001;
+/**
+ * How long each tone is: with the 256 samples of silence the AC-3 encoder puts
+ * in front, it fills exactly `AUDIO_FRAMES` frames of 1536 samples, whichever
+ * ffmpeg encodes it. Asking for that many frames with `-frames:a` instead gets
+ * one more from ffmpeg 9, which writes out the sound behind that silence where
+ * ffmpeg 8 dropped it.
+ */
+const TONE_SAMPLES = AUDIO_FRAMES * 1536 - 256;
 
 /** The length of every sample, in the 90 kHz ticks MPEG timestamps use. */
 export const SAMPLE_TICKS = VIDEO_FRAMES * 3003;
@@ -62,11 +70,13 @@ const QUIET = ["-hide_banner", "-loglevel", "error", "-y"];
 const FRAME_RATE = "30000/1001";
 
 function tone(hertz: number): string[] {
-  return ["-f", "lavfi", "-i", `sine=frequency=${hertz}:sample_rate=48000`];
+  const source = `sine=frequency=${hertz}:sample_rate=48000`;
+  return ["-f", "lavfi", "-i", `${source},atrim=end_sample=${TONE_SAMPLES}`];
 }
 
 const AC3 = ["-c:a", "ac3", "-ac", "2", "-b:a", "192k"];
-const LENGTH = ["-frames:v", `${VIDEO_FRAMES}`, "-frames:a", `${AUDIO_FRAMES}`];
+/** The tones end by themselves, at `TONE_SAMPLES`. */
+const LENGTH = ["-frames:v", `${VIDEO_FRAMES}`];
 
 /** Interlaced pictures with no captions yet, each one stored whole. */
 const MPEG2_PICTURE_ARGS = [
