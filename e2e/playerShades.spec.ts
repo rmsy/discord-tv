@@ -59,14 +59,19 @@ for (const { name, width, height, touch } of [
     const title = page.getByRole("heading", { name: "Friday Night Football" });
     await expect(caption).toBeVisible();
 
-    const words = await caption.boundingBox();
-    const block = await title.boundingBox();
-    // The channel's line is above the title: "Live", its logo and number.
-    const channel = await page.getByText("7.1 WDTV").boundingBox();
-    expect(words && block && channel).toBeTruthy();
-    expect(words!.y + words!.height).toBeLessThanOrEqual(
-      Math.min(block!.y, channel!.y),
-    );
+    // The lift arrives once the block has been measured, which can be after
+    // the scene has settled, and then takes the overlay's time to arrive.
+    const clearance = async () => {
+      const words = await caption.boundingBox();
+      const block = await title.boundingBox();
+      // The channel's line is above the title: "Live", its logo and number.
+      const channel = await page.getByText("7.1 WDTV").boundingBox();
+      if (!words || !block || !channel) return null;
+      return Math.min(block.y, channel.y) - (words.y + words.height);
+    };
+    await expect.poll(clearance).toBeGreaterThanOrEqual(0);
+    await settle(page);
+    expect(await clearance()).toBeGreaterThanOrEqual(0);
     // Under the shade its white words would come out far darker.
     expect(await whitest(page, caption)).toBeGreaterThan(200);
   });
