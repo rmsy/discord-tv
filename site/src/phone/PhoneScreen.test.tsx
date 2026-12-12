@@ -12,6 +12,7 @@ import { chooseLayout } from "../App";
 import { CHANNEL_DRAWER_ID } from "../channels/ChannelDrawer";
 import { GUIDE_SHEET_ID } from "../guide/GuideSheet";
 import { captionsAudioId } from "../menus/CaptionsAudio";
+import chrome from "../player/PlayerChrome.module.css";
 import { PlayerScreen, type PlayerActions } from "../player/PlayerScreen";
 import { IDLE_MS } from "../player/useIdle";
 import { findLogos, Logos } from "../ui";
@@ -169,6 +170,36 @@ describe("upright: the player", () => {
     draw(scenes.muted, UPRIGHT);
     expect(screen.getByText("5 watching")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^5 watching/ })).toBeNull();
+  });
+
+  it("writes the title at the phone's size", () => {
+    draw(scenes.muted, UPRIGHT);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass(
+      chrome.titleMd!,
+    );
+  });
+
+  it("cuts a long channel line short before how many are watching", () => {
+    const long =
+      "WDTV Harbor City Community Television, the Lake Country's Own";
+    draw(
+      {
+        ...scenes.muted,
+        channels: scenes.muted.channels.map((channel) =>
+          channel.number === "7.1" ? { ...channel, name: long } : channel,
+        ),
+      },
+      UPRIGHT,
+    );
+    // The count sits at the end of the first line, beside the channel's
+    // line. The name takes only the room the count leaves, and is cut with
+    // an ellipsis.
+    const name = screen.getByText(`7.1 ${long}`);
+    const count = screen.getByText("5 watching").parentElement!;
+    const line = name.closest("p")!;
+    expect(line.nextElementSibling).toBe(count);
+    expect(line.parentElement).toHaveClass(chrome.firstLine!);
+    expect(name).toHaveClass(chrome.name!);
   });
 
   it("has five controls and no volume slider, muted or not", () => {
@@ -710,6 +741,13 @@ describe("sideways", () => {
     expect(
       screen.getByRole("progressbar", { name: "Programme progress" }),
     ).toBeVisible();
+  });
+
+  it("writes the title at the phone's size", () => {
+    draw(scenes.muted, SIDEWAYS);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass(
+      chrome.titleMd!,
+    );
   });
 
   it("has the unmute pill, which reads Tap, and four icon buttons", () => {

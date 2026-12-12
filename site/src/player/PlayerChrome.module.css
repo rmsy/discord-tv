@@ -27,7 +27,8 @@
   opacity: 0;
 }
 
-.chrome[data-controls="hidden"] :is(.cluster, .controls) {
+/* Read from any layer that hides, as the phone's sideways chrome is. */
+[data-controls="hidden"] :is(.cluster, .controls) {
   pointer-events: none;
 }
 
@@ -89,6 +90,12 @@
   gap: var(--space-12);
 }
 
+/* Plain text where there is no menu to open (D15), at the button's size. */
+.watchingText {
+  padding: 0 var(--space-6);
+  font-size: var(--text-ui);
+}
+
 /* What is playing, the controls, and the progress beneath them */
 
 .bottom {
@@ -123,6 +130,26 @@
   white-space: nowrap;
 }
 
+/* The channel's line, and something at its end. */
+.firstLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.firstLine > .channel {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Takes the room left on the line, and is cut short where there is none. */
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .title {
   /* At most two lines. The padding keeps the tails of letters from being
      cut off with the rest, and the margin gives its room back. */
@@ -136,6 +163,10 @@
   font-weight: var(--weight-light);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-title);
+}
+
+.titleMd {
+  font-size: var(--text-title-md);
 }
 
 .line {

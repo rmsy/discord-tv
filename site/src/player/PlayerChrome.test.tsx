@@ -4,9 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneView } from "../dev/SceneView";
 import {
+  NowPlaying,
+  PictureControls,
   PlayerChrome,
   type PlayerChromeProps,
   PlayerShades,
+  TopBar,
 } from "./PlayerChrome";
 import styles from "./PlayerChrome.module.css";
 import css from "./PlayerChrome.module.css?raw";
@@ -277,6 +280,11 @@ describe("full screen and picture in picture", () => {
   it("draws the artboards' controls when nobody says", () => {
     draw(scenes.playing, { presentation: undefined });
     expect(names().slice(-2)).toEqual(["Picture in picture", "Full screen"]);
+  });
+
+  it("does not say whether picture in picture is on when nobody says", () => {
+    draw(scenes.playing, { presentation: undefined });
+    expect(button("Picture in picture")).not.toHaveAttribute("aria-pressed");
   });
 
   it("offers to leave full screen while in it", async () => {
@@ -744,5 +752,94 @@ describe("each control names the panel it opens", () => {
     for (const closed of screen.getAllByRole("button", { expanded: false })) {
       expect(closed).not.toHaveAttribute("aria-controls");
     }
+  });
+});
+
+// What the phone draws of the chrome, in its own arrangement.
+describe("the parts on their own", () => {
+  const channel = given(scenes.playing).channel!;
+
+  it("writes the count as plain text in a top bar without the menu (D15)", () => {
+    const actions = spies();
+    render(
+      <TopBar
+        watching={5}
+        watchingMenu={false}
+        open={null}
+        actions={actions}
+      />,
+    );
+    const bar = within(screen.getByRole("banner"));
+    expect(bar.getByText("5 watching")).toBeVisible();
+    expect(
+      bar.getAllByRole("button").map((control) => control.textContent),
+    ).toEqual(["Channels", "Guide"]);
+    fireEvent.click(button("Guide"));
+    expect(actions.open).toHaveBeenCalledExactlyOnceWith("guide");
+  });
+
+  it("writes the title at the size asked for", () => {
+    const { rerender } = render(<NowPlaying channel={channel} />);
+    const title = () => screen.getByRole("heading", { level: 1 });
+    expect(title()).not.toHaveClass(styles.titleMd!);
+    rerender(<NowPlaying channel={channel} titleSize="md" />);
+    expect(title()).toHaveClass(styles.title!, styles.titleMd!);
+    expect(css).toMatch(
+      /\.titleMd \{\s*font-size: var\(--text-title-md\);\s*\}/,
+    );
+  });
+
+  it("puts what it is given at the end of the first line", () => {
+    render(<NowPlaying channel={channel} end={<span>5 watching</span>} />);
+    const name = screen.getByText("7.1 WDTV");
+    // Beside the line, not in it, so the line still reads as before.
+    const line = name.closest("p");
+    expect(line).toHaveTextContent(/^Live\s*7\.1 WDTV$/);
+    expect(line?.nextElementSibling).toBe(screen.getByText("5 watching"));
+    // The line stays on one line, and the name takes only the room left,
+    // cut short with an ellipsis where there is none.
+    expect(name).toHaveClass(styles.name!);
+    expect(css).toMatch(/\.channel \{[^}]*white-space: nowrap;/);
+    expect(css).toMatch(
+      /\.firstLine > \.channel \{\s*flex: 1;\s*min-width: 0;\s*\}/,
+    );
+    const rule = /\.name \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    for (const declaration of [
+      "flex: 1;",
+      "min-width: 0;",
+      "overflow: hidden;",
+      "text-overflow: ellipsis;",
+    ]) {
+      expect(rule).toContain(declaration);
+    }
+  });
+
+  it("underlines neither track control where asked not to", () => {
+    render(
+      <PictureControls open="captions-audio" mark={false} actions={spies()} />,
+    );
+    for (const name of ["Captions", "Audio track"]) {
+      expect(button(name)).toHaveAttribute("aria-expanded", "true");
+      expect(button(name)).not.toHaveAttribute("data-marked");
+    }
+  });
+
+  it("marks each control with what it is, for a layout that changes", () => {
+    draw(scenes.playing);
+    const places = [...document.querySelectorAll("[data-place]")].map(
+      (control) => [
+        control.getAttribute("aria-label") ?? control.textContent,
+        control.getAttribute("data-place"),
+      ],
+    );
+    expect(places).toEqual([
+      ["Channels", "channels"],
+      ["Guide", "guide"],
+      ["Mute", "sound"],
+      ["Captions", "captions"],
+      ["Audio track", "audio"],
+      ["Picture in picture", "pictureInPicture"],
+      ["Full screen", "fullScreen"],
+    ]);
   });
 });
