@@ -18,7 +18,7 @@ No recording, frame or sound from a broadcast is in the repo. The recordings, th
 - **Timing is good enough.** 16 of the 17 breaks it muted and 14 of the 15 it unmuted were decided within 6 s of the true edge, so a page playing 8 s behind could act from the first frame. Mutes typically came 3 s after the edge and unmutes 2 s.
 - **Programme changes need the guide.** A new programme often brings a different logo. With the guide's start times, the detector starts no break within 3 minutes of a change and ends any mute at the change. Without them, a change looks like a five-minute break.
 - **Cheap.** The detector itself uses under 1% of one core. Decoding the stream for it costs about 0.15 of a core for 720p and SD channels and about 0.8 for 1080i on the dev Mac. The dev Mac is not the server Mac.
-- **Repeated ads would add little.** 32 ads aired more than once, but only 8.7% of ad time had aired before in these recordings.
+- **Repeated ads are common enough to matter.** 22% of ad time had already aired earlier the same day, often on another channel, and 38% aired more than once within these recordings. Fingerprinting them could help most where the logo cannot, which the next round should measure.
 - **Comskip, which sees the whole recording, cut more ad time but is not live.** It found 55 of 72 breaks and cut 70% of ad time, and also 41 s of show.
 
 ## How it was measured
@@ -48,6 +48,8 @@ These are daytime and early evening hours, not prime time: the recordings had to
 Before the corrections, 5.1 had a 17 s false mute there and 4.3 a 23 s one.
 
 **Scoring.** The page plays about 8 s behind the server. A decision made at most 6 s after the true edge counts as taking effect from the edge, which leaves 2 s to deliver it; a later one takes effect from 6 s before it was made. A late unmute keeps the show muted, so it counts as a false mute. The 0.5 s either side of a true edge, known only to a frame or two, counts neither way.
+
+**A flaw found after the results.** `frames.py` starts the audio's clock at the first audio packet and the picture's at the first picture, and in these recordings the audio starts 0.2 to 0.9 s earlier. So every silence the detector saw is dated that much late against the picture, while black frames are on time. Silences only decide a break where there is no black frame, and the cue window runs from 2 s before to 1 s after, so the effect is small, but the next round should put both on one clock before measuring.
 
 ## Answers
 
@@ -132,11 +134,15 @@ The live detector, run at real-time pace (`ffmpeg -re`) on 5 minutes of each cha
 | 4.3 | 480i MPEG-2 | 0.17 | 41 MB |
 | 23.4 | H.264 | 0.17 | 52 MB |
 
-The detector itself used 1.6 to 2.2 CPU seconds in each 300 s, under 1% of a core; the rest is ffmpeg decoding and deinterlacing. On the server the transcoder already decodes each channel, so feeding the detector from it would add only the small grey picture and the audio level, not a second decode. These numbers are from the dev Mac (an M2 Max), not the server Mac. The live run and the replay of the same frames gave identical decisions.
+The detector itself used 1.6 to 2.2 CPU seconds in each 300 s, under 1% of a core; the rest is ffmpeg decoding and deinterlacing. On the server the transcoder already decodes each channel, so feeding the detector from it would add only the small grey picture and the audio level, not a second decode. These numbers are from the dev Mac (an M2 Max), not the server Mac. The live run and the replay of the same frames gave identical decisions, though the live run hands the detector each audio level up to 0.2 s sooner than the replay does, so they can differ by a frame.
 
 ### Repeated ads
 
-Over all nine recordings, 11,753 s of ad time compared second by second on small thumbnails: 32 ads aired more than once, 97 airings in all, one of them 12 times, and 20 ads aired on more than one channel. But only 8.7% of ad time had aired before (15.5% had a repeat somewhere, earlier or later). Fingerprinting repeats would add little on its own.
+Over all nine recordings, 11,753 s of ad time were compared second by second on small thumbnails. A second counts as a repeat when at least 5 s from it match an airing in another break, on any channel. 22% of ad time had already aired earlier that day, and 38% aired more than once somewhere in the recordings. The three afternoon channels share many advertisers, so a lot of the repeats are the same ad on another station within the hour.
+
+How many distinct ads that is cannot be said from this script: it joins back-to-back repeated ads in a break into one airing, so one of its "ads" can be several. The share of ad time does not depend on that grouping.
+
+So a fingerprint of ads already seen, shared across channels, would recognise about a fifth of ad time, and it does not need a logo. Whether it would catch much of what the detector misses (8.8's news, 11.1's game shows) was not measured.
 
 ### Comskip, for comparison
 
@@ -179,8 +185,8 @@ One set for every channel, nothing per channel. They are `DEFAULTS` in `spikes/a
 The next round:
 
 1. Change the trust rule: a break may start only if the logo was there for most of the minute before it went (instead of at any moment in the 3 s before), and a logo stored from an earlier tune keeps its look but earns trust again in each stream. Try the same rule in place of the 3 minutes after a programme change.
-2. Record fresh hours on the same six channels and at least one not seen yet, tuning in during an ad break on purpose, and score them as here.
-3. If there are no long false mutes, build it. If the catch falls far below half, the gaps left (no-logo programmes, tickers, squeeze-backs) need another kind of detector.
+2. Put the audio and the picture on one clock, record fresh hours on the same six channels and at least one not seen yet, tuning in during an ad break on purpose, and score them as here. Also measure how much of the ad time the detector misses had aired before.
+3. If there are no long false mutes, build it. If the catch falls far below half, the gaps left (no-logo programmes, tickers, squeeze-backs) need another kind of detector: a fingerprint of ads already seen first, since it is cheap and about a fifth of ad time had aired before.
 
 ### Is an ML model needed?
 

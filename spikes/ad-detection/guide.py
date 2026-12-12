@@ -22,7 +22,8 @@ def main():
              for p in ch["Guide"]]
     for hm in extra:
         h, m = map(int, hm.split(":"))
-        times.append(day.replace(hour=h, minute=m, second=0, microsecond=0).timestamp())
+        at = day.replace(hour=h, minute=m, second=0, microsecond=0).timestamp()
+        times.append(at + 86400 if at < start else at)  # after midnight
     tr["boundaries"] = sorted({round(t - start) for t in times if 0 < t - start < 4 * 3600})
     json.dump(tr, open(path, "w"), indent=1)
     print(tr["name"], tr["boundaries"])
