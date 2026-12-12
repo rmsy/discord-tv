@@ -20,6 +20,7 @@ const log =
 const logged: PlayerActions = {
   tune: log("tune"),
   stay: log("stay"),
+  play: log("play"),
   setMuted: log("setMuted"),
   setVolume: log("setVolume"),
   togglePictureInPicture: log("togglePictureInPicture"),
@@ -43,6 +44,8 @@ export interface SceneViewProps {
   touch: boolean;
   /** Left out, the picture is in the page, as the artboards draw it. */
   presentation?: PresentationState;
+  /** The picture is stopped and waits for the viewer. Left out, it plays. */
+  paused?: boolean;
 }
 
 /**
@@ -54,6 +57,7 @@ export function SceneView({
   layout,
   touch,
   presentation,
+  paused,
 }: SceneViewProps) {
   const picture = scene.access === "granted" ? scene.picture : null;
   const logos = useMemo(
@@ -69,6 +73,7 @@ export function SceneView({
         state={scene}
         actions={logged}
         presentation={presentation}
+        paused={paused}
         video={
           // `data-still` lets a check put another picture in its place.
           <div

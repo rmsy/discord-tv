@@ -10,6 +10,7 @@ import {
   type CaptionsAudioProps,
 } from "../menus/CaptionsAudio";
 import { UnmutePill, type PlayerChromeProps } from "../player/PlayerChrome";
+import { Stopped } from "../player/Stopped";
 import type { PhoneLayout } from "../player/PlayerScreen";
 import { BottomSheet, cx, PillButton } from "../ui";
 import { LandscapeChrome, LandscapeShades } from "./LandscapeChrome";
@@ -53,7 +54,7 @@ export function PhoneScreen({
   captionsAudio,
 }: PhoneScreenProps) {
   const sideways = layout === "phoneLandscape";
-  const { channel, muted, actions } = chrome;
+  const { channel, muted, paused, actions } = chrome;
   const under = useRef<HTMLDivElement>(null);
   const keepPlace = useKeepPlace(under, sideways);
 
@@ -64,6 +65,7 @@ export function PhoneScreen({
     >
       <div className={styles.picture}>
         {picture}
+        {!sideways && paused && <Stopped onPlay={actions.play} />}
         {/* Sideways the invitation is among the controls. */}
         {!sideways && channel && muted && (
           <div className={styles.invitation}>
@@ -80,7 +82,11 @@ export function PhoneScreen({
           chrome, whose top bar stays in reach over both. */}
       <div ref={under} className={styles.under}>
         {sideways ? (
-          <LandscapeShades {...chrome} />
+          <>
+            <LandscapeShades {...chrome} />
+            {/* Over the shades, which would grey its button. */}
+            {paused && <Stopped over={chrome.open} onPlay={actions.play} />}
+          </>
         ) : (
           // The guide covers the page under the picture while it is open.
           <PortraitPlayer

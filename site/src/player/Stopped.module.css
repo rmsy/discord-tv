@@ -1,0 +1,17 @@
+/*
+ * Over the picture and its captions. A press on the dimming goes through to
+ * whatever is beneath, as it would with the picture playing.
+ */
+.stopped {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* Lighter than a sheet's dimming: the frame it stopped on stays in view. */
+  background: rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+}
+
+.stopped > * {
+  pointer-events: auto;
+}

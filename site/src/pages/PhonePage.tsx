@@ -21,7 +21,7 @@ export function PhonePage({ layout }: PhonePageProps) {
   // Where the browser keeps the volume to itself, as an iPhone's does, Up
   // and Down are left off and the shortcut sheet leaves its volume line out.
   const [volumeSettable] = useState(canSetVolume);
-  const { state, actions, engine, logos } = useShortcuts(
+  const { state, actions, engine, video, logos } = useShortcuts(
     useTracks(usePlayer()),
     {
       canSetVolume: volumeSettable,
@@ -55,6 +55,7 @@ export function PhonePage({ layout }: PhonePageProps) {
         state={state}
         actions={actions}
         video={engine && <Picture engine={engine} />}
+        paused={video?.held}
         canSetVolume={volumeSettable}
       />
     </Logos>

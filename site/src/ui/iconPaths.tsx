@@ -62,6 +62,8 @@ export const iconPaths = {
       d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"
     />
   ),
+  // Not on the canvas: a stopped picture's way to start (issue 383).
+  play: <path d="M8 5.2v13.6L19 12z" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
 } satisfies Record<string, ReactNode>;

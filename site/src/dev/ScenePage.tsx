@@ -38,6 +38,7 @@ export function ScenePage({
       layout={layout}
       touch={touch}
       presentation={presentations[picture].presentation}
+      paused={"paused" in presentations[picture]}
     />
   );
 }

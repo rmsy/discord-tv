@@ -206,6 +206,13 @@ describe("a scene by itself", () => {
     ).toBeVisible();
   });
 
+  it("draws the picture stopped when the address asks", () => {
+    openPhoneSizedWindow();
+    render(<ScenePage name="playing" picture="paused" />);
+    expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
+    expect(screen.getByText("Paused")).toBeVisible();
+  });
+
   it("points back to the gallery when there is no such scene", () => {
     openPhoneSizedWindow();
     render(<ScenePage name="nope" />);

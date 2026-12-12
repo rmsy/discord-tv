@@ -285,6 +285,15 @@ Logos are the one piece of live data that reaches the screens without a prop. A 
 
 The address still starts in `site/src/pages/`, so the screens fetch nothing themselves: the browser loads each image from the address it is given.
 
+### A stopped picture
+
+The page has no pause of its own, so the video engine starts a picture again when something else pauses it, as an iPhone does on the way out of its full screen player. Two pauses are left alone. The engine then reads `paused` with `held` set until the viewer starts the picture:
+
+- **A pause made in picture in picture**: the window's own pause button, or closing the window with its ×, which pauses in Safari and in Chrome. On an iPhone the page counts as on screen for as long as the window is up, even with Safari in the background, so starting again would leave the sound playing with nothing to see (issue 383). The engine goes by where the browser says the picture is when the pause arrives, or was up to a second before, because the pause can arrive after the browser has said the window has gone.
+- **A picture the engine could not start**: one the browser refused to start, or a stuck one that a step did not move (issue 242).
+
+While the engine reads `held`, the page passes `paused` to `PlayerScreen`, as a prop of its own beside `presentation`. A pause the engine is about to undo is `paused` without `held`, so it shows nothing. The screen draws `Stopped` over the picture, a dimming with the `PlayButton`, and the chrome stays up and says "Paused" where it said "Live". Under the drawer or the guide, on a desktop and a phone held sideways, the button waits until the panel has gone. Pressing it asks `play`, which is `engine.resume()`. Any other press or key on the page starts the picture too, as it did before there was a button. A picture that starts again is behind by as long as it was stopped, and hls.js and viewer sync bring it back to the live moment as they do after any wait.
+
 ### Scene gallery
 
 `site/src/dev/` renders every fixture scene through `PlayerScreen` in a desktop frame, in phone frames of 390 by 844 and 844 by 390, and in a small desktop window of 854 by 480. It includes the states the design does not draw: no signal, failed tune, an unavailable drawer row, empty favorites, a channel with no captions or one audio track, channel number entry, and a first visit. Screen tickets are built and reviewed against it.

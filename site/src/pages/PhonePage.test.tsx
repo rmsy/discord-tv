@@ -212,6 +212,21 @@ describe.each(held)("held %s", (way, size, drawn) => {
       ).toBeNull();
     });
 
+    it("offers Play over a stopped picture, until it plays again", async () => {
+      await watching(size);
+      expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+
+      // As closing its picture in picture window leaves it.
+      video.holds();
+      expect(screen.getByText("Paused")).toBeVisible();
+      await press("Play");
+      expect(video.engine.resume).toHaveBeenCalled();
+
+      await video.plays();
+      expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+      expect(screen.getByText("Live")).toBeVisible();
+    });
+
     it("draws the logo of the channel that is on, from the home server", async () => {
       await watching(size, "7.1");
       const line = screen.getByText("Live").parentElement;

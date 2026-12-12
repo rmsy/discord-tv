@@ -743,6 +743,139 @@ test("it does not start again behind another tab, and does when the viewer is ba
   expect(play).toHaveBeenCalledTimes(2);
 });
 
+// A pause made in a picture in picture window is the viewer's (issue 383).
+
+test("a picture paused in picture in picture stays stopped until the viewer starts it", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "picture-in-picture");
+
+  // Closing the window: Safari pauses, and the window goes.
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  present(engine.video, "inline");
+  expect(engine.state.get()).toMatchObject({ playback: "paused", held: true });
+  // Not once the window has gone, and not when the viewer is back in Safari.
+  vi.advanceTimersByTime(5000);
+  tell(document, "visibilitychange");
+  expect(play).toHaveBeenCalledOnce();
+
+  engine.resume();
+  expect(play).toHaveBeenCalledTimes(2);
+  setPaused(engine.video, false);
+  tell(engine.video, "playing");
+  expect(engine.state.get()).toMatchObject({
+    playback: "playing",
+    held: false,
+  });
+});
+
+test("a pause told just after the window has gone stays too", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "picture-in-picture");
+  vi.advanceTimersByTime(5000);
+
+  present(engine.video, "inline");
+  vi.advanceTimersByTime(999);
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  vi.advanceTimersByTime(5000);
+  expect(engine.state.get()).toMatchObject({ playback: "paused", held: true });
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("a pause well after the window has gone is undone like any other", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "picture-in-picture");
+  present(engine.video, "inline");
+  vi.advanceTimersByTime(1000);
+
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  // Paused for a moment, with nothing for the viewer to do.
+  expect(engine.state.get()).toMatchObject({ playback: "paused", held: false });
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("a browser that names the window the standard way is heard as well", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  Object.defineProperty(document, "pictureInPictureElement", {
+    value: engine.video,
+    configurable: true,
+  });
+  try {
+    tell(engine.video, "enterpictureinpicture");
+    setPaused(engine.video, true);
+    tell(engine.video, "pause");
+  } finally {
+    Reflect.deleteProperty(document, "pictureInPictureElement");
+  }
+  tell(engine.video, "leavepictureinpicture");
+  vi.advanceTimersByTime(5000);
+  expect(engine.state.get().playback).toBe("paused");
+  expect(play).toHaveBeenCalledOnce();
+});
+
+test("a picture started again from the window's own button is no longer held", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "picture-in-picture");
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+
+  setPaused(engine.video, false);
+  tell(engine.video, "playing");
+  expect(engine.state.get().playback).toBe("playing");
+  present(engine.video, "inline");
+  vi.advanceTimersByTime(5000);
+
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("the pause on the way out of an iPhone's full screen is still undone", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "fullscreen");
+  vi.advanceTimersByTime(5000);
+
+  // As the phone told it in issue 242: the change of place, then the pause.
+  present(engine.video, "inline");
+  vi.advanceTimersByTime(300);
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test("a new stream is not held for the one before", () => {
+  vi.useFakeTimers();
+  const { engine } = playing();
+  vi.advanceTimersByTime(5000);
+  present(engine.video, "picture-in-picture");
+  setPaused(engine.video, true);
+  tell(engine.video, "pause");
+  present(engine.video, "inline");
+  vi.advanceTimersByTime(5000);
+
+  engine.load(SOURCE);
+  expect(engine.state.get().held).toBe(false);
+  expect(play).toHaveBeenCalledTimes(2);
+  tell(engine.video, "pause");
+  expect(play).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(1000);
+  expect(play).toHaveBeenCalledTimes(3);
+});
+
 test("with no stream loaded, a pause is left alone", () => {
   const { engine } = start();
   setPaused(engine.video, true);
