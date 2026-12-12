@@ -31,10 +31,15 @@ def main():
         w = os.path.dirname(tr["npz"])
         cs = edl(os.path.join(w, "cs", tr["name"] + ".edl"))
         br = [tuple(b) for b in tr["breaks"]]
-        hit = lambda a, bs: any(min(a[1], b[1]) > max(a[0], b[0]) for b in bs)
         edges = [x for b in br for x in b]
         cedges = [x for b in cs for x in b]
-        near = lambda x, tol: any(abs(x - y) <= tol for y in cedges)
+
+        def hit(a, bs):
+            return any(min(a[1], b[1]) > max(a[0], b[0]) for b in bs)
+
+        def near(x, tol):
+            return any(abs(x - y) <= tol for y in cedges)
+
         r = {
             "true_breaks": len(br),
             "found": sum(hit(b, cs) for b in br),

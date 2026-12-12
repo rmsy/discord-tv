@@ -12,7 +12,7 @@ from detect import DEFAULTS, FPS
 
 
 def runs(flags, times):
-    out, start = [], None
+    out, start, prev = [], None, None
     for f, t in zip(flags, times):
         if f and start is None:
             start = t
