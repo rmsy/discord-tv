@@ -13,6 +13,19 @@ export interface SyncInput {
   playingAt: Timestamp;
   /** How much of the stream is loaded past the moment on screen. */
   bufferedAheadMs: number;
+  /**
+   * How far past the moment on screen the picture can be moved: to the
+   * newest part of the stream the browser has been told of, loaded or not.
+   * A browser moves a picture asked to go further only that far.
+   */
+  reachableAheadMs: number;
+  /**
+   * True while the picture is not moving and will not until more of the
+   * stream loads: it is being moved, or waits for the stream. False where
+   * sync itself moved it as it stood still, until it moves again: it waits
+   * there for what loads for it.
+   */
+  standingStill: boolean;
   /** The speed the picture plays at now. 1 is normal. */
   playbackRate: number;
   /** What `timeSpeedChange` last answered, or `UNTIMED` before it has. */
@@ -109,9 +122,16 @@ const KEEP_AHEAD_MS = 2000;
  * was held, as a browser holds one on a page out of sight. hls.js stops
  * loading 30 seconds or more ahead of a held picture, short of the target,
  * so waiting for the stream to reach it could wait for good. The picture
- * jumps at once and the stream loads where it lands.
+ * jumps as soon as the target is in the playlist, and the stream loads where
+ * it lands.
  */
 const LEFT_BEHIND_MS = 20_000;
+
+/**
+ * A picture standing still with less than this loaded where it stands has
+ * nothing to play there: it waits for the stream wherever it is.
+ */
+const NOTHING_TO_PLAY_MS = 500;
 
 /**
  * How long after a change of speed the picture is compared with where that
@@ -150,12 +170,19 @@ export function sameSpeed(a: number, b: number): boolean {
  * The engine calls it each time the video reports its position, a few times
  * a second while the picture moves and not at all while it waits for more of
  * the stream. So a picture that waited is behind when it is next asked, and
- * catches up from there.
+ * catches up from there. It calls it too whenever the picture is moved, when
+ * the page is back in sight, and when the playlist reaches further.
  *
  * - Behind or ahead by a little: a small change of speed until it is back.
  *   Each line it goes by has another further out for going back, so that a
  *   browser a change of speed costs a moment is not held at the line.
  * - Far behind: one jump forward, once the stream is loaded where it lands.
+ * - Behind and standing still with nothing to play where it stands: one jump
+ *   forward at once, however little behind. It waits for the stream either
+ *   way, and a jump costs it nothing more. hls.js moves a picture left
+ *   behind its playlist to where it reckons the live edge is, which is
+ *   short of the target, and then this takes it the rest of the way before
+ *   any of the stream loads there (issue 399).
  * - Ahead, however far: slower, and never a jump back. Only the first viewer
  *   of a channel that has just started is far ahead, and there the stream
  *   has nothing further back to jump to.
@@ -175,13 +202,11 @@ export function sync({
   targetDelayMs,
   playingAt,
   bufferedAheadMs,
+  reachableAheadMs,
+  standingStill,
   playbackRate,
   speedCost,
 }: SyncInput): SyncStep {
-  // One change at a time. What the last one cost may not all be spent yet,
-  // and where it leaves the picture is not known until it has been timed.
-  if (speedCost.timing) return { playbackRate, jumpMs: null };
-
   const behindMs = serverNow - playingAt - targetDelayMs;
   const offMs = Math.abs(behindMs);
   // Until one kind of change has been timed, the other is the best guess.
@@ -191,6 +216,19 @@ export function sync({
     Math.max(DRIFTED_MS, backMs),
     MOST_LEFT_ALONE_MS,
   );
+
+  const jump: SyncStep = { playbackRate: 1, jumpMs: behindMs };
+  // A page held still has the playlist from before until it loads it afresh.
+  // Asked to go past the end of it, the browser would stop the picture
+  // short, behind and standing still, to be moved again and stopped again.
+  const jumpIfReachable = behindMs <= reachableAheadMs ? jump : STEADY;
+  const waitsAnyway = standingStill && bufferedAheadMs < NOTHING_TO_PLAY_MS;
+  // Before the timing below: a jump gives that up in any case.
+  if (waitsAnyway && behindMs > leaveAloneMs) return jumpIfReachable;
+
+  // One change at a time. What the last one cost may not all be spent yet,
+  // and where it leaves the picture is not known until it has been timed.
+  if (speedCost.timing) return { playbackRate, jumpMs: null };
 
   const correcting = playbackRate !== 1;
   // How far behind the picture comes to rest if it is back at normal speed
@@ -203,8 +241,7 @@ export function sync({
   } else if (offMs <= leaveAloneMs) return STEADY;
 
   if (behindMs > 0) {
-    const jump: SyncStep = { playbackRate: 1, jumpMs: behindMs };
-    if (behindMs >= LEFT_BEHIND_MS) return jump;
+    if (behindMs >= LEFT_BEHIND_MS) return jumpIfReachable;
     if (bufferedAheadMs - behindMs < KEEP_AHEAD_MS) return STEADY;
     if (behindMs >= FAR_OFF_MS) return jump;
   }

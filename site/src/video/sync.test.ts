@@ -14,16 +14,25 @@ const NOW = 1_800_000_000_000;
 const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
 const HURRYING: SyncStep = { playbackRate: 1.05, jumpMs: null };
 
-/** A picture `behindMs` further back than the target, with plenty loaded. */
+/**
+ * A moving picture `behindMs` further back than the target, with plenty
+ * loaded, and the stream reaching a second short of the server's clock.
+ */
 const input = (behindMs: number, rest: Partial<SyncInput> = {}): SyncInput => ({
   serverNow: NOW,
   targetDelayMs: TARGET,
   playingAt: NOW - TARGET - behindMs,
   bufferedAheadMs: 6000 + Math.max(behindMs, 0),
+  reachableAheadMs: TARGET - 1000 + behindMs,
+  standingStill: false,
   playbackRate: 1,
   speedCost: UNTIMED,
   ...rest,
 });
+
+/** A picture `behindMs` back that stands still with nothing loaded where it is. */
+const waiting = (behindMs: number, rest: Partial<SyncInput> = {}) =>
+  input(behindMs, { bufferedAheadMs: 0, standingStill: true, ...rest });
 
 /** A browser where a change of speed has been timed at this much. */
 const costing = (awayMs: number | null, backMs = awayMs): SpeedCost => ({
@@ -158,6 +167,50 @@ test("a picture left a long way behind jumps without waiting for the stream", ()
     sync(input(60_000, { bufferedAheadMs: 30_000, playbackRate: 1 })),
   ).toEqual({ playbackRate: 1, jumpMs: 60_000 });
   expect(sync(input(20_000, { bufferedAheadMs: 0 })).jumpMs).toBe(20_000);
+});
+
+test("a picture standing still with nothing to play where it is jumps to the target at once", () => {
+  // As hls.js leaves a picture it moved itself, short of the target: it
+  // waits for the stream either way, so speed would be slow for nothing.
+  for (const behindMs of [101, 300, 1900, 2999, 12_000]) {
+    expect(sync(waiting(behindMs))).toEqual({
+      playbackRate: 1,
+      jumpMs: behindMs,
+    });
+  }
+  // Whatever it was doing before it stopped.
+  const timing = { serverNow: NOW, playingAt: NOW - TARGET, playbackRate: 1.1 };
+  expect(
+    sync(
+      waiting(1900, {
+        playbackRate: 1.1,
+        speedCost: { ...costing(200), timing },
+      }),
+    ),
+  ).toEqual({ playbackRate: 1, jumpMs: 1900 });
+  // One already near enough is left where it is.
+  expect(sync(waiting(100))).toEqual(STEADY);
+  expect(sync(waiting(150, { speedCost: costing(150) }))).toEqual(STEADY);
+});
+
+test("a picture with something to play, or moving, does not jump for a little", () => {
+  expect(sync(waiting(1900, { bufferedAheadMs: 500 }))).toEqual(STEADY);
+  expect(sync(waiting(1900, { standingStill: false }))).toEqual(STEADY);
+  // And one ahead is still slowed, never moved back.
+  expect(sync(waiting(-1900))).toEqual({ playbackRate: 0.9, jumpMs: null });
+});
+
+test("no jump goes further than the stream reaches", () => {
+  // The playlist the page had before it was held still: the browser would
+  // move the picture only as far as that, and it would be asked again.
+  expect(sync(waiting(1900, { reachableAheadMs: 1899 }))).toEqual(STEADY);
+  expect(sync(waiting(60_000, { reachableAheadMs: 7000 - 50_000 }))).toEqual(
+    STEADY,
+  );
+  expect(
+    sync(input(60_000, { bufferedAheadMs: 30_000, reachableAheadMs: 30_000 })),
+  ).toEqual(STEADY);
+  expect(sync(waiting(1900, { reachableAheadMs: 1900 })).jumpMs).toBe(1900);
 });
 
 test("a picture far ahead slows down and never jumps back", () => {
@@ -486,35 +539,61 @@ function viewer(
       }
       playingAt = Math.min(playingAt + REPORT_MS * playbackRate, loadedTo);
 
-      const bufferedAheadMs = loadedTo - playingAt;
-      const reported = givesBack(playbackRate, reportsSinceChange);
-      reportsSinceChange += 1;
-      // As the engine does: sync, then the timing of what sync answered.
-      const report: SyncInput = {
-        serverNow: now,
-        targetDelayMs: TARGET,
-        playingAt,
-        bufferedAheadMs,
-        playbackRate: reported,
-        speedCost,
-      };
-      const step = sync(report);
-      speedCost = timeSpeedChange(report, step, interrupted);
-      interrupted = false;
-      asked.push({ playbackRate: step.playbackRate, bufferedAheadMs });
-      // As the engine does: a speed the video already plays at is not set.
-      if (!sameSpeed(step.playbackRate, reported)) {
-        playingAt -= costMs(step.playbackRate, changes);
-        changes += 1;
-        interrupted = seeksToChange;
-        playbackRate = step.playbackRate;
-        reportsSinceChange = 0;
-      }
-      if (step.jumpMs !== null) {
-        jumps.push(step.jumpMs);
-        playingAt += step.jumpMs;
-      }
+      // All that is listed is loaded.
+      ask({ reachableAheadMs: loadedTo - playingAt, standingStill: false });
     }
+  }
+
+  /** As the engine does: sync, then the timing of what sync answered. */
+  function ask(
+    what: Pick<SyncInput, "reachableAheadMs" | "standingStill">,
+  ): void {
+    const reported = givesBack(playbackRate, reportsSinceChange);
+    reportsSinceChange += 1;
+    const report: SyncInput = {
+      serverNow: now,
+      targetDelayMs: TARGET,
+      playingAt,
+      bufferedAheadMs: loadedTo - playingAt,
+      playbackRate: reported,
+      speedCost,
+      ...what,
+    };
+    const step = sync(report);
+    speedCost = timeSpeedChange(report, step, interrupted);
+    interrupted = false;
+    asked.push({
+      playbackRate: step.playbackRate,
+      bufferedAheadMs: report.bufferedAheadMs,
+    });
+    // As the engine does: a speed the video already plays at is not set.
+    if (!sameSpeed(step.playbackRate, reported)) {
+      playingAt -= costMs(step.playbackRate, changes);
+      changes += 1;
+      interrupted = seeksToChange;
+      playbackRate = step.playbackRate;
+      reportsSinceChange = 0;
+    }
+    if (step.jumpMs !== null) {
+      jumps.push(step.jumpMs);
+      playingAt += step.jumpMs;
+    }
+  }
+
+  /**
+   * As hls.js moves a picture that fell behind its playlist, once it has
+   * the playlist afresh: to `delayMs` behind the server's clock, where
+   * nothing is loaded yet. The engine asks sync as soon as the picture
+   * moves, and as a playlist arrives while it waits.
+   */
+  function movedTo(delayMs: number): void {
+    playingAt = now - delayMs;
+    loadedTo = playingAt;
+    interrupted = true;
+    ask({
+      reachableAheadMs: now - EDGE_BEHIND_MS - playingAt,
+      standingStill: true,
+    });
   }
 
   return {
@@ -523,6 +602,7 @@ function viewer(
     delayMs: () => now - playingAt,
     asked,
     jumps,
+    movedTo,
     /** How many times the speed changed. */
     changes: () => changes,
     /** What the changes of speed have been timed at. */
@@ -698,6 +778,39 @@ test("a picture that waited catches up once the stream is back, and not before",
   expect(stalled.offMs()).toBeLessThanOrEqual(100);
 });
 
+test("a page held still for a minute is back on target as soon as the stream is", () => {
+  // Issue 399: an iPhone held Safari for a minute while another app was in
+  // front. The picture played out what it had loaded and stood still.
+  const phone = viewer(TARGET, () => 250);
+  phone.play(5000);
+  phone.play(57_000, true);
+  // hls.js put it where it reckoned the live edge was, 1.9 s short of the
+  // target: it allows a second for a stall, and its playlist is behind.
+  phone.movedTo(TARGET + 1900);
+  expect(phone.jumps).toEqual([1900]);
+  phone.play(2000);
+  expect(phone.offMs()).toBeLessThanOrEqual(100);
+  // With no change of speed on the way, and none after.
+  phone.play(60_000);
+  expect(phone.changes()).toBe(0);
+  expect(phone.offMs()).toBeLessThanOrEqual(100);
+});
+
+test("a picture waiting for the stream when the playlist comes is moved to the target once", () => {
+  // The engine asks sync as each playlist arrives while the picture waits.
+  // It goes to the target, waits there for what loads for it, and the next
+  // playlist leaves it alone: the engine says it no longer stands still.
+  const stalled = viewer(TARGET);
+  stalled.play(5000);
+  stalled.play(8500, true);
+  stalled.movedTo(stalled.delayMs());
+  expect(stalled.jumps).toHaveLength(1);
+  stalled.play(10_000);
+  expect(stalled.jumps).toHaveLength(1);
+  expect(stalled.changes()).toBe(0);
+  expect(stalled.offMs()).toBeLessThanOrEqual(100);
+});
+
 test("a short wait is made up by speed alone", () => {
   const stalled = viewer(TARGET);
   stalled.play(8500, true);
@@ -727,6 +840,8 @@ test("a home server that only just keeps up is not hurried into a wait", () => {
         targetDelayMs: TARGET,
         playingAt,
         bufferedAheadMs: loadedTo - playingAt,
+        reachableAheadMs: loadedTo - playingAt,
+        standingStill: false,
         playbackRate: 1,
         speedCost: UNTIMED,
       }),

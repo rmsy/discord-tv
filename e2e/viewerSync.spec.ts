@@ -60,6 +60,7 @@ async function expectArrived(
   targetDelayMs: number,
   timeout: number,
   who: string,
+  withinMs = arrivedMs(page),
 ): Promise<void> {
   // What the picture did on the way, a reading a second, printed whether it
   // arrives or not: a run in WebKit cannot be watched any other way.
@@ -80,7 +81,7 @@ async function expectArrived(
         },
         { timeout, intervals: [250] },
       )
-      .toBeLessThanOrEqual(arrivedMs(page));
+      .toBeLessThanOrEqual(withinMs);
   } finally {
     console.log(`${who} on the way to the target:\n  ${readings.join("\n  ")}`);
   }
@@ -185,4 +186,40 @@ test("a picture that waited for the stream catches up once it is back", async ({
   expect(await errors(page)).toEqual([]);
   // A request may be on its way through the route as the test ends.
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a page held still past the playlist starts again on target", async ({
+  page,
+}) => {
+  const { targetDelayMs } = await watch(page);
+
+  // As an iPhone holds Safari while another app is in front: nothing on the
+  // page runs, and the picture plays out what it had loaded and stands
+  // still. The playlist lists 20 s, so by the end the picture is behind all
+  // of it, and hls.js would move it to where it reckons the live edge is
+  // (issue 399). Held much longer, the home server would take the page for
+  // gone: it has a heartbeat every 10 s and is let go after 35 s of none.
+  await page.evaluate((holdMs) => {
+    const until = Date.now() + holdMs;
+    while (Date.now() < until) {
+      // Nothing else on the page runs.
+    }
+  }, 22_000);
+
+  // Within two seconds of the page running again the picture is within T5's
+  // half second of the target, and stays there.
+  await expectArrived(
+    page,
+    targetDelayMs,
+    2000,
+    "The page back after being held",
+    IN_STEP_MS,
+  );
+  for (let reading = 0; reading < 4; reading++) {
+    await page.waitForTimeout(1000);
+    const { delayMs } = await picture(page);
+    expect(Math.abs(delayMs - targetDelayMs)).toBeLessThanOrEqual(IN_STEP_MS);
+  }
+  expect(await playback(page)).toBe("playing");
+  expect(await errors(page)).toEqual([]);
 });
