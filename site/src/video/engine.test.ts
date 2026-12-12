@@ -1328,6 +1328,30 @@ test("the engine does to the picture what sync answers", () => {
   expect(engine.video.currentTime).toBe(22);
 });
 
+test("a speed Safari gives back as a 32-bit number is not set again", () => {
+  // Issue 398: Safari gives 0.9 back as 0.8999999761581421. Setting 0.9
+  // again would be one more change of speed, to time and to stutter at.
+  const { engine, hls } = playing();
+  hls.playingDate = new Date(SOURCE.serverTime - 4000);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 0.9, jumpMs: null });
+  tell(engine.video, "timeupdate");
+  expect(engine.video.playbackRate).toBe(0.9);
+
+  const set = vi.fn();
+  Object.defineProperty(engine.video, "playbackRate", {
+    get: () => Math.fround(0.9),
+    set,
+    configurable: true,
+  });
+  tell(engine.video, "timeupdate");
+  expect(set).not.toHaveBeenCalled();
+  // The next report still finds the change timed from where it was made.
+  const timing = vi.mocked(sync).mock.lastCall?.[0].speedCost.timing;
+  expect(timing).toMatchObject({ playbackRate: 0.9 });
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].speedCost.timing).toBe(timing);
+});
+
 /**
  * Sync hurries the picture, which then loses 200 ms to the change of speed.
  * `meanwhile` happens half way through the second the change is timed over.
