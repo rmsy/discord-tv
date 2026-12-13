@@ -6,7 +6,7 @@
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/config"],
+    "run_worker_first": ["/config", "/relay"],
   },
   // The top level is local development: `pnpm dev`, `pnpm build` and the end
   // to end tests all point the page at a home server on this machine. Its
@@ -25,6 +25,10 @@
       "vars": {
         "CONTACT_NAME": "Isaac",
         "HOME_SERVER_URL": "https://tv-home.isaacmoore.me",
+        // Where the page reports its errors, and the one DSN the Worker's
+        // tunnel forwards for: the discord-tv-site project in Sentry. Public
+        // by design, as every page carries it. Empty, nothing is reported.
+        "SENTRY_DSN": "",
       },
     },
   },

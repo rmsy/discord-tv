@@ -124,7 +124,7 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
    tail ~/Library/Logs/discord-tv/update.log
    ```
 
-6. **Set up the site's deploys.** The workflow "Deploy the site" (`.github/workflows/deploy.yml`) deploys the site to `tv.isaacmoore.me` by itself ("The site" under "Update" below). Its two settings are in `site/wrangler.jsonc`. It needs two things from you, once:
+6. **Set up the site's deploys.** The workflow "Deploy the site" (`.github/workflows/deploy.yml`) deploys the site to `tv.isaacmoore.me` by itself ("The site" under "Update" below). Its settings are in `site/wrangler.jsonc`. It needs these from you, once:
    1. **A Cloudflare API token.** On Cloudflare's Account API tokens page, choose Create Token, then "Edit Cloudflare Workers" ([Cloudflare's steps](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)). Limit it to your account and to the `isaacmoore.me` zone. Cloudflare shows the token once, so copy it then.
    2. **The `production` environment on GitHub.** In the repository's Settings, under Environments, make one named `production`. Under "Deployment branches and tags" choose "Selected branches and tags" and add `main`. Leave "Required reviewers" off: a deploy waits for no one (D34). Under "Environment secrets" add two:
 
@@ -132,8 +132,14 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
       | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
       | `CLOUDFLARE_API_TOKEN`  | The token.                                                                                                                            |
       | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account's ID ([where to find it](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/)). |
+      | `SENTRY_AUTH_TOKEN`     | Sentry's token for uploading the page's source maps (step 3). Optional.                                                               |
 
       Put them in the environment, not in the repository's secrets: a workflow on any branch can read those, and Claude's branches run workflows here.
+
+   3. **Sentry, for the page's errors.** Optional: without it the page reports nothing, and the site deploys as before.
+      1. In the `moore-media` organization on Sentry, create a Browser JavaScript (React) project named `discord-tv-site`. Its Client Keys page shows its DSN. Put the DSN in `site/wrangler.jsonc` as `SENTRY_DSN`, under `env.production.vars` ("Settings" below), and merge that. A DSN is public by design: every page carries it.
+      2. In the organization's settings, under Developer Settings, Organization Tokens, create a token and save it in the `production` environment as `SENTRY_AUTH_TOKEN`. Each deploy then uploads the page's source maps, so that Sentry shows readable stack traces, and leaves them out of the files the site serves. Without the token nothing is uploaded. An upload that fails warns, and the deploy goes on.
+      3. In the organization's settings, under Security & Privacy: keep data scrubbing on, add `passcode` to Additional Sensitive Fields, and turn on "Prevent storing IP addresses". The page already leaves out the passcode and every friend's IP address; these keep them out if it ever slips.
 
    A deploy that finds a secret missing fails and names it. Add it, then open the failed run in the Actions tab and choose "Re-run all jobs". If a deploy ran before you made `production`, GitHub made it, with neither limit nor secrets: set it up as above.
 
@@ -161,12 +167,13 @@ Write `NAME=value`, one to a line. Put a value in single quotes if it has a `#` 
 | `IDLE_TIMEOUT_MS`   |        | `7200000` (2 hours)                    | How long nobody touches the page before "Still watching?", in milliseconds.                                                  |
 | `IDLE_GRACE_MS`     |        | `60000` (60 seconds)                   | How long "Still watching?" waits for an answer, in milliseconds.                                                             |
 
-The site has two settings. They are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
+The site has three settings. They are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
 
-| Setting           | What it is                                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------- |
-| `CONTACT_NAME`    | Who the offline screen says to ask.                                                       |
-| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`. |
+| Setting           | What it is                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `CONTACT_NAME`    | Who the offline screen says to ask.                                                                              |
+| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`.                        |
+| `SENTRY_DSN`      | The `discord-tv-site` project's DSN in Sentry (install step 6). Left empty, the page reports no errors anywhere. |
 
 ## The outside port and the certificate
 

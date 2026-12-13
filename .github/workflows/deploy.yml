@@ -111,11 +111,14 @@ jobs:
       # also one of pnpm's own commands. The token is kept out of the install,
       # though what the install put in node_modules runs here with it. The
       # message, appended to `wrangler deploy`, names the commit on
-      # Cloudflare's Deployments page.
+      # Cloudflare's Deployments page. With the Sentry token, the build
+      # uploads the page's source maps to Sentry. An upload that fails only
+      # warns, and the site deploys all the same.
       - name: Deploy
         if: steps.newest.outputs.current == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: pnpm --filter @discord-tv/site run deploy --message "Commit $SHA"
