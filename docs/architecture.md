@@ -313,6 +313,7 @@ Tickets are cut by files, not by features, so that agents in separate worktrees 
 - Later tickets fill their own files. Registration, wiring and barrels already exist, so nobody edits `server/http/app.ts`, `server/core/index.ts`, `PlayerScreen.tsx` or `PlayerPage.tsx` to plug themselves in.
 - Ticket 5 installs every dependency and owns CI. Nobody else edits a `package.json` or the lockfile, apart from Dependabot's updates ([Dependency updates](#dependency-updates)).
 - `shared/` is frozen once ticket 6 merges.
+- Where two tickets must share a file, the later one waits: a ticket that overlaps work in flight is marked blocked by it and starts when it merges ("Chain tickets that share files" in `CLAUDE.md`).
 - Docs are the exception: a ticket updates any Markdown doc or README that describes its own change, in the same pull request, even outside its files. Two tickets that touch the same doc meet at the rebase.
 
 ## Tests

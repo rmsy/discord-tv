@@ -24,7 +24,7 @@ Work is tracked as GitHub issues on the [Discord TV board](https://github.com/us
 For every ticket, in order:
 
 1. **Read it**: `gh issue view <n>`. If any issue under "Blocked by" is still open, stop and say which.
-2. **Set up**: `pnpm install --frozen-lockfile`, then `pnpm issue:start <n>` to mark the issue In Progress on the board. Before ticket 5 has merged there is no `package.json`: skip the install and run `scripts/issue-start.sh <n>` directly.
+2. **Set up**: `pnpm install --frozen-lockfile`, then `pnpm issue:start <n>` to mark the issue In Progress on the board. Before ticket 5 has merged there is no `package.json`: skip the install and run `scripts/issue-start.sh <n>` directly. Then check that no work in flight edits the same files (see "Chain tickets that share files" below).
 3. **Implement** only inside the ticket's "Owns" paths. Tests ship with the change, and so do the docs that describe it, wherever they live (see "Stay inside Owns" below).
 4. **Verify**: `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm test:e2e` when the ticket says so. For anything visible, also look at it in `pnpm dev` and compare it with its screen in `design/`.
 5. **Simplify**: run `/simplify` on the diff, then verify again. Skip it for a tiny change (see "How much review" below).
@@ -79,6 +79,7 @@ Several agents work at the same time, each in its own worktree.
 
 - **Stay inside "Owns".** If the ticket cannot be done without editing a file outside it, stop and say so.
   - **Except docs that describe your change.** A Markdown doc, README or line of this file that your change makes out of date, or that should mention what your change adds, is updated in the same pull request, wherever it lives, without asking. That includes `shared/README.md`, as long as it still matches the frozen contract. It does not include code or its comments, `design/`, `docs/requirements.md` or `docs/findings/`: those two record what Isaac decided and what the checks found. Do not file a follow-up for such a doc.
+- **Chain tickets that share files.** Compare your ticket's "Owns" with the "Owns" of every issue In Progress on the board and the changed files of every open pull request (a cloud session, which cannot read the board, sees only the pull requests). If your ticket has no pull request yet and overlaps an open pull request or a lower-numbered issue In Progress, mark your issue blocked by it (`gh api -X POST repos/rmsy/discord-tv/issues/<yours>/dependencies/blocked_by -F issue_id=<id>`, where `<id>` is `gh api repos/rmsy/discord-tv/issues/<its number> --jq .id`) and stop, saying which. A follow-up whose "Owns" overlaps work in flight, your own included, is filed blocked by that issue in the same way, and you carry on. A line added to a shared list, such as `SPEC_SECONDS` in `playwright.config.ts`, or to a doc is not an overlap. Tickets that share no files all still run in parallel.
 - **`shared/` is frozen** once ticket 6 has merged. If the contract is missing something, stop and raise it. Do not patch it locally or work around it with a cast.
 - **Site and home server across versions.** They update separately, so a change to what they send each other must work with the previous version of the other side, and any older one still running: add fields as optional, add no new values to what the other side already reads, and keep old fields until both sides have moved ("Across versions" in `docs/architecture.md`). Any change to `shared/` already needs Isaac's ruling.
 - **Do not edit any `package.json`, the lockfile or CI.** Ticket 5 installs everything. If a dependency is missing, stop and say so.
@@ -116,6 +117,7 @@ Allowed:
 
 - Pushing your feature branch and opening or updating its pull request. After a rebase of an already-pushed branch, `git push --force-with-lease origin <branch>` (never plain `--force`).
 - `gh issue create` for follow-ups.
+- Marking your issue, or a follow-up you filed, blocked by another (see "Chain tickets that share files").
 - `pnpm issue:start <n>` for the issue you are working on.
 - In a check ticket, reading from the HDHomeRun and tuning its channels.
 
