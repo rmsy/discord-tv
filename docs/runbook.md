@@ -54,9 +54,11 @@ It is read with `git rev-parse HEAD` in the checkout once, as the server starts,
 
 1. Change `PASSCODE` in `~/.config/discord-tv/env`. Letters, digits and hyphens need no quoting in the file or the link.
 2. Restart the home server.
-3. Send friends the new link: `https://tv.isaacmoore.me/#passcode=<the new passcode>`.
+3. Send friends the new link: `https://tv.isaacmoore.me/#passcode=<the new passcode>`. Links sent earlier with `?passcode=` in place of `#passcode=` work as well.
 
 Every old link shows "Sorry, Discord TV is private." from then on.
+
+Once the page opens, it keeps the passcode in that browser and takes it out of the address bar. A browser that refuses to keep anything leaves it there. The bare address keeps working in that browser, but a friend who copies the address bar gets a link without the passcode, which shows "Sorry, Discord TV is private." to anyone else. Send new friends the link itself.
 
 ## The logs
 

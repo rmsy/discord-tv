@@ -193,7 +193,7 @@ Friends talk over the picture on Discord, so being in step with each other matte
 
 ## Access
 
-The passcode is an environment variable on the home server. The page reads it from the link, keeps it in the browser, and sends it with every request, HLS playlists and segments included (A2, D16). An event stream cannot send headers, so the server accepts the passcode by header or by query on every route. The contract (ticket 6) fixes the details.
+The passcode is an environment variable on the home server. The page reads it from the link, keeps it in the browser, takes it out of the address bar with `history.replaceState` so a screen share or a copied address does not show it, and sends it with every request, HLS playlists and segments included (A2, D16). An event stream cannot send headers, so the server accepts the passcode by header or by query on every route. The contract (ticket 6) fixes the details.
 
 A refusal has one shape and carries CORS headers. Without them the browser would report a network error and the page could not tell "private" from "offline" (A3, A4). Only the site's origin is allowed by CORS.
 
