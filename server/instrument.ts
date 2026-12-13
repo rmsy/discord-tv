@@ -92,9 +92,14 @@ export function scrub<T>(value: T): T {
 function scrubAny(value: unknown, seen: WeakMap<object, unknown>): unknown {
   if (typeof value === "string") return redactText(value);
   if (typeof value !== "object" || value === null) return value;
-  if (value instanceof Error) return scrubAny(errorFields(value), seen);
   const done = seen.get(value);
   if (done !== undefined) return done;
+  if (value instanceof Error) {
+    // Its cause may lead back to it.
+    const copy: Record<string, unknown> = {};
+    seen.set(value, copy);
+    return Object.assign(copy, scrubAny(errorFields(value), seen));
+  }
   if (Array.isArray(value)) {
     const copy: unknown[] = [];
     seen.set(value, copy);
@@ -181,6 +186,12 @@ export function sentryOptions(dsn: string, release: string | null): Options {
     // Not the Mac's own name.
     serverName: "home-server",
     tracesSampler: sampleTrace,
+    integrations: [
+      // Sentry's default only warns, which would keep a server running after
+      // an unhandled rejection that Node would have stopped it for, and
+      // launchd would have started it again. This reports it, then stops.
+      Sentry.onUnhandledRejectionIntegration({ mode: "strict" }),
+    ],
     // Hono's own default stays: an error answered with a 3xx or 4xx, such
     // as a wrong passcode, is not reported.
     dataCollection: {
