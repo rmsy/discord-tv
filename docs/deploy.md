@@ -141,6 +141,15 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
       2. In the organization's settings, under Developer Settings, Organization Tokens, create a token and save it in the `production` environment as `SENTRY_AUTH_TOKEN`. Each deploy then uploads the page's source maps, so that Sentry shows readable stack traces, and leaves them out of the files the site serves. With Sentry's GitHub integration installed and `rmsy/discord-tv` added to it (Settings, Integrations, GitHub), each deploy also links its release to the commits it brings. Without the token nothing is uploaded. A step that fails warns, and the deploy goes on.
       3. In the organization's settings, under Security & Privacy: keep data scrubbing on, add `passcode` to Additional Sensitive Fields, and turn on "Prevent storing IP addresses". The page already leaves out the passcode and every friend's IP address; these keep them out if it ever slips.
 
+   4. **Google Analytics, for how friends use the site.** Optional: without it the page loads nothing from Google and counts nothing, and the site deploys as before. It uses Google Analytics for Firebase on the free Spark plan, and no other Firebase product (issue 429).
+      1. In the [Firebase console](https://console.firebase.google.com/), create a project on the Spark plan with Google Analytics turned on, and add a web app to it. Its config shows `apiKey`, `authDomain`, `projectId`, `appId` and `measurementId`. Put them in `site/wrangler.jsonc` under `env.production.vars`, as `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID` and `FIREBASE_MEASUREMENT_ID` ("Settings" below), and merge that. A Firebase web config is public by design: every page carries it. With any of the five empty, the page starts no Analytics.
+      2. In Google Analytics, Admin, for that property:
+         - Data collection: leave Google signals off.
+         - Data retention: event and user data 2 months.
+         - Product links: link no Google Ads account.
+         - Data streams, the web stream, Redact data: turn on email redaction and query parameter redaction, with the parameter `passcode`. The page already sends neither the passcode nor any query; this keeps them out if it ever slips.
+      3. To see events arrive, open the site in Chrome with Google's Google Analytics Debugger extension on, and watch Admin, DebugView ([Monitor events in DebugView](https://support.google.com/analytics/answer/7201382)). A browser that blocks Google's analytics is not counted, and plays as before.
+
    A deploy that finds a secret missing fails and names it. Add it, then open the failed run in the Actions tab and choose "Re-run all jobs". If a deploy ran before you made `production`, GitHub made it, with neither limit nor secrets: set it up as above.
 
 7. **Sentry, for the home server's errors.** Optional: without it the server reports nothing, and runs as before.
@@ -180,13 +189,14 @@ Write `NAME=value`, one to a line. Put a value in single quotes if it has a `#` 
 | `IDLE_GRACE_MS`     |        | `60000` (60 seconds)                   | How long "Still watching?" waits for an answer, in milliseconds.                                                             |
 | `SENTRY_DSN`        |        | nothing reported                       | Where the server reports its errors, traces and warnings: the `discord-tv-server` project's DSN in Sentry (install step 7).  |
 
-The site has three settings. They are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
+The site's settings are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
 
-| Setting           | What it is                                                                                                                          |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `CONTACT_NAME`    | Who the offline screen says to ask.                                                                                                 |
-| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`.                                           |
-| `SENTRY_DSN`      | The `discord-tv-site` project's DSN in Sentry (install step 6), already filled in. Left empty, the page reports no errors anywhere. |
+| Setting           | What it is                                                                                                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONTACT_NAME`    | Who the offline screen says to ask.                                                                                                                                               |
+| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`.                                                                                         |
+| `SENTRY_DSN`      | The `discord-tv-site` project's DSN in Sentry (install step 6), already filled in. Left empty, the page reports no errors anywhere.                                               |
+| `FIREBASE_*`      | The five values of the Firebase web app's config, empty until you fill them in (install step 6.4). With any of them empty, the page counts nothing and loads nothing from Google. |
 
 ## The outside port and the certificate
 

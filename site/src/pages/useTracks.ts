@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { track } from "../analytics";
 import type { PlayerActions } from "../player/PlayerScreen";
 import type { Player } from "./usePlayer";
 
@@ -24,6 +25,16 @@ export function useTracks(player: Player): Player {
   const { state, actions, engine, video } = player;
   /** The viewer's last choice: a caption track, or null for off. */
   const [chosen, setChosen] = useState<string | null>(null);
+  /** `chosen` as it is now, before React draws it. */
+  const chosenNow = useRef<string | null>(null);
+  /** Takes the viewer's choice of captions, and counts turning them on or off. */
+  const choose = useCallback((id: string | null) => {
+    if ((id === null) !== (chosenNow.current === null)) {
+      track("captions_changed", { captions: id === null ? "off" : "on" });
+    }
+    chosenNow.current = id;
+    setChosen(id);
+  }, []);
 
   const stream = video?.stream ?? null;
   const showing = showingFor(chosen, stream?.tracks.captions ?? []);
@@ -48,20 +59,30 @@ export function useTracks(player: Player): Player {
     if (!engine || engineHas === undefined) return;
     if (viewerPicked) {
       told.current = engineHas;
-      setChosen(engineHas);
+      choose(engineHas);
     } else {
       told.current = forEngine;
       if (engineHas !== forEngine) engine.setCaptionTrack(forEngine);
     }
-  }, [engine, engineHas, forEngine]);
+  }, [engine, engineHas, forEngine, choose]);
 
+  /** The sound the stream is playing, as of the last drawing. */
+  const playing = useRef(stream?.audioTrack);
+  useEffect(() => {
+    playing.current = stream?.audioTrack;
+  });
   const withTracks = useMemo<PlayerActions>(
     () => ({
       ...actions,
-      setCaptionTrack: setChosen,
-      setAudioTrack: (id) => engine?.setAudioTrack(id),
+      setCaptionTrack: choose,
+      setAudioTrack(id) {
+        if (engine && id !== playing.current) {
+          track("audio_track_changed");
+        }
+        engine?.setAudioTrack(id);
+      },
     }),
-    [actions, engine],
+    [actions, engine, choose],
   );
 
   return useMemo(() => {

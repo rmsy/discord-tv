@@ -272,6 +272,7 @@ A channel's logo is the `<icon>` the guide gives it (D33). The server keeps its 
 
 - `usePlayer` holds the live state and is shared by `PlayerPage` and `PhonePage`.
 - `useShortcuts` and `useTracks` are called from the page and filled by their own tickets.
+- Usage counts go to Analytics from `site/src/pages/` alone, never from a screen ([Usage](#usage)).
 - `site/src/video/` plays the stream and never shows UI. `site/src/api/` talks to the server and to browser storage.
 
 The rule that chooses the phone layouts lives in `App.tsx`: a touch screen whose shorter side is at most 500px. Width alone is not enough, because the phone in landscape is 844px wide. Size alone is not enough either: a small window on a computer keeps the desktop layout (D31).
@@ -290,6 +291,18 @@ The page reports its errors and page-load traces to Sentry, project `discord-tv-
 - **The libraries' file.** Every library, React, hls.js and Sentry among them, goes into a file of its own, loaded with the app when the page opens. It changes only when one of them does, so after most deploys a browser downloads only the app again. Nothing is loaded later: a page left open across a deploy would ask for a file the Worker no longer serves.
 
 The page sends the home server nothing new: Sentry adds its trace headers only to requests to the page's own origin. A home server older than issue 411 would refuse them, so the page sends them there only once the server Mac runs one that allows them (issue 415, "Ask only for what the server has" under [Across versions](#across-versions)).
+
+### Usage
+
+The page counts how friends use it in Google Analytics for Firebase (issue 429). `site/src/analytics/` holds it: `startAnalytics`, and one typed `track(event, params)`, whose events and what each carries are in `events.ts`.
+
+- **Only production counts.** The config is the five `FIREBASE_*` variables of the production environment in `site/wrangler.jsonc`, which `site/vite.config.ts` builds into the page as JSON, `import.meta.env.FIREBASE_CONFIG`. The page takes it only when all five are filled in (`readConfig`). `pnpm dev`, `pnpm build`, unit tests and end to end tests have none: Firebase is never started, nothing is kept, and nothing goes to Google (`off.test.ts` checks this with the real SDK).
+- **From the pages, never a screen.** `usePlayer` and `useTracks` call `track`, never a screen, which stays pure. A viewer's choice is counted in the action the screens and `useShortcuts` both call, so a click and a key count the same: captions on or off, a change of sound, a favorite, opening the guide or the channels, and the answer to "Still watching?" (only once it was on screen). What the engine reports is counted where the page's state changes, so the browser's own player counts as the page's controls do: the sound coming on, and the picture going full screen or into picture in picture. So is what the page moves to, whatever caused it: a channel coming on, a channel that could not be had, and the offline and private screens. A channel asked for again by itself is not counted again. `channel_left` carries the seconds a channel was seen in one stretch, sent as it goes off and as the page is hidden or closed, since a hidden phone tab may be thrown away without warning; a channel's `channel_left` seconds add up to the time it was watched.
+- **When it starts.** Analytics loads Google's `gtag.js`, so `usePlayer` starts it only once tuning is over: the first picture is on, or the page has settled on a screen with none. Events from before then wait, a hundred at most. By then `takePasscode` has taken the passcode out of the address bar; a page whose address still holds one, where the browser could not keep it, never starts Analytics. Firebase itself is in the libraries' file with everything else ([Monitoring](#monitoring)).
+- **What goes.** `page_location` and `page_referrer` are the address with no query or fragment, through `scrubText` from monitoring as a second guard. Google signals and ad personalization are off. Events carry only channel numbers and fixed words, never the passcode, an address, the home server's address or anything typed. `privacy.test.tsx` runs the live page with a made-up passcode in the link's query and fragment, and in the referrer, and finds it in nothing handed to Firebase.
+- **Blocked.** A browser that blocks Google's analytics is not counted, and plays as without it. Firebase logs its failures to the console, never as an error or an unhandled rejection, so nothing reaches Sentry.
+
+The page asks the home server for nothing new ("Ask only for what the server has" under [Across versions](#across-versions)).
 
 ### A newer site
 

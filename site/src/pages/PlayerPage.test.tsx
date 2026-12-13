@@ -16,6 +16,7 @@ import {
   reloadedWithNothingOn,
   reloadSite,
 } from "../api";
+import { startAnalytics, track } from "../analytics";
 import { IDLE_MS as CONTROLS_IDLE_MS } from "../player/useIdle";
 import { HANDOFF } from "../states/motion";
 import { stubAnimate } from "../states/testing";
@@ -46,6 +47,13 @@ vi.mock("../api", async (original) => ({
   createHomeServerClient: vi.fn(),
   reloadSite: vi.fn(),
   reloadedWithNothingOn: vi.fn(() => false),
+}));
+// Analytics as the page drives it: what Firebase is handed is the analytics
+// module's own tests' business.
+vi.mock("../analytics", async (original) => ({
+  ...(await original<typeof import("../analytics")>()),
+  startAnalytics: vi.fn(() => true),
+  track: vi.fn(),
 }));
 vi.mock("../video", () => ({
   createVideoEngine: vi.fn(),
@@ -1572,5 +1580,186 @@ describe("the hooks other tickets fill", () => {
       engine: video.engine,
       video: { playback: "playing", muted: true },
     });
+  });
+});
+
+describe("counting how the page is used", () => {
+  const counted = () => vi.mocked(track).mock.calls;
+  const actions = () => {
+    const given = vi.mocked(useShortcuts).mock.lastCall?.[0];
+    if (!given) throw new Error("The page has not drawn");
+    return given.actions;
+  };
+  /** The page is put in the background, or brought back. */
+  const shows = (visible: boolean) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (visible ? "visible" : "hidden"),
+    });
+    fireEvent(document, new Event("visibilitychange"));
+  };
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  it("starts Analytics once the first picture is on, with the passcode out of the address bar", async () => {
+    const addresses: string[] = [];
+    vi.mocked(startAnalytics).mockImplementation(() => {
+      addresses.push(location.href);
+      return true;
+    });
+    await open();
+    await server.answers();
+    expect(startAnalytics).not.toHaveBeenCalled();
+
+    await video.plays();
+    expect(startAnalytics).toHaveBeenCalled();
+    expect(addresses.join()).not.toContain("passcode");
+  });
+
+  it("starts Analytics on the private screen, and counts it", async () => {
+    history.replaceState(null, "", "/");
+    await open();
+    expect(startAnalytics).toHaveBeenCalled();
+    expect(counted()).toEqual([["private_shown"]]);
+  });
+
+  it("counts the offline screen once, however often it checks", async () => {
+    server.down = { kind: "offline" };
+    await open();
+    await pass(MINUTE);
+    expect(startAnalytics).toHaveBeenCalled();
+    expect(counted()).toEqual([["offline_shown"]]);
+  });
+
+  it("counts each channel that comes on, and the seconds it was seen in each stretch", async () => {
+    await watching("7.1");
+    expect(counted()).toEqual([["channel_tuned", { channel: "7.1" }]]);
+
+    await pass(60_000);
+    // A hidden page may never come back, so what was seen counts now.
+    shows(false);
+    await pass(30_000);
+    shows(true);
+    await pass(10_000);
+    await picks("9.1");
+    // Counted when the next channel comes on, not as it is asked for.
+    expect(counted()).toHaveLength(2);
+    await server.answers();
+
+    expect(counted()).toEqual([
+      ["channel_tuned", { channel: "7.1" }],
+      ["channel_left", { channel: "7.1", seconds: 60 }],
+      ["channel_left", { channel: "7.1", seconds: 10 }],
+      ["channel_tuned", { channel: "9.1" }],
+    ]);
+  });
+
+  it("does not count a channel asked for again by itself as a new one", async () => {
+    await watching("7.1");
+    await video.stops("ended");
+    await pass(3_000);
+    await server.answers();
+    await video.plays();
+    expect(counted()).toEqual([["channel_tuned", { channel: "7.1" }]]);
+  });
+
+  it("counts the channel as seen until the page closes, or is taken away", async () => {
+    await watching("7.1");
+    await pass(5_000);
+    fireEvent(window, new Event("pagehide"));
+    expect(counted()).toContainEqual([
+      "channel_left",
+      { channel: "7.1", seconds: 5 },
+    ]);
+
+    vi.mocked(track).mockClear();
+    const page = await watching("7.1");
+    await pass(3_000);
+    page.unmount();
+    expect(counted()).toContainEqual([
+      "channel_left",
+      { channel: "7.1", seconds: 3 },
+    ]);
+  });
+
+  it("counts what the viewer does, at the action, so a key counts as a click does", async () => {
+    await watching("7.1");
+    vi.mocked(track).mockClear();
+    await press("Click to unmute");
+    act(() => {
+      actions().open("guide");
+      actions().open("drawer");
+      actions().toggleFavorite("11.1");
+      actions().toggleFavorite("11.1");
+    });
+
+    expect(counted()).toEqual([
+      ["unmuted"],
+      ["guide_opened"],
+      ["channels_opened"],
+      ["favorite_changed", { channel: "11.1", change: "added" }],
+      ["favorite_changed", { channel: "11.1", change: "removed" }],
+    ]);
+  });
+
+  it("counts the sound coming on and the picture going full screen or into picture in picture, by the page or the browser", async () => {
+    await watching("7.1");
+    vi.mocked(track).mockClear();
+    // As the browser's own player does them, which the engine reports.
+    video.presents({ muted: false });
+    video.presents({ fullScreen: true });
+    video.presents({ pictureInPicture: true });
+    video.presents({ fullScreen: false, pictureInPicture: false, muted: true });
+    // Asked for, and not done: the browser could not.
+    await press("Full screen");
+    await press("Picture in picture");
+    act(() => {
+      actions().open("guide");
+      actions().open("guide");
+    });
+    expect(counted()).toEqual([
+      ["unmuted"],
+      ["full_screen"],
+      ["picture_in_picture"],
+      ["guide_opened"],
+    ]);
+  });
+
+  it("counts how Still watching? was answered", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS);
+    await press("Keep watching");
+    await pass(IDLE_MS);
+    await press("Stop");
+
+    const answers = counted().filter(([event]) => event === "still_watching");
+    expect(answers).toEqual([
+      ["still_watching", { answer: "kept" }],
+      ["still_watching", { answer: "stopped" }],
+    ]);
+    expect(counted()).toContainEqual([
+      "channel_left",
+      { channel: "7.1", seconds: (2 * IDLE_MS) / 1000 },
+    ]);
+  });
+
+  it("counts Still watching? left unanswered, once", async () => {
+    await watching("7.1");
+    await pass(IDLE_MS + GRACE_MS);
+    await pass(MINUTE);
+    const answers = counted().filter(([event]) => event === "still_watching");
+    expect(answers).toEqual([["still_watching", { answer: "unanswered" }]]);
+  });
+
+  it("counts a channel that could not be had, with why", async () => {
+    await watching("7.1");
+    await picks("9.1");
+    await server.refuses({ error: "no_signal" });
+    expect(counted()).toContainEqual([
+      "channel_unavailable",
+      { channel: "9.1", reason: "no_signal" },
+    ]);
   });
 });

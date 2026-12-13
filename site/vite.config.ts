@@ -27,19 +27,47 @@ function siteBuild() {
 const build = siteBuild();
 
 /**
- * The Sentry DSN of the environment being built, from its variables in
- * `wrangler.jsonc`. Only production has one. The Cloudflare plugin reads
- * them in its `config` step, which Vite runs before any plugin's
+ * What the page is built with from the variables of the environment being
+ * built, in `wrangler.jsonc`: the Sentry DSN, and the Firebase web config,
+ * as JSON. Only production has them. The Cloudflare plugin reads the
+ * variables in its `config` step, which Vite runs before any plugin's
  * `configEnvironment`.
  */
-let sentryDsn = "";
+let pageVars = { SENTRY_DSN: "", FIREBASE_CONFIG: "" };
 
-/** Builds that DSN into the page, as `import.meta.env.SENTRY_DSN`. */
-const pageDsn: Plugin = {
-  name: "discord-tv-sentry-dsn",
+/** The variables of a Firebase web config, by the name Firebase gives each. */
+const FIREBASE_VARS = {
+  apiKey: "FIREBASE_API_KEY",
+  authDomain: "FIREBASE_AUTH_DOMAIN",
+  projectId: "FIREBASE_PROJECT_ID",
+  appId: "FIREBASE_APP_ID",
+  measurementId: "FIREBASE_MEASUREMENT_ID",
+};
+
+/**
+ * The Firebase web config the variables give, as JSON. The page decides
+ * whether it is complete (`readConfig` in `site/src/analytics/`).
+ */
+const firebaseConfig = (vars: Record<string, unknown>) =>
+  JSON.stringify(
+    Object.fromEntries(
+      Object.entries(FIREBASE_VARS).map(([key, name]) => [key, vars[name]]),
+    ),
+  );
+
+/** Builds those into the page, as `import.meta.env.SENTRY_DSN` and so on. */
+const pageEnv: Plugin = {
+  name: "discord-tv-page-env",
   configEnvironment: (name) =>
     name === "client"
-      ? { define: { "import.meta.env.SENTRY_DSN": JSON.stringify(sentryDsn) } }
+      ? {
+          define: Object.fromEntries(
+            Object.entries(pageVars).map(([key, value]) => [
+              `import.meta.env.${key}`,
+              JSON.stringify(value),
+            ]),
+          ),
+        }
       : undefined,
 };
 
@@ -114,12 +142,16 @@ export default defineConfig({
     react(),
     // A variable of whichever environment is built, beside its own.
     cloudflare({
-      config: ({ vars }) => {
-        sentryDsn = typeof vars?.SENTRY_DSN === "string" ? vars.SENTRY_DSN : "";
+      config: ({ vars = {} }) => {
+        pageVars = {
+          SENTRY_DSN:
+            typeof vars.SENTRY_DSN === "string" ? vars.SENTRY_DSN : "",
+          FIREBASE_CONFIG: firebaseConfig(vars),
+        };
         return { vars: { ...vars, SITE_BUILD: build } };
       },
     }),
-    pageDsn,
+    pageEnv,
     sourceMaps(process.env.SENTRY_AUTH_TOKEN),
   ],
 });
