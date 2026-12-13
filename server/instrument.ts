@@ -19,6 +19,7 @@ import * as Sentry from "@sentry/node";
 import { isSentryDsn } from "./config";
 import {
   copyLogsTo,
+  errorFields,
   isSecretField,
   redactText,
   REDACTED,
@@ -81,7 +82,7 @@ export function sampleTrace(context: SamplingContext): number {
  * A copy of `value` with every passcode, `DeviceAuth` and bearer token
  * blanked: in any string, however deep, and as the value of a key named for
  * one, in an object or as a `[name, value]` pair, as Sentry writes a query
- * it has split up. An error becomes its name, message and stack. Objects
+ * it has split up. An error is written as the log writes it. Objects
  * that are not plain ones or arrays are kept as they are.
  */
 export function scrub<T>(value: T): T {
@@ -91,10 +92,7 @@ export function scrub<T>(value: T): T {
 function scrubAny(value: unknown, seen: WeakMap<object, unknown>): unknown {
   if (typeof value === "string") return redactText(value);
   if (typeof value !== "object" || value === null) return value;
-  if (value instanceof Error) {
-    const { name, message, stack } = value;
-    return scrubAny({ name, message, stack }, seen);
-  }
+  if (value instanceof Error) return scrubAny(errorFields(value), seen);
   const done = seen.get(value);
   if (done !== undefined) return done;
   if (Array.isArray(value)) {
@@ -118,12 +116,11 @@ function scrubAny(value: unknown, seen: WeakMap<object, unknown>): unknown {
   return copy;
 }
 
-/** What a span says about the viewer whatever `dataCollection` says. */
-const VIEWER_ATTRIBUTES = [
-  "user_agent.original",
-  "client.address",
-  "network.peer.address",
-];
+/**
+ * The viewer's browser, which Sentry puts on the span of every request
+ * whatever `dataCollection` says.
+ */
+const USER_AGENT = "user_agent.original";
 
 // ---------------------------------------------------------------------------
 // Logs
@@ -196,6 +193,8 @@ export function sentryOptions(dsn: string, release: string | null): Options {
       // A function's variables can hold the passcode it checks.
       stackFrameVariables: false,
     },
+    // A second guard behind dataCollection, which already collects none of
+    // what is deleted here.
     beforeSend(event) {
       const scrubbed = scrub(event);
       delete scrubbed.user;
@@ -210,7 +209,7 @@ export function sentryOptions(dsn: string, release: string | null): Options {
     beforeBreadcrumb: (breadcrumb) => scrub(breadcrumb),
     beforeSendSpan(span) {
       const scrubbed = scrub(span);
-      for (const name of VIEWER_ATTRIBUTES) delete scrubbed.attributes[name];
+      delete scrubbed.attributes[USER_AGENT];
       return scrubbed;
     },
     beforeSendLog: (log) => scrub(log),
@@ -224,14 +223,13 @@ export function sentryOptions(dsn: string, release: string | null): Options {
  */
 export async function startMonitoring(
   env: Readonly<Record<string, string | undefined>>,
-  extra: Partial<Options> = {},
 ): Promise<boolean> {
   const dsn = env.SENTRY_DSN;
   if (!dsn || !isSentryDsn(dsn)) return false;
-  Sentry.init({ ...sentryOptions(dsn, await readVersion()), ...extra });
+  Sentry.init(sentryOptions(dsn, await readVersion()));
   copyLogsTo(copyLog);
   return true;
 }
 
-// A test imports this file for what it exports, and never reports.
-if (process.env.VITEST === undefined) await startMonitoring(process.env);
+// Tests import this file too. They have no SENTRY_DSN, so nothing starts.
+await startMonitoring(process.env);
