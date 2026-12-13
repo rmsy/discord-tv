@@ -6,7 +6,7 @@ import {
   type VideoSource,
 } from "./engine";
 import type { VideoError } from "./errors";
-import { sync, UNTIMED, type SyncStep } from "./sync";
+import { sync, UNTIMED, UNTIMED_JUMP, type SyncStep } from "./sync";
 import {
   fakeVideoElements,
   FakeTextTrack,
@@ -1287,6 +1287,7 @@ test("sync is asked each time the video reports its position, with the server's 
     standingStill: false,
     playbackRate: 1,
     speedCost: UNTIMED,
+    jumpCost: UNTIMED_JUMP,
   });
   expect(engine.delayMs()).toBe(9000);
 
@@ -1537,6 +1538,128 @@ test.each<[string, (started: Playing) => void]>([
     expect(costOfAChange(meanwhile).told).toEqual(UNTIMED);
   },
 );
+
+/** A playing picture 1.9 s behind the target, which sync jumps there. */
+function jumping() {
+  vi.useFakeTimers();
+  const started = playing();
+  const { engine, hls } = started;
+  setVideo(engine.video, {});
+  setPaused(engine.video, false);
+  const at = SOURCE.serverTime - 9900;
+  hls.playingDate = new Date(at);
+  hls.mainForwardBufferInfo = { len: 6 };
+  vi.mocked(sync).mockReturnValueOnce({ playbackRate: 1, jumpMs: 1900 });
+  tell(engine.video, "timeupdate");
+  return { ...started, at };
+}
+
+/**
+ * Sync jumps the picture 1.9 s on, where it stands still 600 ms before it
+ * plays on. `meanwhile` happens while it stands there. Answers what sync is
+ * told a jump costs once the picture has moved on for a while.
+ */
+function costOfAJump(meanwhile: (started: Playing) => void = () => {}) {
+  const started = jumping();
+  const { engine, hls, at } = started;
+
+  // Where it landed, standing still while it is moved there.
+  hls.playingDate = new Date(at + 1900);
+  setVideo(engine.video, { seeking: true });
+  tell(engine.video, "seeking");
+  vi.advanceTimersByTime(300);
+  meanwhile(started);
+  vi.advanceTimersByTime(300);
+  setVideo(engine.video, {});
+  vi.advanceTimersByTime(600);
+  hls.playingDate = new Date(at + 1900 + 600);
+  // The first report closes the timing, and the next one carries it.
+  tell(engine.video, "timeupdate");
+  tell(engine.video, "timeupdate");
+  const told = vi.mocked(sync).mock.lastCall?.[0].jumpCost;
+  return { ...started, told };
+}
+
+test("sync is told what a jump cost the picture", () => {
+  const { engine, hls, told } = costOfAJump();
+  expect(told).toEqual({ costMs: 600, timing: null });
+
+  // The browser is the same one for the next stream.
+  engine.load(SOURCE);
+  latestHls().playingDate = hls.playingDate;
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].jumpCost.costMs).toBe(600);
+});
+
+test("sync is told of a jump being timed, so that it leaves the picture alone", () => {
+  const { engine } = jumping();
+  tell(engine.video, "seeking");
+  expect(vi.mocked(sync).mock.lastCall?.[0].jumpCost.timing).toEqual({
+    serverNow: SOURCE.serverTime,
+    landedAt: SOURCE.serverTime - 8000,
+    counts: true,
+  });
+});
+
+test("waiting for the stream where a jump landed is part of what it cost", () => {
+  const { told } = costOfAJump(({ engine }) => tell(engine.video, "waiting"));
+  expect(told).toEqual({ costMs: 600, timing: null });
+});
+
+test.each<[string, (started: Playing) => void]>([
+  ["was paused", ({ engine }) => tell(engine.video, "pause")],
+  [
+    "went into the phone's own player",
+    ({ engine }) => present(engine.video, "fullscreen"),
+  ],
+])(
+  "what a picture lost while it %s is not put down to the jump",
+  (_what, meanwhile) => {
+    expect(costOfAJump(meanwhile).told).toEqual(UNTIMED_JUMP);
+  },
+);
+
+test("a heartbeat's answer does not give up the timing of a jump, or change it", () => {
+  // The picture, which landed ahead, is left alone until it moves on, and
+  // the jump is timed from the same moment on the new clock: here the first
+  // careful reading finds the server's clock 250 ms further on.
+  const { told } = costOfAJump(({ engine }) =>
+    engine.setClock(
+      {
+        serverTime: SOURCE.serverTime + 300 + 250,
+        targetDelayMs: SOURCE.targetDelayMs,
+      },
+      { sentAt: Date.now(), receivedAt: Date.now() },
+    ),
+  );
+  expect(told).toEqual({ costMs: 600, timing: null });
+});
+
+test("a jump made while the picture is paused is not timed", () => {
+  // It waits for whoever starts it, not for the jump.
+  const { engine } = playing();
+  setVideo(engine.video, {});
+  setPaused(engine.video, true);
+  latestHls().playingDate = new Date(SOURCE.serverTime - 9900);
+  latestHls().mainForwardBufferInfo = { len: 6 };
+  vi.mocked(sync).mockReturnValueOnce({ playbackRate: 1, jumpMs: 1900 });
+  tell(engine.video, "timeupdate");
+  tell(engine.video, "seeking");
+  // Sync is held all the same: the picture landed ahead to start on target.
+  expect(vi.mocked(sync).mock.lastCall?.[0].jumpCost.timing).toMatchObject({
+    counts: false,
+  });
+});
+
+test("a new stream is not measured against a jump in the one before", () => {
+  const { engine } = jumping();
+  engine.load(SOURCE);
+  latestHls().playingDate = new Date(SOURCE.serverTime - 8000 + 600);
+  vi.advanceTimersByTime(1200);
+  tell(engine.video, "timeupdate");
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].jumpCost).toEqual(UNTIMED_JUMP);
+});
 
 test("a new stream is not measured against the one before", () => {
   vi.useFakeTimers();
