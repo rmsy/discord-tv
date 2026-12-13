@@ -1643,10 +1643,13 @@ describe("counting how the page is used", () => {
     await pass(30_000);
     shows(true);
     await pass(10_000);
+    // The picture goes as the next channel is asked for, and that one
+    // counts once its picture is on, not as the home server answers.
     await picks("9.1");
-    // Counted when the next channel comes on, not as it is asked for.
-    expect(counted()).toHaveLength(2);
+    await pass(5_000);
     await server.answers();
+    expect(counted()).toHaveLength(3);
+    await video.plays();
 
     expect(counted()).toEqual([
       ["channel_tuned", { channel: "7.1" }],
@@ -1654,6 +1657,32 @@ describe("counting how the page is used", () => {
       ["channel_left", { channel: "7.1", seconds: 10 }],
       ["channel_tuned", { channel: "9.1" }],
     ]);
+  });
+
+  it("keeps counting a picture in picture window on a hidden page, from the moment it is hidden", async () => {
+    await watching("7.1");
+    await pass(20_000);
+    video.presents({ pictureInPicture: true });
+    shows(false);
+    await pass(40_000);
+    video.presents({ pictureInPicture: false });
+    await pass(30_000);
+    shows(true);
+    expect(counted()).toEqual([
+      ["channel_tuned", { channel: "7.1" }],
+      ["picture_in_picture"],
+      ["channel_left", { channel: "7.1", seconds: 20 }],
+      ["channel_left", { channel: "7.1", seconds: 40 }],
+    ]);
+  });
+
+  it("does not count a channel whose picture never came on", async () => {
+    await open();
+    await server.answers();
+    await video.stops("ended");
+    await pass(3_000);
+    await server.refuses({ error: "no_signal" });
+    expect(counted().map(([event]) => event)).toEqual(["channel_unavailable"]);
   });
 
   it("does not count a channel asked for again by itself as a new one", async () => {
