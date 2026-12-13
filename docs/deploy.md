@@ -169,11 +169,11 @@ Write `NAME=value`, one to a line. Put a value in single quotes if it has a `#` 
 
 The site has three settings. They are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
 
-| Setting           | What it is                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `CONTACT_NAME`    | Who the offline screen says to ask.                                                                              |
-| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`.                        |
-| `SENTRY_DSN`      | The `discord-tv-site` project's DSN in Sentry (install step 6). Left empty, the page reports no errors anywhere. |
+| Setting           | What it is                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `CONTACT_NAME`    | Who the offline screen says to ask.                                                                                                 |
+| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`.                                           |
+| `SENTRY_DSN`      | The `discord-tv-site` project's DSN in Sentry (install step 6), already filled in. Left empty, the page reports no errors anywhere. |
 
 ## The outside port and the certificate
 
