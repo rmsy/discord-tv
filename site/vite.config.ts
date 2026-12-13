@@ -45,10 +45,10 @@ const pageDsn: Plugin = {
 
 /**
  * Uploads the page's source maps to the site's Sentry project, then leaves
- * them out of the files the Worker serves. Only the deploy workflow has the
- * token, so no other build uploads anything. An upload that fails warns and
- * lets the deploy go on: the site is more use without readable stack traces
- * than not out at all.
+ * them out of the files the Worker serves, and links the release to the
+ * commits it brings. Only the deploy workflow has the token, so no other
+ * build sends anything. A step that fails warns and lets the deploy go on:
+ * the site is more use without readable stack traces than not out at all.
  */
 function sourceMaps(authToken: string | undefined) {
   if (!authToken) return [];
@@ -62,10 +62,15 @@ function sourceMaps(authToken: string | undefined) {
     telemetry: false,
     // The page names its release itself, from SITE_BUILD. Written into the
     // libraries' file, it would change that file's name on every deploy.
-    release: { name: build, inject: false, setCommits: false },
+    // Sentry's GitHub integration reads the commits from GitHub, so the
+    // deploy's shallow checkout is enough; without it, only HEAD is linked.
+    // Once the home server reports to Sentry (issue 414), its release has
+    // the same name and gets them too. If linking fails, the release is
+    // left unfinalized: the warning below beats a failure nobody sees.
+    release: { name: build, inject: false, setCommits: { auto: true } },
     sourcemaps: { delete: true },
     errorHandler: (error) => {
-      console.warn(`Source maps were not uploaded to Sentry: ${error.message}`);
+      console.warn(`A Sentry step failed: ${error.message}`);
     },
   });
   // The page's files only, not the Worker's.
