@@ -1372,21 +1372,65 @@ test("a change of speed made while the picture stands still is not timed", () =>
   expect(vi.mocked(sync).mock.lastCall?.[0].speedCost).toEqual(UNTIMED);
 });
 
+/** As a browser says the page is out of sight, or back. */
+function setHidden(hidden: boolean) {
+  Object.defineProperty(document, "hidden", {
+    value: hidden,
+    configurable: true,
+  });
+}
+
 test("sync is told the picture starts as well, from a pause until it plays", () => {
-  // Safari pauses a muted picture on a page out of sight, and has started
-  // it again by the time the page is back, before it has played.
+  // Safari pauses a muted picture on a page out of sight, and the engine
+  // starts it again as the page comes back, before it has played.
+  vi.useFakeTimers();
   const { engine, hls } = playing();
+  vi.advanceTimersByTime(5000);
   setVideo(engine.video, {});
   hls.playingDate = new Date(SOURCE.serverTime - 53_000);
   const asked = () => vi.mocked(sync).mock.lastCall?.[0];
-  tell(engine.video, "pause");
+  try {
+    setHidden(true);
+    setPaused(engine.video, true);
+    tell(engine.video, "pause");
+    tell(engine.video, "timeupdate");
+    // Waiting for its start, it is not starting yet.
+    expect(asked()?.starting).toBe(false);
+
+    play.mockImplementationOnce(() => {
+      setPaused(engine.video, false);
+      return Promise.resolve();
+    });
+    setHidden(false);
+    tell(document, "visibilitychange");
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(asked()?.starting).toBe(true);
+
+    tell(engine.video, "playing");
+    tell(engine.video, "timeupdate");
+    expect(asked()?.starting).toBe(false);
+  } finally {
+    setHidden(false);
+  }
+});
+
+test("a change of speed made as the picture starts is not timed", () => {
+  // The start holds the picture as well.
+  vi.useFakeTimers();
+  const { engine, hls } = playing();
+  setVideo(engine.video, {});
   setPaused(engine.video, false);
-  tell(document, "visibilitychange");
-  expect(asked()?.starting).toBe(true);
+  const at = SOURCE.serverTime - 8300;
+  hls.playingDate = new Date(at);
+  vi.mocked(sync).mockReturnValue({ playbackRate: 1.05, jumpMs: null });
+  tell(engine.video, "timeupdate");
 
   tell(engine.video, "playing");
+  vi.advanceTimersByTime(1000);
+  hls.playingDate = new Date(at + 1050 - 400);
   tell(engine.video, "timeupdate");
-  expect(asked()?.starting).toBe(false);
+  tell(engine.video, "timeupdate");
+  expect(vi.mocked(sync).mock.lastCall?.[0].speedCost).toEqual(UNTIMED);
 });
 
 test("a picture sync moved as it stood still is left to wait where it was put", () => {
@@ -1557,13 +1601,17 @@ test.each<[string, (started: Playing) => void]>([
   },
 );
 
-/** A playing picture 1.9 s behind the target, which sync jumps there. */
-function jumping() {
+/**
+ * A playing picture 1.9 s behind the target, which sync jumps there. One
+ * `starting` has been started and not played yet.
+ */
+function jumping(starting = false) {
   vi.useFakeTimers();
   const started = playing();
   const { engine, hls } = started;
   setVideo(engine.video, {});
   setPaused(engine.video, false);
+  if (!starting) tell(engine.video, "playing");
   const at = SOURCE.serverTime - 9900;
   hls.playingDate = new Date(at);
   hls.mainForwardBufferInfo = { len: 6 };
@@ -1577,8 +1625,11 @@ function jumping() {
  * plays on. `meanwhile` happens while it stands there. Answers what sync is
  * told a jump costs once the picture has moved on for a while.
  */
-function costOfAJump(meanwhile: (started: Playing) => void = () => {}) {
-  const started = jumping();
+function costOfAJump(
+  meanwhile: (started: Playing) => void = () => {},
+  starting = false,
+) {
+  const started = jumping(starting);
   const { engine, hls, at } = started;
 
   // Where it landed, standing still while it is moved there.
@@ -1607,6 +1658,11 @@ test("sync is told what a jump cost the picture", () => {
   latestHls().playingDate = hls.playingDate;
   tell(engine.video, "timeupdate");
   expect(vi.mocked(sync).mock.lastCall?.[0].jumpCost.playingMs).toBe(600);
+});
+
+test("a jump that started the picture as well is told apart", () => {
+  const { told } = costOfAJump(() => {}, true);
+  expect(told).toEqual({ ...UNTIMED_JUMP, startingMs: 600 });
 });
 
 test("sync is told of a jump being timed, so that it leaves the picture alone", () => {

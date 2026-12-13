@@ -201,7 +201,7 @@ Standard HLS: H.264 and AAC, 2 second segments, one quality (S1, S2). Input is w
 
 ## Sync
 
-Friends talk over the picture on Discord, so being in step with each other matters more than the delay behind live (T5). Playlists carry timestamps, and the heartbeat response carries the server's time and a target delay. Each page holds its player at that delay with small changes of playback speed, and jumps only when far off, or when the picture stands still with nothing loaded where it is, as when a page comes back after being held (issue 399). A jump lands past the target by what jumps cost that browser, timed like changes of speed, so that the picture is on target when it moves on from there (issue 405). The logic is a pure function in `site/src/video/sync.ts` (ticket 35).
+Friends talk over the picture on Discord, so being in step with each other matters more than the delay behind live (T5). Playlists carry timestamps, and the heartbeat response carries the server's time and a target delay. Each page holds its player at that delay with small changes of playback speed, and jumps only when far off, or when the picture stands still with nothing loaded where it is, as when a page comes back after being held (issue 399). A jump lands past the target by what jumps cost that browser, timed like changes of speed and apart for a jump that also starts a paused picture, so that the picture is on target when it moves on from there (issue 405). The logic is a pure function in `site/src/video/sync.ts` (ticket 35).
 
 ## Access
 

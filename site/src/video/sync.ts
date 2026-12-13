@@ -27,9 +27,9 @@ export interface SyncInput {
    */
   standingStill: boolean;
   /**
-   * True while the picture was paused and has not played since: moved now,
-   * it is started as well, as when Safari brings back a muted picture it
-   * paused on a page out of sight.
+   * True while the picture is being started, from a pause or for a new
+   * stream, and has not played yet: moved now, it starts as well, as when
+   * Safari brings back a muted picture it paused on a page out of sight.
    */
   starting: boolean;
   /** The speed the picture plays at now. 1 is normal. */
