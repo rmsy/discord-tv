@@ -748,14 +748,19 @@ export function createVideoEngine({
     if (!hls || targetDelayMs === null || !now) return;
     const still = standsStill();
     if (!still) jumpedWhileStill = false;
+    // Started now, from a pause or a new stream, and not yet playing: Safari
+    // holds the picture still a moment for the start (issue 405). One that
+    // waits to be started is not starting yet.
+    const { playback } = state.get();
+    const starting =
+      !video.paused && (playback === "paused" || playback === "loading");
     const asked = {
       ...now,
       targetDelayMs,
       bufferedAheadMs: (hls.mainForwardBufferInfo?.len ?? 0) * 1000,
       reachableAheadMs: reachableAheadMs(),
       standingStill: still && !jumpedWhileStill,
-      // Safari has started it again by then, but it has not played yet.
-      starting: state.get().playback === "paused",
+      starting,
       playbackRate: video.playbackRate,
       speedCost,
       jumpCost,
@@ -763,14 +768,15 @@ export function createVideoEngine({
     const step = sync(asked);
     // A picture asked while it stands still loses time that no change of
     // speed made it lose, until it moves again.
-    speedCost = timeSpeedChange(asked, step, interrupted || still);
+    // A start holds the picture as well, and is no cost of a change of speed.
+    speedCost = timeSpeedChange(asked, step, interrupted || still || starting);
     jumpCost = timeJump(asked, step, still);
     // A paused picture waits for whoever starts it, not for the jump. Sync
     // is still held: the picture landed ahead to start on target.
     if (video.paused && jumpCost.timing?.counts) {
       jumpCost = { ...jumpCost, timing: { ...jumpCost.timing, counts: false } };
     }
-    interrupted = still;
+    interrupted = still || starting;
     setSpeed(step.playbackRate);
     if (!step.jumpMs) return;
     jumpedWhileStill = still;
