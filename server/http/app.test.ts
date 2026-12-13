@@ -179,7 +179,12 @@ describe("CORS", () => {
     }
     const preflight = await app.request(routes.watch, {
       method: "OPTIONS",
-      headers: { Origin: origin, "Access-Control-Request-Method": "POST" },
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers":
+          "authorization,content-type,sentry-trace,baggage",
+      },
     });
     expect(preflight.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
@@ -190,7 +195,8 @@ describe("CORS", () => {
       headers: {
         Origin: SITE,
         "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "authorization,content-type",
+        "Access-Control-Request-Headers":
+          "authorization,content-type,sentry-trace,baggage",
       },
     });
 
@@ -200,7 +206,7 @@ describe("CORS", () => {
       "GET,POST",
     );
     expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
-      "Authorization,Content-Type",
+      "Authorization,Content-Type,sentry-trace,baggage",
     );
     expect(response.headers.get("Access-Control-Max-Age")).toBe("600");
     expect(calls.access).toEqual([]);
