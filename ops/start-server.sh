@@ -55,4 +55,5 @@ YOUR_USER)
 	;;
 esac
 
-exec node --env-file="$env_file" --import tsx index.ts
+# instrument.ts starts Sentry before the server loads, when SENTRY_DSN is set.
+exec node --env-file="$env_file" --import tsx --import ./instrument.ts index.ts

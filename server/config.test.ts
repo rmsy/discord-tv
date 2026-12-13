@@ -74,6 +74,7 @@ test("every setting is read from the environment", () => {
     IDLE_GRACE_MS: "250",
     PORT: "9000",
     HOST: "0.0.0.0",
+    SENTRY_DSN: "https://public@o1.ingest.us.sentry.io/2",
   } satisfies Record<Setting, string>);
 
   expect(config).toMatchObject({
@@ -196,6 +197,18 @@ describe("a value that is wrong is named, with what it must be", () => {
     ["HOST", "127.0.0.1:8080", "must be an IPv4 or IPv6 address"],
     ["HOST", "[::1]", "must be an IPv4 or IPv6 address"],
     ["HOST", "256.0.0.1", "must be an IPv4 or IPv6 address"],
+    ["SENTRY_DSN", "https://sentry.io/2", "must be a Sentry DSN"],
+    ["SENTRY_DSN", "public@o1.ingest.sentry.io/2", "must be a Sentry DSN"],
+    [
+      "SENTRY_DSN",
+      "https://public@o1.ingest.sentry.io/discord-tv-server",
+      "must be a Sentry DSN",
+    ],
+    [
+      "SENTRY_DSN",
+      "https://public:secret@o1.ingest.sentry.io/2",
+      "must be a Sentry DSN",
+    ],
   ])("%s=%s", (name, value, what) => {
     expect(problems({ ...REQUIRED, [name]: value })).toEqual([
       `${name} ${what}, not ${JSON.stringify(value)}. It is ${SETTINGS[name]}.`,
