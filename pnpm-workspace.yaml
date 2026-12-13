@@ -11,3 +11,11 @@ catalog:
 allowBuilds:
   esbuild: true
   workerd: true
+  # Both run only at install time and add nothing the page uses (checked
+  # in firebase 13.5.0, issue 429). @firebase/util's would write a config
+  # from FIREBASE_WEBAPP_CONFIG into the package; the page passes its own.
+  # protobufjs's only warns about version ranges, and only Firestore and
+  # Crashlytics use protobufjs. Recheck both when firebase moves a major
+  # version, or before the site uses any Firebase product but Analytics.
+  "@firebase/util": false
+  protobufjs: false

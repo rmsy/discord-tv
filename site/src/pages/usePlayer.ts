@@ -21,6 +21,7 @@ import {
   type WatchResponse,
 } from "@discord-tv/shared";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { startAnalytics, track } from "../analytics";
 import {
   browserMemory,
   createHomeServerClient,
@@ -384,6 +385,11 @@ function createPlayer() {
     of: [ChannelNowNext[], string | null, string];
     find: LogoFinder;
   } | null = null;
+  /**
+   * The channel on screen, and since when it has been seen without a break,
+   * for Analytics. Null while nothing is on or the page is hidden.
+   */
+  let seen: { channel: ChannelNumber; since: Timestamp } | null = null;
   /** When each window of the guide was last asked for, until it is answered. */
   const guideAsked = new Map<string, Timestamp>();
   type Timer = ReturnType<typeof setTimeout> | undefined;
@@ -414,6 +420,10 @@ function createPlayer() {
       if (controls !== live.controls) update({ controls });
     },
     open(panel) {
+      if (panel !== live.open) {
+        if (panel === "guide") track("guide_opened");
+        if (panel === "drawer") track("channels_opened");
+      }
       update({
         open: panel,
         ...(panel === "drawer" && { drawerTab: tabToOpenOn(live.remembered) }),
@@ -428,8 +438,13 @@ function createPlayer() {
     },
     toggleFavorite(channel) {
       const { favorites } = live.remembered;
+      const removed = favorites.includes(channel);
+      track("favorite_changed", {
+        channel,
+        change: removed ? "removed" : "added",
+      });
       remember({
-        favorites: favorites.includes(channel)
+        favorites: removed
           ? favorites.filter((favorite) => favorite !== channel)
           : [...favorites, channel],
       });
@@ -442,6 +457,7 @@ function createPlayer() {
     setCaptionTrack: () => {},
     setAudioTrack: () => {},
     keepWatching() {
+      if (promptUp()) track("still_watching", { answer: "kept" });
       // Between heartbeats, while a stopped channel is asked for again, the
       // next heartbeat tells it.
       if (heartbeat) heartbeat.keepWatching();
@@ -449,7 +465,7 @@ function createPlayer() {
       // Put away at once. The answer brings the next two moments.
       update({ stillWatching: null });
     },
-    stop: leave,
+    stop: () => leave("stopped"),
     checkNow: () => void check(),
   };
   let snapshot: Player = snapshotOf();
@@ -476,10 +492,72 @@ function createPlayer() {
   }
 
   function update(change: Partial<Live>) {
+    const before = live;
     live = { ...live, ...change, now: Date.now() };
+    noteUsage(before);
     snapshot = snapshotOf();
     for (const listener of [...listeners]) listener();
     reloadWhenQuiet();
+  }
+
+  /**
+   * Counts in Analytics what changed on screen, however it came about, so
+   * that the browser's own controls count as the page's do: a channel coming
+   * on or going off, one that could not be had, the offline and private
+   * screens, and the sound coming on and the picture going full screen or
+   * into picture in picture.
+   */
+  function noteUsage(before: Live) {
+    if (live.access !== before.access) {
+      if (live.access === "offline") track("offline_shown");
+      if (live.access === "private") track("private_shown");
+    }
+    if (live.channel !== before.channel) {
+      countSeen();
+      if (live.channel !== null) {
+        track("channel_tuned", { channel: live.channel });
+        startSeeing();
+      }
+    }
+    const { failure } = live;
+    if (failure && failure !== before.failure) {
+      const { channel, error } = failure;
+      track("channel_unavailable", { channel, reason: error.error });
+    }
+    const { video: was } = before;
+    const { video: is } = live;
+    if (was && is) {
+      if (was.muted && !is.muted) track("unmuted");
+      if (!was.fullScreen && is.fullScreen) track("full_screen");
+      if (!was.pictureInPicture && is.pictureInPicture) {
+        track("picture_in_picture");
+      }
+    }
+  }
+
+  /** Starts counting the time the channel on screen is seen. */
+  function startSeeing() {
+    if (seen || live.channel === null) return;
+    if (document.visibilityState !== "visible") return;
+    seen = { channel: live.channel, since: Date.now() };
+  }
+
+  /**
+   * Counts the time the channel on screen was seen, as it goes off, or as
+   * the page is hidden or closed: a hidden page may never come back.
+   */
+  function countSeen() {
+    if (!seen) return;
+    const { channel, since } = seen;
+    seen = null;
+    const seconds = Math.round((Date.now() - since) / 1000);
+    if (seconds > 0) track("channel_left", { channel, seconds });
+  }
+
+  /** "Still watching?" is on screen. */
+  function promptUp() {
+    const { stillWatching } = live;
+    return stillWatching !== null && Date.now() >= stillWatching.asksAt;
   }
 
   /** Keeps a change in the browser (C3, C4) and on screen. */
@@ -535,6 +613,7 @@ function createPlayer() {
   }
 
   function end() {
+    countSeen();
     lifetime.abort();
     endSession();
     events?.close();
@@ -555,10 +634,13 @@ function createPlayer() {
   }
 
   function onPageHide() {
+    countSeen();
     if (session !== null) client?.leaveOnClose(session);
   }
 
   function onVisible() {
+    if (document.visibilityState === "visible") startSeeing();
+    else countSeen();
     // A tab in the background keeps poor time.
     if (document.visibilityState === "visible") tick();
   }
@@ -765,7 +847,7 @@ function createPlayer() {
     if (stillWatching && Date.now() >= stillWatching.asksAt) {
       // Unless it ran out before its tick came: the home server has let go,
       // so the pick starts afresh.
-      if (Date.now() >= stillWatching.stopsAt) leave();
+      if (Date.now() >= stillWatching.stopsAt) leave("unanswered");
       else actions.keepWatching();
     }
     if (channel === live.tuning) return;
@@ -936,8 +1018,12 @@ function createPlayer() {
     update({ ...NOTHING_ON, failure: { channel, error } });
   }
 
-  /** "Stop", or "Still watching?" went unanswered: nothing is on (T6). */
-  function leave() {
+  /**
+   * "Stop", or "Still watching?" went unanswered: nothing is on (T6). How
+   * the prompt was answered is counted, if it was up.
+   */
+  function leave(answer: "stopped" | "unanswered") {
+    if (promptUp()) track("still_watching", { answer });
     left = true;
     endSession();
     update({
@@ -982,7 +1068,7 @@ function createPlayer() {
     if (why === "lost" && heartbeat?.unreported()) keptWatching = true;
     heartbeat = null;
     session = null;
-    if (why === "idle") leave();
+    if (why === "idle") leave("unanswered");
     else restart(0);
   }
 
@@ -998,7 +1084,7 @@ function createPlayer() {
     if (live.access !== "granted" || channel === null || underWay()) return;
     // The server may have stopped it for idle, and the page cannot tell, so
     // it does not ask again (T6).
-    if (heartbeat?.inTheDark()) return leave();
+    if (heartbeat?.inTheDark()) return leave("unanswered");
 
     // A picture that played a good while had not stopped straight away.
     const steady =
@@ -1067,7 +1153,7 @@ function createPlayer() {
     update(change);
     const { now, stillWatching } = live;
     // Nobody answered. The home server lets go at this moment too.
-    if (stillWatching && now >= stillWatching.stopsAt) leave();
+    if (stillWatching && now >= stillWatching.stopsAt) leave("unanswered");
     if (now >= channelsStaleAt(live.channels, channelsAt)) {
       void refreshChannels();
     }
@@ -1106,5 +1192,15 @@ const unreachable = { ok: false, failure: { kind: "offline" } } as const;
 export function usePlayer(): Player {
   const [player] = useState(createPlayer);
   useEffect(() => player.start(), [player]);
-  return useSyncExternalStore(player.subscribe, player.get);
+  const snapshot = useSyncExternalStore(player.subscribe, player.get);
+  // Analytics loads Google's script, so it waits until tuning is over: the
+  // first picture is on, or the page has settled on a screen without one.
+  // By then the passcode is out of the address bar (`takePasscode`).
+  const { state } = snapshot;
+  const settled =
+    state !== null && !(state.access === "granted" && state.tuning !== null);
+  useEffect(() => {
+    if (settled) startAnalytics();
+  }, [settled]);
+  return snapshot;
 }

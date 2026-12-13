@@ -1,11 +1,18 @@
 import type { StreamTracks } from "@discord-tv/shared";
 import { scenes, streamTracks } from "@discord-tv/shared/fixtures";
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { track } from "../analytics";
 import type { PlayerActions, ScreenState } from "../player/PlayerScreen";
 import type { VideoEngine, VideoState } from "../video";
 import type { Player } from "./usePlayer";
 import { useTracks } from "./useTracks";
+
+vi.mock("../analytics", () => ({ track: vi.fn() }));
+
+afterEach(() => {
+  vi.mocked(track).mockClear();
+});
 
 // The hook between `usePlayer` and the screen, with the engine stood in for.
 // The stand-in keeps the caption track it is told, as the real one does, and
@@ -351,5 +358,43 @@ describe("useTracks", () => {
     page.set({});
 
     expect(page.result.actions).toBe(before.actions);
+  });
+
+  describe("counting in Analytics", () => {
+    const counted = () => vi.mocked(track).mock.calls;
+
+    it("counts captions turned on and off, not a change of track", () => {
+      const page = fakePage();
+      page.carries(threeCaptions);
+
+      page.choose("cc1");
+      page.choose("cc2");
+      page.choose(null);
+      page.choose(null);
+
+      expect(counted()).toEqual([
+        ["captions_changed", { captions: "on" }],
+        ["captions_changed", { captions: "off" }],
+      ]);
+    });
+
+    it("counts captions turned on in the browser's own player", () => {
+      const page = fakePage();
+      page.carries(threeCaptions);
+
+      page.set({ captionTrack: "cc2" });
+
+      expect(counted()).toEqual([["captions_changed", { captions: "on" }]]);
+    });
+
+    it("counts a switch of sound, not the sound already playing", () => {
+      const page = fakePage();
+      page.carries(streamTracks.several, "audio-1");
+
+      page.act(() => page.result.actions.setAudioTrack("audio-1"));
+      expect(counted()).toEqual([]);
+      page.act(() => page.result.actions.setAudioTrack("audio-3"));
+      expect(counted()).toEqual([["audio_track_changed"]]);
+    });
   });
 });
