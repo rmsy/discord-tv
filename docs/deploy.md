@@ -191,12 +191,12 @@ Write `NAME=value`, one to a line. Put a value in single quotes if it has a `#` 
 
 The site's settings are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
 
-| Setting           | What it is                                                                                                                                                                        |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CONTACT_NAME`    | Who the offline screen says to ask.                                                                                                                                               |
-| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`.                                                                                         |
-| `SENTRY_DSN`      | The `discord-tv-site` project's DSN in Sentry (install step 6), already filled in. Left empty, the page reports no errors anywhere.                                               |
-| `FIREBASE_*`      | The five values of the Firebase web app's config, empty until you fill them in (install step 6.4). With any of them empty, the page counts nothing and loads nothing from Google. |
+| Setting           | What it is                                                                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONTACT_NAME`    | Who the offline screen says to ask.                                                                                                                                                                       |
+| `HOME_SERVER_URL` | The home server's address as friends' browsers reach it: `https://tv-home.isaacmoore.me`.                                                                                                                 |
+| `SENTRY_DSN`      | The `discord-tv-site` project's DSN in Sentry (install step 6), already filled in. Left empty, the page reports no errors anywhere.                                                                       |
+| `FIREBASE_*`      | The five values of the Firebase web app's config (install step 6.4), already filled in for the `discord-tv-f39bb` project. With any of them empty, the page counts nothing and loads nothing from Google. |
 
 ## The outside port and the certificate
 

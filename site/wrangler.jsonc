@@ -30,14 +30,15 @@
         // by design, as every page carries it. Empty, nothing is reported.
         "SENTRY_DSN": "https://72dc4b0a30c6f9c64c2a74ad9dad8d47@o225140.ingest.us.sentry.io/4512591982034944",
         // The Firebase web app the page counts its use in with Google
-        // Analytics, from the Firebase console (docs/deploy.md). Public by
-        // design, as every page carries it. With any of them empty, the page
-        // starts no Analytics and sends Google nothing.
-        "FIREBASE_API_KEY": "",
-        "FIREBASE_AUTH_DOMAIN": "",
-        "FIREBASE_PROJECT_ID": "",
-        "FIREBASE_APP_ID": "",
-        "FIREBASE_MEASUREMENT_ID": "",
+        // Analytics: the discord-tv-f39bb project's web app, from the Firebase
+        // console (docs/deploy.md). Public by design, as every page carries
+        // it. With any of them empty, the page starts no Analytics and sends
+        // Google nothing.
+        "FIREBASE_API_KEY": "AIzaSyDe2zhQbhXoLWQQfqkMJZbKPCPOBBmPG3A",
+        "FIREBASE_AUTH_DOMAIN": "discord-tv-f39bb.firebaseapp.com",
+        "FIREBASE_PROJECT_ID": "discord-tv-f39bb",
+        "FIREBASE_APP_ID": "1:718884972853:web:c10e13fb63aaa018eb447c",
+        "FIREBASE_MEASUREMENT_ID": "G-GPE0FXRXHX",
       },
     },
   },
