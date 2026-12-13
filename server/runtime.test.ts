@@ -12,6 +12,7 @@ import {
 } from "./core";
 import { loadConfig } from "./config";
 import {
+  copyLogsTo,
   createRuntime,
   TICK_INTERVAL_MS,
   type Runtime,
@@ -514,5 +515,51 @@ describe("the log", () => {
       urls: ["/events?passcode=[redacted]"],
       path: "/nothing%3Fpasscode=[redacted]",
     });
+  });
+
+  test("gives a copy of each line, redacted the same way, until stopped", () => {
+    const copied: unknown[] = [];
+    const stop = copyLogsTo((...line) => copied.push(line));
+    try {
+      log.warn("careless", {
+        url: "/events?passcode=hunter2",
+        passcode: "hunter2",
+        error: new Error("failed"),
+      });
+      log.info("listening", { version: null });
+      stop();
+      log.error("after");
+    } finally {
+      stop();
+    }
+
+    expect(JSON.stringify(copied)).not.toContain("hunter2");
+    expect(copied).toEqual([
+      [
+        "warn",
+        "careless",
+        {
+          url: "/events?passcode=[redacted]",
+          passcode: "[redacted]",
+          error: expect.objectContaining({
+            name: "Error",
+            message: "failed",
+          }) as unknown,
+        },
+      ],
+      ["info", "listening", { version: null }],
+    ]);
+  });
+
+  test("still writes a line when its copy fails", () => {
+    const stop = copyLogsTo(() => {
+      throw new Error("monitoring is down");
+    });
+    try {
+      log.warn("still_here");
+    } finally {
+      stop();
+    }
+    expect(lines).toHaveLength(1);
   });
 });

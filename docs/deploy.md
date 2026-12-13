@@ -143,6 +143,18 @@ The Mac needs Node 22.12 or later, pnpm, ffmpeg and Caddy. They can be anywhere:
 
    A deploy that finds a secret missing fails and names it. Add it, then open the failed run in the Actions tab and choose "Re-run all jobs". If a deploy ran before you made `production`, GitHub made it, with neither limit nor secrets: set it up as above.
 
+7. **Sentry, for the home server's errors.** Optional: without it the server reports nothing, and runs as before.
+   1. In the `moore-media` organization on Sentry, the Node.js project `discord-tv-server` has the server's reports. Its Client Keys page shows its DSN.
+   2. Add it to the settings as `SENTRY_DSN=<the DSN>` ("Settings" below), then restart the server:
+
+      ```sh
+      sudo launchctl kickstart -k system/me.isaacmoore.discord-tv.server
+      ```
+
+      A DSN that is not right stops the server, and `server.log` says so.
+
+   3. The organization's settings from step 6.3 cover this project too.
+
 With FileVault on, "when the Mac starts" means once someone has unlocked the disk at the login screen.
 
 ## Settings
@@ -166,6 +178,7 @@ Write `NAME=value`, one to a line. Put a value in single quotes if it has a `#` 
 | `GUIDE_CACHE_DIR`   |        | `.cache/discord-tv/guide` in your home | The folder the guide is kept in.                                                                                             |
 | `IDLE_TIMEOUT_MS`   |        | `7200000` (2 hours)                    | How long nobody touches the page before "Still watching?", in milliseconds.                                                  |
 | `IDLE_GRACE_MS`     |        | `60000` (60 seconds)                   | How long "Still watching?" waits for an answer, in milliseconds.                                                             |
+| `SENTRY_DSN`        |        | nothing reported                       | Where the server reports its errors, traces and warnings: the `discord-tv-server` project's DSN in Sentry (install step 7).  |
 
 The site has three settings. They are not secret and live in the repo, in `site/wrangler.jsonc` under `env.production.vars`:
 

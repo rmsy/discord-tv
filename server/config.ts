@@ -1,5 +1,7 @@
 // Every setting of the home server. `loadConfig` is the only place the
-// environment is read, and later tickets add no keys.
+// environment is read, and later tickets add no keys. The one exception is
+// SENTRY_DSN, which `server/instrument.ts` reads before anything else loads;
+// `loadConfig` still checks it, so a wrong one is said plainly.
 import { isIP } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -53,8 +55,28 @@ export const SETTINGS = {
   IDLE_GRACE_MS: 'how long "Still watching?" waits, in milliseconds',
   PORT: "the port to listen on",
   HOST: "the address to listen on, such as 127.0.0.1",
+  SENTRY_DSN:
+    "where the server reports its errors: the DSN on the Client Keys page of the discord-tv-server project in Sentry",
 } as const;
 export type Setting = keyof typeof SETTINGS;
+
+/**
+ * True for a Sentry DSN, such as `https://<key>@o1.ingest.us.sentry.io/2`:
+ * an http or https address with a key as its user and the project's number
+ * at the end of its path.
+ */
+export function isSentryDsn(value: string): boolean {
+  const url = URL.parse(value);
+  return (
+    url !== null &&
+    /^https?:$/.test(url.protocol) &&
+    url.username !== "" &&
+    url.password === "" &&
+    !url.search &&
+    !url.hash &&
+    /\/\d+$/.test(url.pathname)
+  );
+}
 
 /** One line for every setting that is missing or wrong. */
 export class ConfigError extends Error {
@@ -181,6 +203,12 @@ export function loadConfig(
   const host = read("HOST") ?? "127.0.0.1";
   if (!isIP(host)) {
     problem("HOST", `must be an IPv4 or IPv6 address, not ${quoted("HOST")}`);
+  }
+
+  // Read by server/instrument.ts, which reports nothing when it is wrong.
+  const sentryDsn = read("SENTRY_DSN");
+  if (sentryDsn !== undefined && !isSentryDsn(sentryDsn)) {
+    problem("SENTRY_DSN", `must be a Sentry DSN, not ${quoted("SENTRY_DSN")}`);
   }
 
   const config: Config = {

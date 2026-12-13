@@ -74,7 +74,10 @@ export interface Logger {
   error: (event: string, fields?: LogFields) => void;
 }
 
-const REDACTED = "[redacted]";
+export type LogLevel = "info" | "warn" | "error";
+
+/** What a secret is replaced with. */
+export const REDACTED = "[redacted]";
 const SECRET_FIELD = new RegExp(
   `^(${PASSCODE_QUERY}|deviceauth|authorization)$`,
   "i",
@@ -85,6 +88,17 @@ const SECRET_IN_QUERY = new RegExp(
   "gi",
 );
 const SECRET_IN_HEADER = /\bBearer +\S+/gi;
+
+/** The text with every passcode, `DeviceAuth` and bearer token blanked. */
+export function redactText(text: string): string {
+  return text
+    .replace(SECRET_IN_QUERY, `$1$2${REDACTED}`)
+    .replace(SECRET_IN_HEADER, `Bearer ${REDACTED}`);
+}
+
+/** True for a field whose value is a secret whatever it holds. */
+export const isSecretField = (field: string): boolean =>
+  SECRET_FIELD.test(field);
 
 /**
  * A second guard behind the rule above, not the rule. A secret that still
@@ -99,12 +113,32 @@ function redact(field: string, value: unknown): unknown {
     const { code, errors } = value as { code?: unknown; errors?: unknown };
     return { name, message, code, stack, cause, errors };
   }
-  if (typeof value === "string") {
-    return value
-      .replace(SECRET_IN_QUERY, `$1$2${REDACTED}`)
-      .replace(SECRET_IN_HEADER, `Bearer ${REDACTED}`);
-  }
+  if (typeof value === "string") return redactText(value);
   return value;
+}
+
+/**
+ * Where a copy of each line goes besides its own output: the line's fields,
+ * already redacted, as they were written.
+ */
+export type LogCopy = (
+  level: LogLevel,
+  event: string,
+  fields: LogFields,
+) => void;
+
+let copy: LogCopy | null = null;
+
+/**
+ * Sends a copy of every line any logger writes from now on to `to` as well.
+ * Only monitoring calls it (`server/instrument.ts`). Call what it returns to
+ * stop.
+ */
+export function copyLogsTo(to: LogCopy): () => void {
+  copy = to;
+  return () => {
+    if (copy === to) copy = null;
+  };
 }
 
 /** Without `write`, lines go to standard output. */
@@ -115,7 +149,7 @@ export function createLogger(options: {
   const { clock } = options;
   const write = options.write ?? ((line) => process.stdout.write(`${line}\n`));
   const at =
-    (level: "info" | "warn" | "error") =>
+    (level: LogLevel) =>
     (event: string, fields?: LogFields): void => {
       const time = new Date(clock.now()).toISOString();
       let line: string;
@@ -126,6 +160,17 @@ export function createLogger(options: {
         line = JSON.stringify({ time, level, event, unloggable: true });
       }
       write(line);
+      if (!copy) return;
+      try {
+        // What was written, so the copy is redacted the same way.
+        const written = JSON.parse(line) as LogFields;
+        delete written.time;
+        delete written.level;
+        delete written.event;
+        copy(level, event, written);
+      } catch {
+        // Monitoring that fails must not keep the server from logging.
+      }
     };
   return { info: at("info"), warn: at("warn"), error: at("error") };
 }

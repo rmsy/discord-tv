@@ -27,6 +27,7 @@ friend's browser ── page, /config ──▶ Cloudflare Worker (tv.isaacmoore
 shared/              API types and zod schemas used by site and server (frozen after ticket 6)
   fixtures/          one fixture per design scene and per state the design does not draw
 server/
+  instrument.ts      starts Sentry before everything else, when SENTRY_DSN is set (issue 414)
   index.ts           starts everything
   config.ts          every setting, read from the environment and validated
   runtime.ts         the clock, the log, the state container, the event bus and the clock tick
@@ -145,10 +146,20 @@ An address or a method the contract does not have is answered `bad_request`. A r
 
 ### Settings
 
-`loadConfig` in `server/config.ts` is the only place the environment is read. It names every setting it finds missing or wrong at once, in a `ConfigError`, and `pnpm start` prints that in plain words. `SETTINGS` there lists them all, and `docs/deploy.md` (ticket 37) lists them for Isaac. Two are not in the ticket plan:
+`loadConfig` in `server/config.ts` is the only place the environment is read, except for `SENTRY_DSN`, which `server/instrument.ts` reads first ("Monitoring" below). It names every setting it finds missing or wrong at once, in a `ConfigError`, and `pnpm start` prints that in plain words. `SETTINGS` there lists them all, and `docs/deploy.md` (ticket 37) lists them for Isaac. Two are not in the ticket plan:
 
 - `HOST`: the address to listen on. `127.0.0.1` unless set, which is where Caddy reaches it. It must be an IPv4 or IPv6 address, not a name such as `localhost`, and `loadConfig` names a wrong one with the other wrong settings. An address that is not this Mac's still fails only when the server tries to listen.
 - `DEVICE_STREAM_URL`: where the device's streams are. Port 5004 of the device unless set. The fake device's streams are on another port, so tests set it.
+
+### Monitoring
+
+The home server reports its errors, traces and some log lines to Sentry, project `discord-tv-server` in the `moore-media` organization (issue 414). `server/instrument.ts` holds all of it.
+
+- **Started first.** Node loads `instrument.ts` with `--import`, after `tsx` and before `index.ts`, so that Sentry wraps Hono, Node's HTTP server and `fetch` before the server loads them: `pnpm start` and `ops/start-server.sh` both do. Only with `SENTRY_DSN` set and right does it call `Sentry.init`. Tests, CI, the end to end tests and the dev Mac have none, so nothing is sent. `loadConfig` names a wrong one, and the server stops as for any wrong setting. Imported by a test (`VITEST` set), it starts nothing.
+- **Errors.** Sentry's Hono integration reports an error a route throws, before `onError` answers it `server_error`, and Sentry's defaults report a crash. An error answered with a 3xx or 4xx, such as a wrong passcode, is not reported. The release is the commit `readVersion` reads, the same as `Home-Server-Version`; the environment is `production`; the server's name is `home-server`, not the Mac's.
+- **Traces.** `sampleTrace` starts a trace only for a request from a page, and follows the page's own trace when it sent one: none for `/hls/…`, `/logos/…` and `/events`, one heartbeat in ten, every other request. The server's own work, such as reading the device's status every two seconds, starts none: since SDK 11 a `fetch` made outside a request would start a trace of its own, and the status reads alone would fill the free plan.
+- **Logs.** `copyLogsTo` in `server/runtime.ts` gives monitoring a copy of each line any logger writes, redacted the same way. Every `warn` and `error` goes to Sentry's logs, and of the `info` lines only `listening`, `transcode_started`, `transcode_stopped` and `guide_downloaded`.
+- **What stays.** `dataCollection` keeps no IP address, browser, header, cookie, body or a function's variables, and blanks `passcode` in a query (Sentry's own list blanks `DeviceAuth`, which has "auth" in it). `beforeSend`, `beforeBreadcrumb`, `beforeSendSpan` and `beforeSendLog` blank the passcode, `DeviceAuth` and bearer tokens in everything else that goes, with the log's own `redactText`, and drop what still names a viewer. `instrument.test.ts` runs a small app behind it in a process of its own, with a stand-in for Sentry, and checks what arrives.
 
 ## One channel, one tuner, one transcode
 

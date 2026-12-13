@@ -72,6 +72,14 @@ The logs are in `~/Library/Logs/discord-tv/`.
 | `rotate.log`      | A line for each time a log could not be rotated. Empty when all is well.                    |
 | `update.log`      | The updater: a line for each check every 5 minutes, and what each update did.               |
 
+With `SENTRY_DSN` set (install step 7 in `docs/deploy.md`), the home server also reports to Sentry, project `discord-tv-server` in the `moore-media` organization, which you can read from anywhere:
+
+- **Issues**: an error a request ran into, and a crash, each with the commit it ran (its release).
+- **Logs**: every warning and error line of `server.log`, and its `listening`, `transcode_started`, `transcode_stopped` and `guide_downloaded` lines. Search them by event, such as `transcode_failed`.
+- **Traces**: what each request a page made did and how long it took, with the server's requests to the HDHomeRun inside it. Not the picture's playlists and segments, logos or the event stream, and one heartbeat in ten.
+
+No passcode, `DeviceAuth`, friend's address, browser or header goes there.
+
 `server.log` and `caddy-start.log` once an hour, and `update.log` at each check, are set aside and compressed if they are over 10 MiB, and five old ones are kept: `server.log.1.gz` is the newest. Caddy does the same for `caddy.log` by itself. Read an old one with `gzip -dc`. "What the server's log says" below lists the events that matter when something is wrong.
 
 ## When a friend says it is down
@@ -105,7 +113,7 @@ Start with what their screen says. Each message points at a different part.
    tail -n 20 ~/Library/Logs/discord-tv/server.log
    ```
 
-   `state = running` and a recent `listening` line in the log mean it started. A log that ends in `start_failed`, or names a setting, says what stopped it. "If it does not start" in `docs/deploy.md` goes through the usual causes.
+   `state = running` and a recent `listening` line in the log mean it started. Away from the Mac, Sentry's `discord-tv-server` logs show the same `listening` line, and its issues any error ("The logs" above). A log that ends in `start_failed`, or names a setting, says what stopped it. "If it does not start" in `docs/deploy.md` goes through the usual causes.
 
 4. **Can the outside reach it?** On your phone with Wi-Fi off, open the friend's link. If that plays, the path from outside works and the problem is at their end. If it shows the offline screen, check in this order: `caddy.log` for a certificate that failed to renew, Caddy's service (as in 3, with `caddy`), the router's port forward, and the DNS record for `tv-home.isaacmoore.me`. A computer on the home Wi-Fi may not reach the Mac by its outside address at all, so test from mobile data.
 
