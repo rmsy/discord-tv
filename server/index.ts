@@ -120,7 +120,19 @@ async function main(): Promise<void> {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.once(signal, () => {
         log.info("stopping", { signal });
-        void server.stop().then(() => process.exit());
+        void server
+          .stop()
+          .then(async () => {
+            // Only `instrument.ts` starts Sentry, and only with a DSN. Under
+            // `pnpm start` it is already loaded; without a DSN, as in tests,
+            // nothing waits. At most 4 seconds, well inside the 20 that
+            // launchd and the updater give.
+            if (!process.env.SENTRY_DSN) return;
+            const { flushMonitoring } = await import("./instrument");
+            await flushMonitoring(2_000);
+          })
+          .catch((error: unknown) => log.error("stop_failed", { error }))
+          .then(() => process.exit());
       });
     }
   } catch (error) {

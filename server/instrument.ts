@@ -242,5 +242,17 @@ export async function startMonitoring(
   return true;
 }
 
+/**
+ * Sends Sentry what it still holds: the log lines it sends every 5 seconds
+ * and the spans it sends in batches. Sentry would send them itself as Node
+ * runs out of work, but not when the server ends with `process.exit()`, as
+ * it does once it has stopped (issue 420). It waits up to `timeoutMs` for
+ * Sentry to finish what it is doing, then up to `timeoutMs` again to send.
+ * Resolves at once when Sentry was not started, and never rejects.
+ */
+export async function flushMonitoring(timeoutMs: number): Promise<void> {
+  await Sentry.flush(timeoutMs);
+}
+
 // Tests import this file too. They have no SENTRY_DSN, so nothing starts.
 await startMonitoring(process.env);
