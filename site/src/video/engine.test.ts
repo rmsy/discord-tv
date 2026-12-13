@@ -1285,6 +1285,7 @@ test("sync is asked each time the video reports its position, with the server's 
     bufferedAheadMs: 4500,
     reachableAheadMs: 5250,
     standingStill: false,
+    starting: false,
     playbackRate: 1,
     speedCost: UNTIMED,
     jumpCost: UNTIMED_JUMP,
@@ -1369,6 +1370,23 @@ test("a change of speed made while the picture stands still is not timed", () =>
   tell(engine.video, "timeupdate");
   tell(engine.video, "timeupdate");
   expect(vi.mocked(sync).mock.lastCall?.[0].speedCost).toEqual(UNTIMED);
+});
+
+test("sync is told the picture starts as well, from a pause until it plays", () => {
+  // Safari pauses a muted picture on a page out of sight, and has started
+  // it again by the time the page is back, before it has played.
+  const { engine, hls } = playing();
+  setVideo(engine.video, {});
+  hls.playingDate = new Date(SOURCE.serverTime - 53_000);
+  const asked = () => vi.mocked(sync).mock.lastCall?.[0];
+  tell(engine.video, "pause");
+  setPaused(engine.video, false);
+  tell(document, "visibilitychange");
+  expect(asked()?.starting).toBe(true);
+
+  tell(engine.video, "playing");
+  tell(engine.video, "timeupdate");
+  expect(asked()?.starting).toBe(false);
 });
 
 test("a picture sync moved as it stood still is left to wait where it was put", () => {
@@ -1582,13 +1600,13 @@ function costOfAJump(meanwhile: (started: Playing) => void = () => {}) {
 
 test("sync is told what a jump cost the picture", () => {
   const { engine, hls, told } = costOfAJump();
-  expect(told).toEqual({ costMs: 600, timing: null });
+  expect(told).toEqual({ ...UNTIMED_JUMP, playingMs: 600 });
 
   // The browser is the same one for the next stream.
   engine.load(SOURCE);
   latestHls().playingDate = hls.playingDate;
   tell(engine.video, "timeupdate");
-  expect(vi.mocked(sync).mock.lastCall?.[0].jumpCost.costMs).toBe(600);
+  expect(vi.mocked(sync).mock.lastCall?.[0].jumpCost.playingMs).toBe(600);
 });
 
 test("sync is told of a jump being timed, so that it leaves the picture alone", () => {
@@ -1598,12 +1616,13 @@ test("sync is told of a jump being timed, so that it leaves the picture alone", 
     serverNow: SOURCE.serverTime,
     landedAt: SOURCE.serverTime - 8000,
     counts: true,
+    starting: false,
   });
 });
 
 test("waiting for the stream where a jump landed is part of what it cost", () => {
   const { told } = costOfAJump(({ engine }) => tell(engine.video, "waiting"));
-  expect(told).toEqual({ costMs: 600, timing: null });
+  expect(told).toEqual({ ...UNTIMED_JUMP, playingMs: 600 });
 });
 
 test.each<[string, (started: Playing) => void]>([
@@ -1632,7 +1651,7 @@ test("a heartbeat's answer does not give up the timing of a jump, or change it",
       { sentAt: Date.now(), receivedAt: Date.now() },
     ),
   );
-  expect(told).toEqual({ costMs: 600, timing: null });
+  expect(told).toEqual({ ...UNTIMED_JUMP, playingMs: 600 });
 });
 
 test("a jump made while the picture is paused is not timed", () => {

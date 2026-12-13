@@ -28,6 +28,7 @@ const input = (behindMs: number, rest: Partial<SyncInput> = {}): SyncInput => ({
   bufferedAheadMs: 6000 + Math.max(behindMs, 0),
   reachableAheadMs: TARGET - 1000 + behindMs,
   standingStill: false,
+  starting: false,
   playbackRate: 1,
   speedCost: UNTIMED,
   jumpCost: UNTIMED_JUMP,
@@ -501,7 +502,10 @@ test("a timing is given up when something else moved or held the picture", () =>
 // ---------------------------------------------------------------------------
 
 /** A browser where jumps have been timed at this much. */
-const jumping = (costMs: number | null): JumpCost => ({ costMs, timing: null });
+const jumping = (
+  playingMs: number | null,
+  startingMs: number | null = null,
+): JumpCost => ({ playingMs, startingMs, timing: null });
 
 test("a jump goes past the target by what the last ones cost", () => {
   const jumpCost = jumping(400);
@@ -530,6 +534,30 @@ test("until a jump has been timed, it goes past the target by what a change of s
   expect(sync(input(3000)).jumpMs).toBe(3000);
 });
 
+test("a jump that starts a paused picture as well goes past the target by a start more", () => {
+  // Measured in Safari on a Mac: the jump held the picture 0.3 s, and the
+  // start after the pause 0.26 s more.
+  const starting = true;
+  expect(sync(input(3000, { starting, speedCost: costing(270) })).jumpMs).toBe(
+    3540,
+  );
+  // A jump of a playing picture timed, and a start guessed from a change of
+  // speed.
+  expect(
+    sync(
+      input(3000, {
+        starting,
+        speedCost: costing(270),
+        jumpCost: jumping(300),
+      }),
+    ).jumpMs,
+  ).toBe(3570);
+  // Once one has been timed, that is what it costs.
+  const jumpCost = jumping(300, 560);
+  expect(sync(input(3000, { starting, jumpCost })).jumpMs).toBe(3560);
+  expect(sync(input(3000, { jumpCost })).jumpMs).toBe(3300);
+});
+
 test("a jump goes past the target no further than the stream reaches", () => {
   const jumpCost = jumping(400);
   expect(sync(waiting(1900, { jumpCost, reachableAheadMs: 2000 })).jumpMs).toBe(
@@ -544,8 +572,13 @@ test("nothing moves the picture while a jump is timed", () => {
   // It landed ahead by what the jump was reckoned to cost, and stands still
   // there, or has only just moved on.
   const jumpCost: JumpCost = {
-    costMs: 600,
-    timing: { serverNow: NOW, landedAt: NOW - TARGET + 600, counts: true },
+    ...jumping(600),
+    timing: {
+      serverNow: NOW,
+      landedAt: NOW - TARGET + 600,
+      counts: true,
+      starting: false,
+    },
   };
   for (const behindMs of [-600, -300, 300, 1900, 5000, 30_000]) {
     expect(sync(input(behindMs, { jumpCost }))).toEqual(STEADY);
@@ -590,8 +623,13 @@ const timedAfter = (
 test("a jump is timed once the picture moves on from where it landed", () => {
   const made = jumped();
   expect(made.jumpCost).toEqual({
-    costMs: 400,
-    timing: { serverNow: NOW, landedAt: made.landedAt, counts: true },
+    ...jumping(400),
+    timing: {
+      serverNow: NOW,
+      landedAt: made.landedAt,
+      counts: true,
+      starting: false,
+    },
   });
 
   // Not while it stands still, however long that is so far.
@@ -605,6 +643,12 @@ test("a jump is timed once the picture moves on from where it landed", () => {
   expect(timedAfter(made, 1250, 1000)).toEqual(jumping(700));
   // The first one timed is taken as it is.
   expect(timedAfter(jumped(null), 1000, 300)).toEqual(jumping(300));
+});
+
+test("a jump that started the picture as well is timed apart from one that did not", () => {
+  const made = jumped(400, { starting: true });
+  expect(made.jumpCost.timing?.starting).toBe(true);
+  expect(timedAfter(made, 1000, 560)).toEqual(jumping(400, 560));
 });
 
 test("a picture that moved on at once from where it jumped to cost nothing", () => {
@@ -634,6 +678,7 @@ test("a new jump is timed from where it is made", () => {
     serverNow: NOW + 500,
     landedAt: made.landedAt + 700,
     counts: true,
+    starting: false,
   });
 });
 
@@ -707,7 +752,8 @@ const EDGE_BEHIND_MS = 1000;
  * that reports a seek at each change as well, so that none can be timed.
  * `givesBack` is what the browser says the speed is, asked the speed set and
  * how many times the video has reported since. `jumpHoldMs` is how long the
- * picture stands still at each jump before it moves on from where it landed.
+ * picture stands still at each jump before it moves on from where it landed,
+ * and `startHoldMs` how much longer when the jump starts it as well.
  */
 function viewer(
   startDelayMs: number,
@@ -716,6 +762,7 @@ function viewer(
   givesBack: (playbackRate: number, reportsSince: number) => number = (set) =>
     set,
   jumpHoldMs = 0,
+  startHoldMs = 0,
 ) {
   let speedCost = UNTIMED;
   let jumpCost: JumpCost = UNTIMED_JUMP;
@@ -754,6 +801,7 @@ function viewer(
   /** As the engine does: sync, then the timing of what sync answered. */
   function ask(
     what: Pick<SyncInput, "reachableAheadMs" | "standingStill">,
+    starting = false,
   ): void {
     const reported = givesBack(playbackRate, reportsSinceChange);
     reportsSinceChange += 1;
@@ -762,6 +810,7 @@ function viewer(
       targetDelayMs: TARGET,
       playingAt,
       bufferedAheadMs: loadedTo - playingAt,
+      starting,
       playbackRate: reported,
       speedCost,
       jumpCost,
@@ -786,20 +835,20 @@ function viewer(
     if (step.jumpMs !== null) {
       jumps.push(step.jumpMs);
       playingAt += step.jumpMs;
-      heldUntil = now + jumpHoldMs;
+      heldUntil = now + jumpHoldMs + (starting ? startHoldMs : 0);
     }
   }
 
   /**
-   * As Safari pauses a muted picture on a page out of sight, and the engine
-   * starts it again once the page is back: the stream loads on meanwhile,
-   * and the engine asks sync as the page comes back.
+   * As Safari pauses a muted picture on a page out of sight, and starts it
+   * again once the page is back: the stream loads on meanwhile, and the
+   * engine asks sync as the page comes back, before the picture has played.
    */
   function awayFor(ms: number): void {
     now += ms;
     loadedTo = now - EDGE_BEHIND_MS;
     interrupted = true;
-    ask({ reachableAheadMs: loadedTo - playingAt, standingStill: false });
+    ask({ reachableAheadMs: loadedTo - playingAt, standingStill: false }, true);
   }
 
   /**
@@ -1022,23 +1071,23 @@ test("a page held still for a minute is back on target as soon as the stream is"
 });
 
 test("a muted Safari page back from a hidden tab is on target within two seconds", () => {
-  // Issue 405: Safari pauses a muted picture on a page out of sight. Back on
-  // the page 45 s later, the picture jumped to the target and stood still
-  // there as it was moved and started again, then a change of speed cost it
-  // as much again: up to 0.6 s late, which speed took 19 s to make up. A
-  // change of speed costs it 270 ms, and a jump is taken to cost 340: the
-  // picture stands still 170 ms at a change, and here there are two.
-  const safari = viewer(TARGET - 4000, () => 270, false, undefined, 340);
+  // Issue 405, as measured in Safari 27.2 on a Mac: Safari pauses a muted
+  // picture on a page out of sight. Back on the page 45 s later, a jump to
+  // the target stood still 0.3 s while it was made and 0.26 s more for the
+  // start, and a change of speed then set it back further: up to 0.76 s
+  // late. A change of speed costs it about 270 ms.
+  const safari = viewer(TARGET - 4000, () => 270, false, undefined, 300, 260);
   safari.play(60_000);
   expect(safari.offMs()).toBeLessThanOrEqual(200);
 
   const behindMs = safari.delayMs() - TARGET + 45_000;
   safari.awayFor(45_000);
-  // The first jump goes past the target by what a change of speed costs.
-  expect(safari.jumps).toEqual([behindMs + 270]);
+  // The first jump goes past the target by what a change of speed costs,
+  // once for the jump and once for the start.
+  expect(safari.jumps).toEqual([behindMs + 540]);
   safari.play(2000);
   expect(safari.offMs()).toBeLessThanOrEqual(100);
-  expect(safari.jumpCost()).toEqual({ costMs: 340, timing: null });
+  expect(safari.jumpCost()).toEqual(jumping(null, 560));
   safari.play(30_000);
   expect(safari.offMs()).toBeLessThanOrEqual(200);
 
@@ -1058,7 +1107,7 @@ test("a browser where a jump is free lands on the target", () => {
   free.awayFor(45_000);
   free.play(2000);
   expect(free.offMs()).toBeLessThanOrEqual(100);
-  expect(free.jumpCost()).toEqual({ costMs: 0, timing: null });
+  expect(free.jumpCost()).toEqual(jumping(null, 0));
 });
 
 test("a picture waiting for the stream when the playlist comes is moved to the target once", () => {
@@ -1107,6 +1156,7 @@ test("a home server that only just keeps up is not hurried into a wait", () => {
         bufferedAheadMs: loadedTo - playingAt,
         reachableAheadMs: loadedTo - playingAt,
         standingStill: false,
+        starting: false,
         playbackRate: 1,
         speedCost: UNTIMED,
         jumpCost: UNTIMED_JUMP,

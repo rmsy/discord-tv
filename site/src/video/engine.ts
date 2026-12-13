@@ -754,6 +754,8 @@ export function createVideoEngine({
       bufferedAheadMs: (hls.mainForwardBufferInfo?.len ?? 0) * 1000,
       reachableAheadMs: reachableAheadMs(),
       standingStill: still && !jumpedWhileStill,
+      // Safari has started it again by then, but it has not played yet.
+      starting: state.get().playback === "paused",
       playbackRate: video.playbackRate,
       speedCost,
       jumpCost,
