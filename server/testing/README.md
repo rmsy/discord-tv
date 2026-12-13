@@ -169,6 +169,35 @@ const { log, lines, entries } = captureLog(clock);
 
 `log` is the `Logger` to hand to the code under test, `lines` the lines as written and `entries()` the same lines read back as objects. Nothing is printed.
 
+### The server as its own process
+
+A test of what only `pnpm start` does, such as reading its settings from the environment, stopping on a signal or loading `instrument.ts`, runs `index.ts` as a process of its own with `startHomeServer()` in `home-server.ts`. It is slower than `startTestServer` and has no fake clock, so use it only for those.
+
+```ts
+import { startHomeServer } from "../testing/home-server";
+
+const server = await startHomeServer({
+  fake,
+  instrument: true,
+  env: { SENTRY_DSN: sink.dsn },
+  waitFor: ["guide_download_failed"],
+});
+onTestFinished(() => server.stop());
+```
+
+It takes the same test settings as `startTestServer`, from `testSettings()` in `harness.ts`, given as the environment, on a fake device the test started, and resolves once the server has logged `listening` and every event in `waitFor`. `env` replaces any setting by its name in the environment. Nothing else of the test's environment reaches it but `PATH`. It rejects, with what the server said and nothing left running, if the server stops first or takes over 20 seconds, and tries once more on another port if the one it picked was taken in the meantime.
+
+| On the process | What it is                                                                         |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `listening`    | Its `listening` line, read back                                                    |
+| `url`          | Where it listens, from that line                                                   |
+| `entries`      | Every line it has logged so far, read back as it comes so the pipe never fills     |
+| `said()`       | What it has written to stderr                                                      |
+| `exited`       | Its exit code once it stops                                                        |
+| `stop(signal)` | Sends `SIGTERM`, or `signal`, unless it has stopped, waits, and deletes its folder |
+
+`spawnHomeServer(env, { instrument })` starts it with those settings and no others, and leaves its output to the test, for a start that is meant to fail.
+
 ## From another process
 
 The end to end tests cannot import server code, so they run the fake as a process:

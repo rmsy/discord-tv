@@ -26,6 +26,25 @@ import { startFakeDevice, type FakeDevice } from "./fake-device";
 /** Spelled so that a mistake in how it is encoded or logged shows. */
 export const TEST_PASSCODE = "let me in & watch? 100%";
 
+/**
+ * The test settings, by their names in the environment: the fake's three
+ * addresses, the x264 encoder, the HLS files and the guide cache in `folder`,
+ * `http://site.test` as the site's origin and `TEST_PASSCODE`.
+ */
+export const testSettings = (
+  fake: FakeDevice,
+  folder: string,
+): Record<string, string> => ({
+  PASSCODE: TEST_PASSCODE,
+  DEVICE_URL: fake.url,
+  DEVICE_STREAM_URL: fake.streamUrl,
+  GUIDE_URL: fake.guideUrl,
+  SITE_ORIGIN: "http://site.test",
+  ENCODER: "x264",
+  HLS_DIR: join(folder, "hls"),
+  GUIDE_CACHE_DIR: join(folder, "guide"),
+});
+
 export interface TestServer extends RunningServer {
   fake: FakeDevice;
   clock: FakeClock;
@@ -59,16 +78,7 @@ export async function startTestServer(
   const fake = await startFakeDevice();
   const folder = await mkdtemp(join(tmpdir(), "discord-tv-test-"));
   const config: Config = {
-    ...loadConfig({
-      PASSCODE: TEST_PASSCODE,
-      DEVICE_URL: fake.url,
-      DEVICE_STREAM_URL: fake.streamUrl,
-      GUIDE_URL: fake.guideUrl,
-      SITE_ORIGIN: "http://site.test",
-      ENCODER: "x264",
-      HLS_DIR: join(folder, "hls"),
-      GUIDE_CACHE_DIR: join(folder, "guide"),
-    }),
+    ...loadConfig(testSettings(fake, folder)),
     port: 0,
     ...options.config,
   };

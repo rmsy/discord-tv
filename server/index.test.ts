@@ -1,11 +1,6 @@
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { createServer, type AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { createInterface } from "node:readline";
+import { dirname } from "node:path";
 import { text } from "node:stream/consumers";
 import {
   errorStatus,
@@ -29,6 +24,7 @@ import {
   TEST_PASSCODE,
   type TestServer,
 } from "./testing/harness";
+import { spawnHomeServer, startHomeServer } from "./testing/home-server";
 import { readVersion } from "./version";
 
 // What stays true whatever the tickets after this one put behind the routes:
@@ -191,18 +187,9 @@ describe("starting and stopping", () => {
 });
 
 describe("pnpm start", () => {
-  /** Starts the entry point as its own process, as `pnpm start` does. */
-  function start(env: Record<string, string>) {
-    return spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-      cwd: import.meta.dirname,
-      env: { PATH: process.env.PATH, ...env },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  }
-
   /** Runs it to the end. */
   async function run(env: Record<string, string>) {
-    const child = start(env);
+    const child = spawnHomeServer(env);
     const [stdout, stderr, [code]] = await Promise.all([
       text(child.stdout),
       text(child.stderr),
@@ -225,56 +212,17 @@ describe("pnpm start", () => {
   }, 30_000);
 
   test("says which commit it runs, in its log and on every answer", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "discord-tv-start-"));
-    onTestFinished(() => rm(folder, { recursive: true, force: true }));
-    const child = start({
-      PASSCODE: TEST_PASSCODE,
-      DEVICE_URL: server.fake.url,
-      DEVICE_STREAM_URL: server.fake.streamUrl,
-      GUIDE_URL: server.fake.guideUrl,
-      SITE_ORIGIN: server.config.siteOrigin,
-      ENCODER: "x264",
-      HLS_DIR: join(folder, "hls"),
-      GUIDE_CACHE_DIR: join(folder, "guide"),
-      HOST: "127.0.0.1",
-      PORT: String(await freePort()),
-    });
-    const closed = once(child, "close");
-    onTestFinished(async () => {
-      child.kill("SIGTERM");
-      await closed;
-    });
+    const started = await startHomeServer({ fake: server.fake });
+    onTestFinished(() => started.stop());
 
-    const said: string[] = [];
-    child.stderr.on("data", (chunk: Buffer) => said.push(chunk.toString()));
-    let listening: Record<string, unknown> | undefined;
-    for await (const line of createInterface({ input: child.stdout })) {
-      if (line.includes('"event":"listening"')) {
-        listening = JSON.parse(line) as Record<string, unknown>;
-        break;
-      }
-    }
-    if (listening === undefined) {
-      throw new Error(`It stopped before listening:\n${said.join("")}`);
-    }
     // `version.test.ts` checks this is the commit checked out.
     const head = await readVersion();
     expect(head).not.toBeNull();
-    expect(listening).toMatchObject({ version: head });
+    expect(started.listening).toMatchObject({ version: head });
 
     // Without the passcode, as anyone checking from outside would ask.
-    const response = await fetch(`${String(listening.url)}${UNKNOWN}`);
+    const response = await fetch(`${started.url}${UNKNOWN}`);
     expect(response.status).toBe(errorStatus.unauthorized);
     expect(response.headers.get("Home-Server-Version")).toBe(head);
   }, 60_000);
 });
-
-/** A port nothing listens on, for a server started as its own process. */
-async function freePort(): Promise<number> {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
-  probe.close();
-  await once(probe, "close");
-  return port;
-}
