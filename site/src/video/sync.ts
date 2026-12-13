@@ -30,6 +30,8 @@ export interface SyncInput {
   playbackRate: number;
   /** What `timeSpeedChange` last answered, or `UNTIMED` before it has. */
   speedCost: SpeedCost;
+  /** What `timeJump` last answered, or `UNTIMED_JUMP` before it has. */
+  jumpCost: JumpCost;
 }
 
 /** What the engine then does to the picture. */
@@ -65,6 +67,33 @@ export interface SpeedCost {
 }
 
 export const UNTIMED: SpeedCost = { awayMs: null, backMs: null, timing: null };
+
+/**
+ * What is known of what a jump costs the picture in this browser: how far
+ * behind where it landed it is by the time it moves on from there. Safari
+ * holds the picture still for a moment at a jump, and at the start that
+ * follows a pause, and the stream may have to load where it lands. In
+ * Chromium, with the stream loaded there, it is next to nothing.
+ */
+export interface JumpCost {
+  /** Null until a jump has been timed. */
+  costMs: number | null;
+  /**
+   * The jump being timed: the moment it was made, where it landed, and
+   * whether what the picture loses until it moves on counts as the jump's
+   * cost. It does not where the stream was not loaded there, as the picture
+   * waits for it as long as the line takes, and not the browser: the next
+   * jump may land where it is loaded. Nor where the picture is paused, and
+   * waits for whoever starts it. Sync is held all the same.
+   */
+  timing: {
+    serverNow: Timestamp;
+    landedAt: Timestamp;
+    counts: boolean;
+  } | null;
+}
+
+export const UNTIMED_JUMP: JumpCost = { costMs: null, timing: null };
 
 /** Closer to the target than this, a correction stops. */
 const ON_TARGET_MS = 25;
@@ -152,6 +181,14 @@ const MOST_COST_MS = 500;
  */
 const NOT_FREE_MS = 40;
 
+/**
+ * A jump that set the picture back further than this is not timed, and
+ * nothing more waits for it: something other than the jump held the
+ * picture. In Safari a jump and the start after a pause cost about a third
+ * of a second.
+ */
+const MOST_JUMP_COST_MS = 1000;
+
 const STEADY: SyncStep = { playbackRate: 1, jumpMs: null };
 
 /**
@@ -196,6 +233,14 @@ export function sameSpeed(a: number, b: number): boolean {
  * Nothing is decided in the second after a change, while it is timed, and
  * a correction that started on the larger change does not ease off on the
  * way, so that it costs two changes and not three.
+ *
+ * A jump costs the picture a moment too: in Safari it stands still while it
+ * is moved, and while it starts again after a pause, and it may wait for the
+ * stream where it lands. So a jump goes past the target by what the last
+ * ones cost (`JumpCost`), and nothing is decided until the picture moves on
+ * from there. Without that, a muted Safari page back from a hidden tab
+ * landed on the target and was then 0.6 s late, which speed took most of 20
+ * seconds to make up (issue 405).
  */
 export function sync({
   serverNow,
@@ -206,7 +251,13 @@ export function sync({
   standingStill,
   playbackRate,
   speedCost,
+  jumpCost,
 }: SyncInput): SyncStep {
+  // Nothing moves the picture while a jump is timed. It landed ahead of the
+  // target by what the jump was reckoned to cost, and may not have moved on
+  // since: left alone, it comes to the target as it starts.
+  if (jumpCost.timing) return { playbackRate, jumpMs: null };
+
   const behindMs = serverNow - playingAt - targetDelayMs;
   const offMs = Math.abs(behindMs);
   // Until one kind of change has been timed, the other is the best guess.
@@ -217,11 +268,17 @@ export function sync({
     MOST_LEFT_ALONE_MS,
   );
 
-  const jump: SyncStep = { playbackRate: 1, jumpMs: behindMs };
+  // A jump lands where the target will be once the picture moves on from
+  // there (issue 405). Until a jump has been timed, a browser that holds the
+  // picture still at a change of speed is taken to hold it as long at a
+  // jump: Safari does both.
+  const jumpAheadMs = jumpCost.costMs ?? Math.max(awayMs, backMs);
   // A page held still has the playlist from before until it loads it afresh.
   // Asked to go past the end of it, the browser would stop the picture
   // short, behind and standing still, to be moved again and stopped again.
-  const jumpIfReachable = behindMs <= reachableAheadMs ? jump : STEADY;
+  const jumpMs = Math.min(behindMs + jumpAheadMs, reachableAheadMs);
+  const jumpIfReachable: SyncStep =
+    behindMs <= reachableAheadMs ? { playbackRate: 1, jumpMs } : STEADY;
   const waitsAnyway = standingStill && bufferedAheadMs < NOTHING_TO_PLAY_MS;
   // Before the timing below: a jump gives that up in any case.
   if (waitsAnyway && behindMs > leaveAloneMs) return jumpIfReachable;
@@ -243,7 +300,15 @@ export function sync({
   if (behindMs > 0) {
     if (behindMs >= LEFT_BEHIND_MS) return jumpIfReachable;
     if (bufferedAheadMs - behindMs < KEEP_AHEAD_MS) return STEADY;
-    if (behindMs >= FAR_OFF_MS) return jump;
+    // As much loaded past where the jump lands, which is past the target.
+    // No further past the target than leaves as much loaded past where it
+    // lands, which the line above makes at least the target.
+    if (behindMs >= FAR_OFF_MS && behindMs <= reachableAheadMs) {
+      return {
+        playbackRate: 1,
+        jumpMs: Math.min(jumpMs, bufferedAheadMs - KEEP_AHEAD_MS),
+      };
+    }
   }
 
   // A picture ahead by less than its changes of speed will cost is brought
@@ -306,4 +371,49 @@ export function timeSpeedChange(
   const kind = playbackRate === 1 ? "backMs" : "awayMs";
   const last = speedCost[kind];
   return { ...givenUp, [kind]: last === null ? cost : (last + cost) / 2 };
+}
+
+/**
+ * Times what a jump costs the picture, for the next call of `sync`. The
+ * engine calls it after each call of `sync`, with what it asked and was
+ * answered, and keeps the answer. It is pure too.
+ *
+ * Once the picture moves on from where a jump landed, and a second after the
+ * jump at the soonest, it is compared with where it would be had it moved
+ * on at once. `still` says the picture is not moving now. The engine gives
+ * the timing up itself when the picture is paused or the stream let go:
+ * what it seems to have lost then was not lost to the jump. A jump holds the
+ * picture while it is made, and may leave it waiting for the stream, which
+ * does not give the timing up: sync is held until the picture moves on, and
+ * the reading counts only where the stream was loaded where it landed.
+ */
+export function timeJump(
+  { serverNow, playingAt, bufferedAheadMs, jumpCost }: SyncInput,
+  step: SyncStep,
+  still: boolean,
+): JumpCost {
+  if (step.jumpMs !== null) {
+    return {
+      ...jumpCost,
+      timing: {
+        serverNow,
+        landedAt: playingAt + step.jumpMs,
+        counts: step.jumpMs + NOTHING_TO_PLAY_MS <= bufferedAheadMs,
+      },
+    };
+  }
+  const { timing } = jumpCost;
+  if (!timing) return jumpCost;
+  const elapsedMs = serverNow - timing.serverNow;
+  // Sync leaves the speed at normal while a jump is timed.
+  const lostMs = elapsedMs - (playingAt - timing.landedAt);
+  const givenUp: JumpCost = { ...jumpCost, timing: null };
+  if (lostMs > MOST_JUMP_COST_MS) return givenUp;
+  if (still || elapsedMs < TIMED_OVER_MS) return jumpCost;
+  // Moved on further than it could have played: something else moved it.
+  if (lostMs < -NOT_FREE_MS || !timing.counts) return givenUp;
+  // As rough as a reading of a change of speed, and as varied.
+  const cost = Math.max(lostMs, 0);
+  const last = jumpCost.costMs;
+  return { costMs: last === null ? cost : (last + cost) / 2, timing: null };
 }

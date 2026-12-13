@@ -24,7 +24,14 @@ import {
 } from "./errors";
 import { watchPresentation, type PresentationState } from "./presentation";
 import { createStore, type Readable } from "./store";
-import { sameSpeed, sync, timeSpeedChange, UNTIMED } from "./sync";
+import {
+  sameSpeed,
+  sync,
+  timeJump,
+  timeSpeedChange,
+  UNTIMED,
+  UNTIMED_JUMP,
+} from "./sync";
 
 /**
  * What sync needs from the home server (T5). Every `WatchResponse` and
@@ -264,6 +271,8 @@ export function createVideoEngine({
    * next asked: what it lost was not lost to a change of speed.
    */
   let interrupted = false;
+  /** What a jump costs this browser, kept from stream to stream. */
+  let jumpCost = UNTIMED_JUMP;
   /**
    * True once sync moved the picture while it stood still, until it is
    * seen moving again. It waits at the target for the stream then, and is
@@ -349,7 +358,7 @@ export function createVideoEngine({
     leftPictureInPictureAt = -Infinity;
     leftFullScreenAt = -Infinity;
     setSpeed(1);
-    interrupted = true;
+    interruptTimings();
     captions.set({ rows: [] });
     state.set({ playback: "idle", held: false, stream: null });
   }
@@ -669,6 +678,17 @@ export function createVideoEngine({
       reading.uncertaintyMs <= clock.uncertaintyMs ||
       now - clock.takenAt > CLOCK_READING_GOOD_FOR_MS
     ) {
+      // A jump's timing goes on, from the same moment on the new clock:
+      // giving it up would let sync act on a picture that landed ahead and
+      // has yet to move on.
+      const { timing } = jumpCost;
+      if (timing && clock) {
+        const movedMs = reading.aheadMs - clock.aheadMs;
+        jumpCost = {
+          ...jumpCost,
+          timing: { ...timing, serverNow: timing.serverNow + movedMs },
+        };
+      }
       clock = reading;
       interrupted = true;
     }
@@ -688,6 +708,17 @@ export function createVideoEngine({
   function delayMs(): number | null {
     const now = moment();
     return now && now.serverNow - now.playingAt;
+  }
+
+  /**
+   * The picture was paused, or the stream let go: what it loses from here
+   * was lost to neither a change of speed nor a jump. A wait for the stream,
+   * or a move, gives up only the timing of a change of speed, since a jump
+   * makes both.
+   */
+  function interruptTimings(): void {
+    interrupted = true;
+    jumpCost = { ...jumpCost, timing: null };
   }
 
   /** Not moving, and not until more of the stream loads. */
@@ -725,11 +756,18 @@ export function createVideoEngine({
       standingStill: still && !jumpedWhileStill,
       playbackRate: video.playbackRate,
       speedCost,
+      jumpCost,
     };
     const step = sync(asked);
     // A picture asked while it stands still loses time that no change of
     // speed made it lose, until it moves again.
     speedCost = timeSpeedChange(asked, step, interrupted || still);
+    jumpCost = timeJump(asked, step, still);
+    // A paused picture waits for whoever starts it, not for the jump. Sync
+    // is still held: the picture landed ahead to start on target.
+    if (video.paused && jumpCost.timing?.counts) {
+      jumpCost = { ...jumpCost, timing: { ...jumpCost.timing, counts: false } };
+    }
     interrupted = still;
     setSpeed(step.playbackRate);
     if (!step.jumpMs) return;
@@ -741,7 +779,7 @@ export function createVideoEngine({
 
   function onPresentationChange(): void {
     // An iPhone's picture stands still a moment on its way out of full screen.
-    interrupted = true;
+    interruptTimings();
     const before = state.get();
     const now = presentation.read();
     if (before.pictureInPicture && !now.pictureInPicture) {
@@ -777,7 +815,7 @@ export function createVideoEngine({
   video.addEventListener(
     "pause",
     () => {
-      interrupted = true;
+      interruptTimings();
       // The end of a stream pauses too, and "ended" follows.
       if (!hls || video.ended) return;
       state.set({
