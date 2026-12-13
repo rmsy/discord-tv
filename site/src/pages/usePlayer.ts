@@ -387,9 +387,11 @@ function createPlayer() {
   } | null = null;
   /**
    * The channel on screen, and since when it has been seen without a break,
-   * for Analytics. Null while nothing is on or the page is hidden.
+   * for Analytics. Null while nothing is seen (`seenNow`).
    */
   let seen: { channel: ChannelNumber; since: Timestamp } | null = null;
+  /** The channel last counted as come on, until nothing is on. */
+  let cameOn: ChannelNumber | null = null;
   /** When each window of the guide was last asked for, until it is answered. */
   const guideAsked = new Map<string, Timestamp>();
   type Timer = ReturnType<typeof setTimeout> | undefined;
@@ -512,13 +514,14 @@ function createPlayer() {
       if (live.access === "offline") track("offline_shown");
       if (live.access === "private") track("private_shown");
     }
-    if (live.channel !== before.channel) {
-      countSeen();
-      if (live.channel !== null) {
-        track("channel_tuned", { channel: live.channel });
-        startSeeing();
-      }
+    // On once the tuning screen hands over to its picture. A channel asked
+    // for again by itself, or that never showed, is not counted again.
+    if (live.channel === null) cameOn = null;
+    else if (live.tuning === null && live.channel !== cameOn) {
+      cameOn = live.channel;
+      track("channel_tuned", { channel: cameOn });
     }
+    followSeen();
     const { failure } = live;
     if (failure && failure !== before.failure) {
       const { channel, error } = failure;
@@ -535,11 +538,22 @@ function createPlayer() {
     }
   }
 
-  /** Starts counting the time the channel on screen is seen. */
-  function startSeeing() {
-    if (seen || live.channel === null) return;
-    if (document.visibilityState !== "visible") return;
-    seen = { channel: live.channel, since: Date.now() };
+  /**
+   * The channel whose picture can be seen now: past the tuning screen, on
+   * a page that is shown or in picture in picture. Null otherwise.
+   */
+  function seenNow(): ChannelNumber | null {
+    if (live.channel === null || live.tuning !== null) return null;
+    const shown =
+      document.visibilityState === "visible" || live.video?.pictureInPicture;
+    return shown ? live.channel : null;
+  }
+
+  /** Starts or ends the stretch of the channel seen, as `seenNow` changes. */
+  function followSeen() {
+    const channel = seenNow();
+    if (seen && seen.channel !== channel) countSeen();
+    if (!seen && channel !== null) seen = { channel, since: Date.now() };
   }
 
   /**
@@ -639,8 +653,10 @@ function createPlayer() {
   }
 
   function onVisible() {
-    if (document.visibilityState === "visible") startSeeing();
-    else countSeen();
+    // Hidden, what was seen counts at once, even in picture in picture: a
+    // phone may throw a hidden page away without a word.
+    if (document.visibilityState !== "visible") countSeen();
+    followSeen();
     // A tab in the background keeps poor time.
     if (document.visibilityState === "visible") tick();
   }

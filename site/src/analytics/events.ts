@@ -10,11 +10,12 @@ type Bare = Record<never, never>;
  * typed: only channel numbers and fixed words.
  */
 export interface UsageEvents {
-  /** A channel came on: the first one, a pick, or one after "Stop". */
+  /** A channel's picture came on: the first one, a pick, or one after "Stop". */
   channel_tuned: { channel: ChannelNumber };
   /**
-   * The channel went off, or the page was hidden or closed, after it had
-   * been seen for this long without a break. A channel seen again once the
+   * The channel went off, or the page was hidden or closed, after its
+   * picture had been seen for this long without a break, past the tuning
+   * screen, on a page that was shown or in picture in picture. A channel seen again once the
    * page is shown counts again when it next goes, so the seconds of a
    * channel's events add up to the time it was watched.
    */
@@ -29,7 +30,11 @@ export interface UsageEvents {
   picture_in_picture: Bare;
   /** Into full screen. */
   full_screen: Bare;
-  /** "Still watching?" answered, or left until it stopped the channel. */
+  /**
+   * "Still watching?" answered, or left until it stopped the channel.
+   * Picking a channel while it is up keeps watching, as the home server
+   * counts it (T6).
+   */
   still_watching: { answer: "kept" | "stopped" | "unanswered" };
   channel_unavailable: { channel: ChannelNumber; reason: TuneFailure["error"] };
   offline_shown: Bare;
