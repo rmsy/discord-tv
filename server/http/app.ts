@@ -76,7 +76,13 @@ export function createApp(server: ServerContext): Hono {
     cors({
       origin: config.siteOrigin,
       allowMethods: ["GET", "POST"],
-      allowHeaders: ["Authorization", "Content-Type"],
+      // sentry-trace and baggage carry a Sentry trace from the page (issue 411).
+      allowHeaders: [
+        "Authorization",
+        "Content-Type",
+        "sentry-trace",
+        "baggage",
+      ],
       exposeHeaders: [VERSION_HEADER],
       maxAge: 600,
     }),
