@@ -26,6 +26,12 @@ export interface SyncInput {
    * there for what loads for it.
    */
   standingStill: boolean;
+  /**
+   * True while the picture was paused and has not played since: moved now,
+   * it is started as well, as when Safari brings back a muted picture it
+   * paused on a page out of sight.
+   */
+  starting: boolean;
   /** The speed the picture plays at now. 1 is normal. */
   playbackRate: number;
   /** What `timeSpeedChange` last answered, or `UNTIMED` before it has. */
@@ -70,14 +76,17 @@ export const UNTIMED: SpeedCost = { awayMs: null, backMs: null, timing: null };
 
 /**
  * What is known of what a jump costs the picture in this browser: how far
- * behind where it landed it is by the time it moves on from there. Safari
- * holds the picture still for a moment at a jump, and at the start that
- * follows a pause, and the stream may have to load where it lands. In
- * Chromium, with the stream loaded there, it is next to nothing.
+ * behind where it landed it is by the time it moves on from there. In
+ * Safari on a Mac the picture stands still about 0.3 s while it is moved,
+ * and a jump that starts a paused picture as well costs about 0.26 s more
+ * (issue 405). In Chromium, with the stream loaded there, it is next to
+ * nothing.
  */
 export interface JumpCost {
-  /** Null until a jump has been timed. */
-  costMs: number | null;
+  /** A jump of a picture that plays, or null until one has been timed. */
+  playingMs: number | null;
+  /** A jump that starts the picture as well, or null until one has been timed. */
+  startingMs: number | null;
   /**
    * The jump being timed: the moment it was made, where it landed, and
    * whether what the picture loses until it moves on counts as the jump's
@@ -90,10 +99,15 @@ export interface JumpCost {
     serverNow: Timestamp;
     landedAt: Timestamp;
     counts: boolean;
+    starting: boolean;
   } | null;
 }
 
-export const UNTIMED_JUMP: JumpCost = { costMs: null, timing: null };
+export const UNTIMED_JUMP: JumpCost = {
+  playingMs: null,
+  startingMs: null,
+  timing: null,
+};
 
 /** Closer to the target than this, a correction stops. */
 const ON_TARGET_MS = 25;
@@ -237,10 +251,11 @@ export function sameSpeed(a: number, b: number): boolean {
  * A jump costs the picture a moment too: in Safari it stands still while it
  * is moved, and while it starts again after a pause, and it may wait for the
  * stream where it lands. So a jump goes past the target by what the last
- * ones cost (`JumpCost`), and nothing is decided until the picture moves on
- * from there. Without that, a muted Safari page back from a hidden tab
- * landed on the target and was then 0.6 s late, which speed took most of 20
- * seconds to make up (issue 405).
+ * ones of its kind cost (`JumpCost`), and nothing is decided until the
+ * picture moves on from there. Without that, a muted Safari page back from
+ * a hidden tab landed on the target, stood still 0.56 s for the jump and
+ * the start, and a change of speed then set it back further: up to 0.76 s
+ * late, and in step only after 5 to 6 s (issue 405).
  */
 export function sync({
   serverNow,
@@ -249,6 +264,7 @@ export function sync({
   bufferedAheadMs,
   reachableAheadMs,
   standingStill,
+  starting,
   playbackRate,
   speedCost,
   jumpCost,
@@ -271,8 +287,12 @@ export function sync({
   // A jump lands where the target will be once the picture moves on from
   // there (issue 405). Until a jump has been timed, a browser that holds the
   // picture still at a change of speed is taken to hold it as long at a
-  // jump: Safari does both.
-  const jumpAheadMs = jumpCost.costMs ?? Math.max(awayMs, backMs);
+  // jump, and as long again at a start: Safari does all three.
+  const momentMs = Math.max(awayMs, backMs);
+  const playingJumpMs = jumpCost.playingMs ?? momentMs;
+  const jumpAheadMs = starting
+    ? (jumpCost.startingMs ?? playingJumpMs + momentMs)
+    : playingJumpMs;
   // A page held still has the playlist from before until it loads it afresh.
   // Asked to go past the end of it, the browser would stop the picture
   // short, behind and standing still, to be moved again and stopped again.
@@ -388,7 +408,7 @@ export function timeSpeedChange(
  * the reading counts only where the stream was loaded where it landed.
  */
 export function timeJump(
-  { serverNow, playingAt, bufferedAheadMs, jumpCost }: SyncInput,
+  { serverNow, playingAt, bufferedAheadMs, starting, jumpCost }: SyncInput,
   step: SyncStep,
   still: boolean,
 ): JumpCost {
@@ -399,6 +419,7 @@ export function timeJump(
         serverNow,
         landedAt: playingAt + step.jumpMs,
         counts: step.jumpMs + NOTHING_TO_PLAY_MS <= bufferedAheadMs,
+        starting,
       },
     };
   }
@@ -414,6 +435,7 @@ export function timeJump(
   if (lostMs < -NOT_FREE_MS || !timing.counts) return givenUp;
   // As rough as a reading of a change of speed, and as varied.
   const cost = Math.max(lostMs, 0);
-  const last = jumpCost.costMs;
-  return { costMs: last === null ? cost : (last + cost) / 2, timing: null };
+  const kind = timing.starting ? "startingMs" : "playingMs";
+  const last = jumpCost[kind];
+  return { ...givenUp, [kind]: last === null ? cost : (last + cost) / 2 };
 }
