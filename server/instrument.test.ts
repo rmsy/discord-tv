@@ -70,6 +70,8 @@ describe("traces", () => {
 
 describe("scrubbing", () => {
   test("blanks a secret anywhere in what is sent", () => {
+    const loop = new Error("one ?passcode=hunter2");
+    loop.cause = new Error("two", { cause: loop });
     const cyclic: Record<string, unknown> = {
       message: "GET /events?passcode=hunter2 failed",
     };
@@ -86,10 +88,15 @@ describe("scrubbing", () => {
       ],
       error: new Error("bad ?passcode=hunter2"),
       cyclic,
+      loop,
       count: 3,
     });
 
-    const text = JSON.stringify({ ...scrubbed, cyclic: undefined });
+    const text = JSON.stringify({
+      ...scrubbed,
+      cyclic: undefined,
+      loop: undefined,
+    });
     for (const secret of ["hunter2", "let%20me%20in", "device-secret-0000"]) {
       expect(text).not.toContain(secret);
     }
@@ -107,6 +114,12 @@ describe("scrubbing", () => {
       "GET /events?passcode=[redacted] failed",
     );
     expect(scrubbed.cyclic.self).toBe(scrubbed.cyclic);
+    const loopCopy = scrubbed.loop as unknown as {
+      message: string;
+      cause: { cause: unknown };
+    };
+    expect(loopCopy.message).toBe("one ?passcode=[redacted]");
+    expect(loopCopy.cause.cause).toBe(loopCopy);
   });
 
   test("leaves out the viewer and the request's headers from an error", async () => {
@@ -165,6 +178,7 @@ describe("scrubbing", () => {
       release: undefined,
       environment: "production",
       serverName: "home-server",
+      integrations: [expect.objectContaining({ name: "OnUnhandledRejection" })],
       dataCollection: {
         userInfo: false,
         cookies: false,
