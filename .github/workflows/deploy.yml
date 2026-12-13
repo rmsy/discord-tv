@@ -112,8 +112,9 @@ jobs:
       # though what the install put in node_modules runs here with it. The
       # message, appended to `wrangler deploy`, names the commit on
       # Cloudflare's Deployments page. With the Sentry token, the build
-      # uploads the page's source maps to Sentry. An upload that fails only
-      # warns, and the site deploys all the same.
+      # uploads the page's source maps to Sentry and links the release to
+      # the commits it brings, through Sentry's GitHub integration. A Sentry
+      # step that fails only warns, and the site deploys all the same.
       - name: Deploy
         if: steps.newest.outputs.current == 'true'
         env:
