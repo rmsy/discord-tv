@@ -100,6 +100,13 @@ export function redactText(text: string): string {
 export const isSecretField = (field: string): boolean =>
   SECRET_FIELD.test(field);
 
+/** What is written of an error: JSON says nothing of one unless spelled out. */
+export function errorFields(error: Error): LogFields {
+  const { name, message, stack, cause } = error;
+  const { code, errors } = error as { code?: unknown; errors?: unknown };
+  return { name, message, code, stack, cause, errors };
+}
+
 /**
  * A second guard behind the rule above, not the rule. A secret that still
  * reaches a log line, inside an address in an error's message for example,
@@ -107,12 +114,7 @@ export const isSecretField = (field: string): boolean =>
  */
 function redact(field: string, value: unknown): unknown {
   if (SECRET_FIELD.test(field)) return REDACTED;
-  if (value instanceof Error) {
-    // JSON has nothing to say about an error unless it is spelled out.
-    const { name, message, stack, cause } = value;
-    const { code, errors } = value as { code?: unknown; errors?: unknown };
-    return { name, message, code, stack, cause, errors };
-  }
+  if (value instanceof Error) return errorFields(value);
   if (typeof value === "string") return redactText(value);
   return value;
 }

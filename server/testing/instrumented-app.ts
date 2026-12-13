@@ -8,6 +8,7 @@
  * first, as the guide download does, logs a warning and throws. `/flush`
  * sends whatever Sentry still holds. Once it listens it prints its port.
  */
+import { routes } from "@discord-tv/shared";
 import { serve } from "@hono/node-server";
 import * as Sentry from "@sentry/node";
 import { Hono } from "hono";
@@ -24,10 +25,9 @@ app.get("/boom", async () => {
   log.info("listening", { url: "http://127.0.0.1" });
   throw new Error("failed at /boom?passcode=hunter2");
 });
-app.get("/hls/*", (c) => c.text("#EXTM3U"));
-app.get("/logos/*", (c) => c.text("png"));
-app.get("/events", (c) => c.text("data: {}\n\n"));
-app.post("/watch/heartbeat", (c) => c.json({}));
+app.get(`${routes.hls}/*`, (c) => c.text("#EXTM3U"));
+app.get(`${routes.logos}/*`, (c) => c.text("png"));
+app.get(routes.events, (c) => c.text("data: {}\n\n"));
 app.get("/flush", async (c) => c.json({ flushed: await Sentry.flush(5_000) }));
 app.onError((error, c) => {
   log.error("request_failed", { path: c.req.path, error });

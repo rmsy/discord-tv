@@ -137,7 +137,7 @@ describe("scrubbing", () => {
     });
   });
 
-  test("leaves out the viewer's browser and address from a span", () => {
+  test("leaves out the viewer's browser from a span", () => {
     const options = sentryOptions(DSN, "abc");
     const span = options.beforeSendSpan?.({
       trace_id: "t",
@@ -149,8 +149,6 @@ describe("scrubbing", () => {
       attributes: {
         "url.full": "http://127.0.0.1/channels?passcode=hunter2",
         "user_agent.original": "Safari",
-        "client.address": "203.0.113.9",
-        "network.peer.address": "203.0.113.9",
         "http.route": "/channels",
       },
     });
@@ -282,11 +280,8 @@ describe("a server started behind it", () => {
     });
     sink.listen(0, "127.0.0.1");
     await once(sink, "listening");
-    const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}`;
+    const sinkPort = (sink.address() as AddressInfo).port;
 
-    // Without VITEST, which tells instrument.ts not to start.
-    const env = { ...process.env };
-    delete env.VITEST;
     app = spawn(
       process.execPath,
       [
@@ -299,9 +294,9 @@ describe("a server started behind it", () => {
       {
         cwd: import.meta.dirname,
         env: {
-          ...env,
-          SENTRY_DSN: `http://public@127.0.0.1:${sinkUrl.split(":")[2]}/1`,
-          SINK_URL: sinkUrl,
+          ...process.env,
+          SENTRY_DSN: `http://public@127.0.0.1:${sinkPort}/1`,
+          SINK_URL: `http://127.0.0.1:${sinkPort}`,
         },
         stdio: ["ignore", "pipe", "pipe"],
       },
@@ -376,6 +371,8 @@ describe("a server started behind it", () => {
     ]) {
       expect(text).not.toContain(secret);
     }
+    // The viewer's address, which the request's span carries otherwise.
+    expect(text).not.toContain("client.address");
     const [error] = items("event");
     expect(error?.payload.user).toBeUndefined();
     expect(error?.payload.request).not.toHaveProperty("headers");
@@ -383,13 +380,12 @@ describe("a server started behind it", () => {
   });
 
   test("traces the request, but not HLS, logos or the event stream", () => {
-    const spans = items("span").flatMap(
-      ({ payload }) => (payload.items ?? []) as { attributes: object }[],
+    type Span = { attributes: Record<string, { value?: unknown }> };
+    const seen = items("span").flatMap(({ payload }) =>
+      ((payload.items ?? []) as Span[]).map(
+        ({ attributes }) => attributes["url.path"]?.value,
+      ),
     );
-    const paths = spans.map(({ attributes }) =>
-      JSON.stringify(attributes).match(/"url\.path":\{[^}]*"value":"([^"]*)"/),
-    );
-    const seen = paths.flatMap((match) => (match?.[1] ? [match[1]] : []));
     expect(seen).toContain("/boom");
     expect(seen).toContain("/api/xmltv");
     for (const path of ["/hls/7.1/index.m3u8", "/logos/abc.png", "/events"]) {
