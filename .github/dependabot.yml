@@ -41,6 +41,10 @@ updates:
       # two move together.
       axe:
         patterns: ["axe-core", "@axe-core/playwright"]
+      # Sentry's packages are released together, and the page's SDK and
+      # the Vite plugin that uploads its source maps share one version.
+      sentry:
+        patterns: ["@sentry/*"]
 
   # The workflows, and the composite actions they share, which Dependabot
   # reads only from their own folders.

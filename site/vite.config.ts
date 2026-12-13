@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { sentryVitePlugin } from "@sentry/vite-plugin";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 /**
  * Which build of the site this is: the commit it was built from, or a
@@ -25,13 +26,95 @@ function siteBuild() {
 
 const build = siteBuild();
 
+/**
+ * The Sentry DSN of the environment being built, from its variables in
+ * `wrangler.jsonc`. Only production has one. The Cloudflare plugin reads
+ * them in its `config` step, which Vite runs before any plugin's
+ * `configEnvironment`.
+ */
+let sentryDsn = "";
+
+/** Builds that DSN into the page, as `import.meta.env.SENTRY_DSN`. */
+const pageDsn: Plugin = {
+  name: "discord-tv-sentry-dsn",
+  configEnvironment: (name) =>
+    name === "client"
+      ? { define: { "import.meta.env.SENTRY_DSN": JSON.stringify(sentryDsn) } }
+      : undefined,
+};
+
+/**
+ * Uploads the page's source maps to the site's Sentry project, then leaves
+ * them out of the files the Worker serves. Only the deploy workflow has the
+ * token, so no other build uploads anything. An upload that fails warns and
+ * lets the deploy go on: the site is more use without readable stack traces
+ * than not out at all.
+ */
+function sourceMaps(authToken: string | undefined) {
+  if (!authToken) return [];
+  // The plugin's own setting does not reach the Sentry CLI it runs, which
+  // would otherwise report its own errors to Sentry.
+  process.env.SENTRY_CLI_NO_TELEMETRY = "1";
+  const plugins: Plugin[] = sentryVitePlugin({
+    org: "moore-media",
+    project: "discord-tv-site",
+    authToken,
+    telemetry: false,
+    // The page names its release itself, from SITE_BUILD. Written into the
+    // libraries' file, it would change that file's name on every deploy.
+    release: { name: build, inject: false, setCommits: false },
+    sourcemaps: { delete: true },
+    errorHandler: (error) => {
+      console.warn(`Source maps were not uploaded to Sentry: ${error.message}`);
+    },
+  });
+  // The page's files only, not the Worker's.
+  return plugins.map((plugin): Plugin => ({
+    ...plugin,
+    applyToEnvironment: (environment) =>
+      environment.name === "client" &&
+      (plugin.applyToEnvironment?.(environment) ?? true),
+  }));
+}
+
+/**
+ * The libraries go in a file of their own, loaded with the app when the page
+ * opens. That file changes only when a library does, so after most deploys a
+ * browser downloads only the app again. Nothing is loaded later, since a
+ * page left open across a deploy would ask for a file the Worker no longer
+ * serves ("Across versions" in docs/architecture.md).
+ */
+const LIBRARIES = /[\\/]node_modules[\\/]/;
+
 export default defineConfig({
-  define: { "import.meta.env.SITE_BUILD": JSON.stringify(build) },
+  define: {
+    "import.meta.env.SITE_BUILD": JSON.stringify(build),
+    // Leaves Sentry's own debug logging out of the page.
+    __SENTRY_DEBUG__: "false",
+  },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [{ name: "libraries", test: LIBRARIES }],
+            },
+          },
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     // A variable of whichever environment is built, beside its own.
     cloudflare({
-      config: ({ vars }) => ({ vars: { ...vars, SITE_BUILD: build } }),
+      config: ({ vars }) => {
+        sentryDsn = typeof vars?.SENTRY_DSN === "string" ? vars.SENTRY_DSN : "";
+        return { vars: { ...vars, SITE_BUILD: build } };
+      },
     }),
+    pageDsn,
+    sourceMaps(process.env.SENTRY_AUTH_TOKEN),
   ],
 });
