@@ -1,18 +1,33 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { gunzipSync } from "node:zlib";
 import * as Sentry from "@sentry/node";
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import {
   copyLog,
+  flushMonitoring,
   sampleTrace,
   scrub,
   sentryOptions,
   startMonitoring,
   traceShare,
 } from "./instrument";
+import { startFakeDevice } from "./testing/fake-device";
+import { TEST_PASSCODE } from "./testing/harness";
 import { readVersion } from "./version";
 
 type SamplingContext = Parameters<typeof sampleTrace>[0];
@@ -242,6 +257,12 @@ describe("starting", () => {
     expect(await startMonitoring(env)).toBe(false);
     expect(Sentry.isInitialized()).toBe(false);
   });
+
+  test("keeps a stopping server waiting for nothing when not started", async () => {
+    const started = performance.now();
+    await flushMonitoring(60_000);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
 });
 
 /** What Sentry was sent, as it would receive it. */
@@ -265,36 +286,61 @@ function readEnvelope(body: Buffer, gzipped: boolean): Envelope {
   return { text, items };
 }
 
-describe("a server started behind it", () => {
+/**
+ * Stands in for Sentry, and for anything else a test points at it, such as
+ * the guide's download: what it was sent, as Sentry would receive it, and
+ * the address of every other request.
+ */
+async function startSink() {
   const envelopes: Envelope[] = [];
   const outgoing: string[] = [];
-  let sink: Server;
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      if (request.url?.includes("/envelope")) {
+        envelopes.push(
+          readEnvelope(
+            Buffer.concat(chunks),
+            request.headers["content-encoding"] === "gzip",
+          ),
+        );
+      } else {
+        outgoing.push(request.url ?? "");
+      }
+      response.end("{}");
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    envelopes,
+    outgoing,
+    url,
+    /** The DSN that sends to it. */
+    dsn: url.replace("://", "://public@") + "/1",
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+/** What each log line that reached Sentry says. */
+const logBodies = (envelopes: Envelope[]): string[] =>
+  envelopes.flatMap(({ items }) =>
+    items
+      .filter((item) => item.type === "log")
+      .flatMap(({ payload }) => (payload.items ?? []) as { body: string }[])
+      .map(({ body }) => body),
+  );
+
+describe("a server started behind it", () => {
+  let sink: Awaited<ReturnType<typeof startSink>>;
   let app: ChildProcess;
   let appUrl = "";
   let said = "";
 
   beforeAll(async () => {
-    // Stands in for Sentry, and for the guide's download.
-    sink = createServer((request, response) => {
-      const chunks: Buffer[] = [];
-      request.on("data", (chunk: Buffer) => chunks.push(chunk));
-      request.on("end", () => {
-        if (request.url?.includes("/envelope")) {
-          envelopes.push(
-            readEnvelope(
-              Buffer.concat(chunks),
-              request.headers["content-encoding"] === "gzip",
-            ),
-          );
-        } else {
-          outgoing.push(request.url ?? "");
-        }
-        response.end("{}");
-      });
-    });
-    sink.listen(0, "127.0.0.1");
-    await once(sink, "listening");
-    const sinkPort = (sink.address() as AddressInfo).port;
+    sink = await startSink();
 
     app = spawn(
       process.execPath,
@@ -309,8 +355,8 @@ describe("a server started behind it", () => {
         cwd: import.meta.dirname,
         env: {
           ...process.env,
-          SENTRY_DSN: `http://public@127.0.0.1:${sinkPort}/1`,
-          SINK_URL: `http://127.0.0.1:${sinkPort}`,
+          SENTRY_DSN: sink.dsn,
+          SINK_URL: sink.url,
         },
         stdio: ["ignore", "pipe", "pipe"],
       },
@@ -345,12 +391,12 @@ describe("a server started behind it", () => {
   afterAll(async () => {
     const exited = once(app, "exit");
     if (app.kill()) await exited;
-    await new Promise((resolve) => sink.close(resolve));
+    await sink.close();
   });
 
-  const all = (): string => envelopes.map(({ text }) => text).join("\n");
+  const all = (): string => sink.envelopes.map(({ text }) => text).join("\n");
   const items = (type: string) =>
-    envelopes.flatMap(({ items }) =>
+    sink.envelopes.flatMap(({ items }) =>
       items.filter((item) => item.type === type),
     );
 
@@ -373,7 +419,7 @@ describe("a server started behind it", () => {
 
   test("sends no passcode, DeviceAuth, header, cookie or browser", () => {
     // The download itself went out with its DeviceAuth.
-    expect(outgoing).toContain("/api/xmltv?DeviceAuth=device-secret-0000");
+    expect(sink.outgoing).toContain("/api/xmltv?DeviceAuth=device-secret-0000");
     const text = all();
     expect(text).not.toBe("");
     for (const secret of [
@@ -408,13 +454,83 @@ describe("a server started behind it", () => {
   });
 
   test("copies the warning and the error to its logs, redacted", () => {
-    const logs = items("log").flatMap(
-      ({ payload }) => (payload.items ?? []) as { body: string }[],
-    );
-    const bodies = logs.map(({ body }) => body);
+    const bodies = logBodies(sink.envelopes);
     expect(bodies).toEqual(
       expect.arrayContaining(["careless", "listening", "request_failed"]),
     );
     expect(bodies).not.toContain("request");
   });
 });
+
+describe("the home server, told to stop", () => {
+  test("sends Sentry the lines it still holds before it exits", async () => {
+    const sink = await startSink();
+    const fake = await startFakeDevice();
+    const folder = await mkdtemp(join(tmpdir(), "discord-tv-stop-"));
+    onTestFinished(async () => {
+      await sink.close();
+      await fake.stop();
+      await rm(folder, { recursive: true, force: true });
+    });
+
+    // As `pnpm start` runs it, with a guide that cannot be downloaded, so
+    // that it warns as soon as it starts.
+    const server = spawn(
+      process.execPath,
+      ["--import", "tsx", "--import", "./instrument.ts", "index.ts"],
+      {
+        cwd: import.meta.dirname,
+        env: {
+          PATH: process.env.PATH,
+          SENTRY_DSN: sink.dsn,
+          PASSCODE: TEST_PASSCODE,
+          DEVICE_URL: fake.url,
+          DEVICE_STREAM_URL: fake.streamUrl,
+          GUIDE_URL: "http://127.0.0.1:9/api/xmltv",
+          SITE_ORIGIN: "http://site.test",
+          ENCODER: "x264",
+          HLS_DIR: join(folder, "hls"),
+          GUIDE_CACHE_DIR: join(folder, "guide"),
+          HOST: "127.0.0.1",
+          PORT: String(await freePort()),
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    const exited = once(server, "exit") as Promise<[number | null]>;
+    onTestFinished(async () => {
+      if (server.kill("SIGKILL")) await exited;
+    });
+    let said = "";
+    server.stderr.on("data", (chunk: Buffer) => (said += String(chunk)));
+
+    // Once it listens, and so stops on SIGTERM as `pnpm start` does.
+    const waiting = new Set(["listening", "guide_download_failed"]);
+    for await (const line of createInterface({ input: server.stdout })) {
+      for (const event of waiting) {
+        if (line.includes(`"event":"${event}"`)) waiting.delete(event);
+      }
+      if (waiting.size === 0) break;
+    }
+    // What it writes while stopping must not fill the pipe.
+    server.stdout.resume();
+    // Sentry sends log lines every 5 seconds: none has gone yet.
+    expect(logBodies(sink.envelopes)).toEqual([]);
+    server.kill("SIGTERM");
+    const [code] = await exited;
+
+    expect(code, said).toBe(0);
+    expect(logBodies(sink.envelopes)).toEqual(
+      expect.arrayContaining(["listening", "guide_download_failed"]),
+    );
+  }, 30_000);
+});
+
+/** A port nothing listens on, as the server does not take 0. */
+async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as AddressInfo;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
