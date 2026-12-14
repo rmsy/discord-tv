@@ -9,6 +9,7 @@ import {
   type WatchResponse,
 } from "@discord-tv/shared";
 import Hls, { Events, type ErrorData } from "hls.js";
+import { reportVideoError } from "../monitoring/video";
 import {
   CAPTION_LABELS,
   captionRows,
@@ -363,7 +364,8 @@ export function createVideoEngine({
     state.set({ playback: "idle", held: false, stream: null });
   }
 
-  function fail(kind: VideoErrorKind): void {
+  function fail(kind: VideoErrorKind, data?: ErrorData): void {
+    reportVideoError(kind, data);
     unload();
     for (const listener of [...errorListeners]) listener({ kind });
   }
@@ -381,7 +383,7 @@ export function createVideoEngine({
       hls?.recoverMediaError();
       return;
     }
-    fail(kind);
+    fail(kind, data);
   }
 
   /**
