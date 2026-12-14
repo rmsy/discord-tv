@@ -1,5 +1,6 @@
 import { ErrorDetails, ErrorTypes, Events, type HlsConfig } from "hls.js";
 import { afterEach, beforeEach, expect, test, vi, type Mock } from "vitest";
+import { reportVideoError } from "../monitoring/video";
 import {
   createVideoEngine,
   type VideoEngine,
@@ -96,6 +97,9 @@ const { FakeHls } = vi.hoisted(() => {
   return { FakeHls };
 });
 
+// Which errors go to Sentry, and how, is monitoring's to decide.
+vi.mock("../monitoring/video", () => ({ reportVideoError: vi.fn() }));
+
 vi.mock("hls.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("hls.js")>()),
   default: FakeHls,
@@ -125,6 +129,7 @@ beforeEach(() => {
   vi.mocked(sync).mockReturnValue({ playbackRate: 1, jumpMs: null });
   FakeHls.made = [];
   FakeHls.supported = true;
+  vi.mocked(reportVideoError).mockClear();
 });
 
 afterEach(() => {
@@ -1147,7 +1152,7 @@ test.each([
   ["unreachable", ErrorTypes.NETWORK_ERROR, {}],
   ["media", ErrorTypes.MUX_ERROR, {}],
 ] as const)(
-  "an error is reported as %s, with the stream already let go",
+  "an error is reported as %s, with the stream already let go, and to monitoring",
   (kind, type, details) => {
     const { engine, errors, hls } = playing();
     hls.carry(ENGLISH);
@@ -1156,6 +1161,10 @@ test.each([
 
     hls.emit(Events.ERROR, hlsError(type, details));
     expect(errors).toEqual([{ kind }]);
+    expect(reportVideoError).toHaveBeenCalledExactlyOnceWith(
+      kind,
+      expect.objectContaining({ details: ErrorDetails.FRAG_LOAD_ERROR }),
+    );
     expect(hls.destroyed).toBe(true);
     expect(playbackWhenTold).toBe("idle");
     expect(engine.state.get()).toMatchObject({
@@ -1164,6 +1173,17 @@ test.each([
     });
   },
 );
+
+test("a stream that says it is over, or one the browser cannot play at all, is reported without hls.js's word", () => {
+  const { engine } = playing();
+  tell(engine.video, "ended");
+  FakeHls.supported = false;
+  engine.load(SOURCE);
+  expect(vi.mocked(reportVideoError).mock.calls).toEqual([
+    ["ended", undefined],
+    ["media", undefined],
+  ]);
+});
 
 test("an error hls.js is still working on is not reported", () => {
   const { errors, hls } = playing();
@@ -1174,6 +1194,7 @@ test("an error hls.js is still working on is not reported", () => {
   hls.emit(Events.ERROR, hlsError(ErrorTypes.MEDIA_ERROR, { fatal: false }));
   expect(errors).toEqual([]);
   expect(hls.destroyed).toBe(false);
+  expect(reportVideoError).not.toHaveBeenCalled();
 });
 
 const decoderError = () =>
@@ -1193,6 +1214,7 @@ test("a decoder that fails is restarted, and failing again at once is a media er
   hls.emit(Events.ERROR, decoderError());
   expect(hls.recoveries).toBe(2);
   expect(errors).toEqual([]);
+  expect(reportVideoError).not.toHaveBeenCalled();
 
   vi.advanceTimersByTime(29_000);
   hls.emit(Events.ERROR, decoderError());
