@@ -44,6 +44,7 @@ import type {
   ScreenState,
 } from "../player/PlayerScreen";
 import { isOnNow } from "../guide/timeline";
+import { traceToHomeServer } from "../monitoring/propagation";
 import { HANDOFF } from "../states/motion";
 import { findLogos, type LogoFinder } from "../ui";
 import {
@@ -687,6 +688,7 @@ function createPlayer() {
         if (signal.aborted) return live.access;
         if (config) {
           ({ homeServerUrl } = config);
+          traceToHomeServer(homeServerUrl);
           client = createHomeServerClient({ homeServerUrl, passcode });
           update({ contactName: config.contactName });
           noteSiteVersion(config.siteVersion);

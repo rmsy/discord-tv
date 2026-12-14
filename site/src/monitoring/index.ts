@@ -1,5 +1,6 @@
 import { PASSCODE_QUERY, routes } from "@discord-tv/shared";
 import * as Sentry from "@sentry/react";
+import { toHomeServerRoute } from "./propagation";
 import { scrub } from "./scrub";
 import { TUNNEL_PATH } from "./tunnel";
 
@@ -37,6 +38,38 @@ export function traced(url: string): boolean {
     return true;
   }
   return !UNTRACED.some((route) => path.startsWith(route));
+}
+
+/**
+ * Sentry's one trace propagation target: a request carries the page's trace
+ * on to the home server only when it is to one of the home server's routes
+ * and gets a span of its own, while the page loads or moves, so that the
+ * server's spans join the page's trace ("One trace with the home server"
+ * under the site's Monitoring in docs/architecture.md). Nothing else does, the page's own Worker included.
+ *
+ * Not for every request to those routes: a request with no span, such as a
+ * heartbeat once the page has loaded, would carry a trace of its own marked
+ * as not sampled, and the server would then keep none of it.
+ *
+ * Sentry has no option that decides by a function, so this is a RegExp that
+ * decides in `test`. Its own pattern matches nothing, so that if Sentry ever
+ * copied it rather than calling `test`, nothing would carry the trace. That
+ * leans on how Sentry 11 reads its targets: it must call `test` for every
+ * request, keeping no answer per address. propagation.test.ts sends the same
+ * heartbeat with a span and then without one, and fails if that changes.
+ * Sending the headers by hand from the home server's client, or a server that
+ * takes a trace not sampled for none at all, would need neither.
+ */
+class HomeServerTarget extends RegExp {
+  constructor() {
+    // Case-insensitive already: Sentry copies one that is not, which would
+    // lose `test`.
+    super("(?!)", "i");
+  }
+
+  override test(url: string): boolean {
+    return toHomeServerRoute(url) && traced(url);
+  }
 }
 
 /**
@@ -87,6 +120,7 @@ export function startMonitoring(
       }),
     ],
     tracesSampleRate: 1,
+    tracePropagationTargets: [new HomeServerTarget()],
     dataCollection: {
       userInfo: false,
       cookies: false,
