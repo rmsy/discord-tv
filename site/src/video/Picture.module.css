@@ -1,0 +1,44 @@
+/* Fills whatever box it is put in. The colours and sizes are the design
+   tokens, which every page has loaded with the primitives. */
+.picture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-black);
+  container-type: size;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Player-idle: one centred line near the bottom of the picture. Whatever
+   draws controls over the picture can lift it with --caption-bottom. */
+.caption {
+  position: absolute;
+  right: 0;
+  bottom: var(--caption-bottom, 7cqh);
+  left: 0;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 0 var(--space-16);
+  pointer-events: none;
+}
+
+/* 26px on the design's 1280px picture, and smaller with a smaller one. A
+   line too long for the picture wraps rather than running off its sides. */
+.line {
+  padding: var(--space-6) var(--space-14);
+  border-radius: var(--radius-cell);
+  background: var(--surface-caption);
+  color: var(--color-text);
+  font-size: clamp(var(--text-body), 2.03cqw, var(--text-title-sm));
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+}
