@@ -1,0 +1,7 @@
+# For spikes/ad-model. Install into a private environment, never system-wide:
+#   python3 -m venv ~/Developer/discord-tv-ad-model/venv
+#   ~/Developer/discord-tv-ad-model/venv/bin/pip install -r requirements.txt
+numpy
+torch
+open_clip_torch
+panns-inference
