@@ -72,7 +72,16 @@ def stop(proc):
             proc.kill()
 
 
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+
 def main():
+    # A plain kill must stop the ffmpegs too: left alone they would hold
+    # tuners with nobody watching for viewers. SIGINT is set as well because
+    # a shell starts background jobs with it ignored.
+    signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGINT, interrupt)
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--minutes", type=float, default=180)
     ap.add_argument("--max", type=int, default=2)

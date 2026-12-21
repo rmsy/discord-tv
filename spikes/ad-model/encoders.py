@@ -9,6 +9,7 @@ They are there to test the plumbing and as the floor a real encoder has to
 beat. The others fetch their weights on first use (Hugging Face for the
 picture encoders, Zenodo for PANNs) into the usual caches.
 """
+import hashlib
 import os
 import urllib.request
 
@@ -30,6 +31,7 @@ PICTURE = ["stub", *OPEN_CLIP]
 SOUND = ["logmel", "panns-cnn14"]
 
 PANNS_URL = "https://zenodo.org/record/3987831/files/Cnn14_mAP%3D0.431.pth?download=1"
+PANNS_MD5 = "541141fa2ee191a88f24a3219fff024e"      # the checksum Zenodo lists for it
 
 
 def pick_device(name=None):
@@ -125,7 +127,15 @@ class PannsCnn14:
             # panns_inference fetches this with wget, which macOS lacks.
             print("downloading PANNs CNN14 weights (about 330 MB)", flush=True)
             urllib.request.urlretrieve(PANNS_URL, path + ".part")
-            os.replace(path + ".part", path)
+            with open(path + ".part", "rb") as f:
+                if hashlib.file_digest(f, "md5").hexdigest() != PANNS_MD5:
+                    raise SystemExit("PANNs weights: wrong checksum, not loading them")
+            # The file is in torch's old pickle format, which torch.load now
+            # refuses by default. Its checksum is right, so read it once the
+            # old way and keep a copy in the current format.
+            state = torch.load(path + ".part", map_location="cpu", weights_only=False)
+            torch.save({"model": state["model"]}, path)
+            os.remove(path + ".part")
         labels = os.path.join(home, "class_labels_indices.csv")
         if not os.path.exists(labels):
             urllib.request.urlretrieve(

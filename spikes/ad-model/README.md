@@ -22,9 +22,11 @@ Everything goes under `$AD_DATA` (default `~/Developer/discord-tv-ad-model/data`
 
 ## Setting up
 
-Needs ffmpeg with libx264, and Python 3.10 or later with what `requirements.txt` lists, in a private environment. The encoders download their weights on first use: the picture encoders from Hugging Face, PANNs CNN14 from Zenodo.
+Needs ffmpeg with libx264, and Python 3.11 or later with what `requirements.txt` lists, in a private environment. The encoders download their weights on first use, about 1 GB: the picture encoders from Hugging Face, PANNs CNN14 from Zenodo. They land in the caches under `$HOME`, so on the server Mac `features.py` runs with `HOME` set to a folder inside `~/Developer/discord-tv-ad-model`, which keeps them with the rest.
+
+On the server Mac, Python cannot look up `hdhomerun.local` (it hangs, then fails, though curl and ffmpeg can), so `record.py` needs `HDHR_HOST` set to the device's address on the home network.
 
 ## What is not proven yet
 
-- The `stub` picture encoder and the `logmel` sound encoder were run end to end. The real encoders (`mobileclip2-s0`, `mobileclip2-s2`, `mobileclip2-b`, `siglip2-b16`, `panns-cnn14`) were written where their weights could not be downloaded, so their first run on the server Mac is their first test.
+- On the server Mac, `mobileclip2-s0`, `mobileclip2-s2` and `panns-cnn14` ran end to end on made-up recordings. `mobileclip2-b` and `siglip2-b16` have not been run.
 - Whether the model works on real channels. That is the point of the spike, and the answer goes in `docs/findings/`.
