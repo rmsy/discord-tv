@@ -32,6 +32,7 @@ SOUND = ["logmel", "panns-cnn14"]
 
 PANNS_URL = "https://zenodo.org/record/3987831/files/Cnn14_mAP%3D0.431.pth?download=1"
 PANNS_MD5 = "541141fa2ee191a88f24a3219fff024e"      # the checksum Zenodo lists for it
+LABELS_SHA256 = "cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429"
 
 
 def pick_device(name=None):
@@ -139,8 +140,12 @@ class PannsCnn14:
         labels = os.path.join(home, "class_labels_indices.csv")
         if not os.path.exists(labels):
             urllib.request.urlretrieve(
-                "http://storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/"
-                "class_labels_indices.csv", labels)
+                "https://storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/"
+                "class_labels_indices.csv", labels + ".part")
+            with open(labels + ".part", "rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() != LABELS_SHA256:
+                    raise SystemExit("AudioSet labels: wrong checksum, not using them")
+            os.rename(labels + ".part", labels)
         from panns_inference import AudioTagging
         # Its sound front end uses operations MPS lacks in some versions, and
         # it is quick on the CPU.

@@ -141,6 +141,8 @@ def main():
     refuse_repo(out)
     os.makedirs(out, exist_ok=True)
     use = tuple(a.use.split(","))
+    if set(use) - {"pic", "snd", "cue", "rel"}:
+        raise SystemExit(f"--use takes pic, snd, cue and rel, not {a.use!r}")
     shape = dict(width=a.width, dilations=tuple(int(d) for d in a.dilations.split(",")),
                  drop=a.drop, in_drop=a.in_drop, rel_of=a.rel_of)
 

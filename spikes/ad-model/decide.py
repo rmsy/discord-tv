@@ -65,7 +65,9 @@ def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate
                 (not gate or black_near(known, blacks, 0, gate, 0) is not None)):
             start = snap(s - high + 1, blacks, 0)
             out.append(("MUTE", start, float(known)))
-            muted, since = True, start
+            # The limit counts from the decision: with the gate, the start
+            # can lie minutes back, where the chance first rose.
+            muted, since = True, float(known)
         elif muted and low >= release:
             out.append(("UNMUTE", snap(s - release + 1, blacks, 1), float(known)))
             muted = False

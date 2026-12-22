@@ -20,12 +20,15 @@ class Block(nn.Module):
         super().__init__()
         self.pad = 2 * dilation
         self.conv = nn.Conv1d(width, width, 3, dilation=dilation)
-        self.norm = nn.GroupNorm(1, width)
+        # Each second scaled by itself. A norm that averages over the whole
+        # stretch, as GroupNorm does, would let a second see the future.
+        self.norm = nn.LayerNorm(width)
         self.drop = nn.Dropout(drop)
 
     def forward(self, x):
         y = self.conv(nn.functional.pad(x, (self.pad, 0)))
-        return x + self.drop(torch.relu(self.norm(y)))
+        y = self.norm(y.transpose(1, 2)).transpose(1, 2)
+        return x + self.drop(torch.relu(y))
 
 
 class Head(nn.Module):

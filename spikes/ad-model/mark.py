@@ -91,8 +91,12 @@ def draft(folder):
 
 def snap(truth_path, folder, near=1.5):
     tr = json.load(open(truth_path))
+    if "placed" in tr:
+        # Snapping again would start from the edges as first placed and
+        # undo every correction made to "breaks" since.
+        raise SystemExit(f"{tr['name']} is already snapped: correct \"breaks\" by hand")
     blacks = np.load(os.path.join(folder, "cues.npz"))["blacks"]
-    placed = tr.get("placed", tr["breaks"])
+    placed = tr["breaks"]
     out = []
     for s, e in placed:
         bs = [b for b in blacks if abs(b[0] - s) <= near]

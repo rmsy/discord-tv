@@ -88,8 +88,8 @@ def main():
     # A plain kill must stop the ffmpegs too: left alone they would hold
     # tuners with nobody watching for viewers. SIGINT is set as well because
     # a shell starts background jobs with it ignored.
-    signal.signal(signal.SIGTERM, interrupt)
-    signal.signal(signal.SIGINT, interrupt)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, interrupt)
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--minutes", type=float, default=180)
     ap.add_argument("--max", type=int, default=2)
@@ -162,8 +162,17 @@ def main():
     except KeyboardInterrupt:
         say(log, "interrupted")
     finally:
+        # A second signal must not cut this short and leave a tuner held.
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
+        for _, _, proc in running:               # all asked first, then waited for
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGINT)
         for _, _, proc in running:
-            stop(proc)
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
         say(log, "done")
         for f in sorted(os.listdir(out)):
             if f.startswith(stamp) and f.endswith(".mkv"):

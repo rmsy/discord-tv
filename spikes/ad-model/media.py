@@ -13,6 +13,7 @@ in memory.
 import json
 import re
 import subprocess
+import tempfile
 import threading
 
 import numpy as np
@@ -100,7 +101,10 @@ def sound(src, lead, seconds=60):
     cmd = ["ffmpeg", "-v", "error", "-i", src, "-map", "0:a:0",
            "-af", audio_chain(lead, AUDIO_RATE), "-ac", "1",
            "-f", "s16le", "pipe:1"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    # Errors go to a file: a pipe nobody reads fills up on a damaged
+    # recording and ffmpeg then waits for ever.
+    errors = tempfile.TemporaryFile()
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errors)
     size, first = AUDIO_RATE * 2, 0
     try:
         while True:
@@ -115,11 +119,13 @@ def sound(src, lead, seconds=60):
             if len(buf) < size * seconds:
                 break
         if proc.wait() != 0 or first == 0:
+            errors.seek(0)
             raise SystemExit(f"ffmpeg could not decode the sound of {src}:\n"
-                             + proc.stderr.read().decode(errors="replace")[-2000:])
+                             + errors.read().decode(errors="replace")[-2000:])
     finally:
         proc.kill()
         proc.wait()
+        errors.close()
 
 
 def levels(pcm):
