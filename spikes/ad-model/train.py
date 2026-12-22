@@ -17,6 +17,7 @@ $AD_DATA/runs/<time> unless --out says otherwise. Never the repo.
 import argparse
 import json
 import os
+import re
 import time
 
 import numpy as np
@@ -102,6 +103,9 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--by", choices=("recording", "channel"), default="recording",
+                    help="what a fold never splits: the parts of one recording, or "
+                         "everything from one channel (the stricter test)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--width", type=int, default=96)
     ap.add_argument("--dilations", default="1,2,4,8,16,32",
@@ -127,16 +131,23 @@ def main():
     print(f"train: {len(train)} recordings, {hours(train):.1f} h, {ad(train):.2f} h of ad;  "
           f"exam: {len(exam)} recordings, {hours(exam):.1f} h, {ad(exam):.2f} h of ad")
 
-    # Each training recording scored by a model that never saw it.
-    folds = min(a.folds, len(train))
+    # Each training recording scored by a model that never saw it, nor the
+    # other parts of the same recording (or, with --by channel, anything
+    # else from its channel).
+    key = (lambda r: r["channel"]) if a.by == "channel" else \
+        (lambda r: re.sub(r"\.p\d+$", "", r["name"]))
+    groups = sorted({key(r) for r in train})
+    folds = min(a.folds, len(groups))
+    fold_of = [groups.index(key(r)) % folds for r in train] if folds else []
     held = [None] * len(train)
     if folds >= 2:
         for f in range(folds):
-            inside = [r for i, r in enumerate(train) if i % folds != f]
-            print(f"fold {f + 1}/{folds}", flush=True)
+            inside = [r for i, r in enumerate(train) if fold_of[i] != f]
+            print(f"fold {f + 1}/{folds}: held out",
+                  [r["name"] for i, r in enumerate(train) if fold_of[i] == f], flush=True)
             m = fit(inside, a.epochs, a.seed + f, use, quiet=True, **shape)
             for i, r in enumerate(train):
-                if i % folds == f:
+                if fold_of[i] == f:
                     held[i] = predict(m, r)
         ranked = decide.sweep(train, held)
         params, cv = ranked[0]
@@ -147,7 +158,7 @@ def main():
     else:
         params, cv, ranked = dict(decide.DEFAULTS), None, []
         params.pop("limit")
-        print("one training recording: default rules, no folds")
+        print("nothing to split into folds: default rules")
 
     print("final model on all training recordings", flush=True)
     model = fit(train, a.epochs, a.seed + 100, use, **shape)
