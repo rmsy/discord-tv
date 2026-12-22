@@ -18,8 +18,14 @@ Viewers come first:
 - ffmpeg runs at low priority and encodes on the CPU, leaving the hardware
   encoder to the live app.
 
-It also stops when the disk has less than --keep-free-gb free. A stream
-that drops is taken up again as a new part (`.p2.mkv`), if a tuner is spare.
+It also stops when the disk has less than --keep-free-gb free, or when the
+device's status cannot be read for half a minute. A stream that drops is
+taken up again as a new part (`.p2.mkv`), if a tuner is spare.
+
+On macOS, run it from something that stays open. A process started by a
+Claude Code session loses the home network when that session stops (macOS
+Local Network privacy judges it by the session that started it), and the
+first recording ended that way after 63 minutes.
 Needs only Python's standard library and ffmpeg. Never writes in the repo.
 """
 import argparse
@@ -100,6 +106,7 @@ def main():
     running = []                     # [channel, part, process], oldest first
     parts = {c: 0 for c in a.channels}
     given_up = set()
+    unreadable = 0                   # status reads failed in a row
 
     def begin(channel):
         parts[channel] += 1
@@ -112,9 +119,17 @@ def main():
         while time.time() < end and (running or waiting):
             try:
                 free = free_tuners()
+                unreadable = 0
             except Exception as error:               # the device did not answer
-                say(log, f"tuner status unreadable ({error}): stopping everything")
-                break
+                # Blind to what viewers need while this lasts, so only a
+                # short dropout is waited out: six tries, 5 s apart.
+                unreadable += 1
+                say(log, f"tuner status unreadable ({error}), try {unreadable} of 6")
+                if unreadable >= 6:
+                    say(log, "stopping everything")
+                    break
+                time.sleep(5)
+                continue
             if shutil.disk_usage(out).free < a.keep_free_gb * 1e9:
                 say(log, f"under {a.keep_free_gb} GB free: stopping everything")
                 break
