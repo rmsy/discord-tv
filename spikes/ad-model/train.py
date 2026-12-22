@@ -1,6 +1,6 @@
 """Train the small model on marked recordings and score it honestly.
 
-    python train.py [--pic NAME] [--snd NAME] [--exam NAME,...] [--use pic,snd,cue]
+    python train.py [--pic NAME] [--snd NAME] [--exam NAME,...] [--use pic,snd,cue,rel]
                     [--feat DIR] [--out DIR] [--epochs N] truth/*.json
 
 Recordings named in --exam are never trained on: they are the exam. The
@@ -34,7 +34,7 @@ CROP = 512
 def crops(recs, rng, count):
     """Random stretches of CROP seconds, padded with weight 0 if short."""
     lengths = np.array([r["seconds"] for r in recs], np.float64)
-    out = {k: [] for k in ("pic", "snd", "cue", "y", "w")}
+    out = {k: [] for k in ("pic", "snd", "cue", "rel", "y", "w")}
     for i in rng.choice(len(recs), count, p=lengths / lengths.sum()):
         r = recs[i]
         a = int(rng.integers(0, max(r["seconds"] - CROP, 0) + 1))
@@ -49,8 +49,12 @@ def crops(recs, rng, count):
 def fit(recs, epochs, seed, use, device="cpu", quiet=False, **shape):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
-    model = Head(recs[0]["pic"].shape[1], recs[0]["snd"].shape[1], dataset.CUES,
-                 use=use, **shape).to(device)
+    model = Head(recs[0]["pic"].shape[1], recs[0]["snd"].shape[1], dataset.CUES, use=use,
+                 rel_dim=dataset.REL if "rel" in use else 0, **shape).to(device)
+    if "rel" in use:
+        rel = np.concatenate([r["rel"] for r in recs])
+        model.rel_mean.copy_(torch.from_numpy(rel.mean(0)))
+        model.rel_std.copy_(torch.from_numpy(rel.std(0) + 1e-3))
     steps = max(8, int(sum(r["seconds"] for r in recs) / CROP / 16 * 4))
     opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=0.05)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=epochs * steps)
@@ -59,7 +63,7 @@ def fit(recs, epochs, seed, use, device="cpu", quiet=False, **shape):
         seen = 0.0
         for _ in range(steps):
             b = {k: v.to(device) for k, v in crops(recs, rng, 16).items()}
-            logits = model(b["pic"], b["snd"], b["cue"])
+            logits = model(b["pic"], b["snd"], b["cue"], b["rel"])
             # Output t judges second t - LOOKAHEAD.
             logits, y, w = logits[:, LOOKAHEAD:], b["y"][:, :-LOOKAHEAD], b["w"][:, :-LOOKAHEAD]
             loss = (torch.nn.functional.binary_cross_entropy_with_logits(
@@ -98,7 +102,9 @@ def main():
     ap.add_argument("--pic", default="mobileclip2-s2")
     ap.add_argument("--snd", default="panns-cnn14")
     ap.add_argument("--exam", default="")
-    ap.add_argument("--use", default="pic,snd,cue")
+    ap.add_argument("--use", default="pic,snd,cue",
+                    help="inputs: pic, snd, cue, and rel (how much each second "
+                         "resembles the minutes before it)")
     ap.add_argument("--feat", default=None)
     ap.add_argument("--out", default=None)
     ap.add_argument("--epochs", type=int, default=30)
@@ -110,6 +116,9 @@ def main():
     ap.add_argument("--width", type=int, default=96)
     ap.add_argument("--dilations", default="1,2,4,8,16,32",
                     help="how far back the model reads; 1,2,4 is a quarter minute")
+    ap.add_argument("--drop", type=float, default=0.2)
+    ap.add_argument("--in-drop", type=float, default=0.4,
+                    help="share of the encoder numbers hidden in training")
     ap.add_argument("truth", nargs="+")
     a = ap.parse_args()
     feat = a.feat or os.path.join(data_dir(), "feat")
@@ -117,7 +126,8 @@ def main():
     refuse_repo(out)
     os.makedirs(out, exist_ok=True)
     use = tuple(a.use.split(","))
-    shape = dict(width=a.width, dilations=tuple(int(d) for d in a.dilations.split(",")))
+    shape = dict(width=a.width, dilations=tuple(int(d) for d in a.dilations.split(",")),
+                 drop=a.drop, in_drop=a.in_drop)
 
     recs = [dataset.load(t, feat, a.pic, a.snd) for t in a.truth]
     names = {x for x in a.exam.split(",") if x}
@@ -146,6 +156,8 @@ def main():
             print(f"fold {f + 1}/{folds}: held out",
                   [r["name"] for i, r in enumerate(train) if fold_of[i] == f], flush=True)
             m = fit(inside, a.epochs, a.seed + f, use, quiet=True, **shape)
+            seen = per_second(inside, [predict(m, r) for r in inside])
+            print(f"  the recordings it learned from: {seen * 100:.1f}% of seconds right", flush=True)
             for i, r in enumerate(train):
                 if fold_of[i] == f:
                     held[i] = predict(m, r)

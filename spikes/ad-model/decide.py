@@ -3,9 +3,10 @@ and score them as ticket 384 scored its detector.
 
 These are plain rules, kept apart from the model so they can be read and
 changed: a mute starts only after the chance has stayed high for a few
-seconds, ends as soon as it has stayed low for a couple, and never runs
-past a limit. Each edge is moved to the black frame beside it when there
-is one, since that is where a break really starts and ends.
+seconds (and, if asked, only at a black frame), ends as soon as it has
+stayed low for a couple, and never runs past a limit. Each edge is moved
+to the black frame beside it when there is one, since that is where a
+break really starts and ends.
 
 A decision is (kind, applies, at): what, the second it applies from, and
 when it was known. `score.py` from the first check does the rest.
@@ -23,18 +24,26 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ad-detection"))
 from score import clip, length, mute_intervals, score, subtract  # noqa: E402
 
-DEFAULTS = dict(hi=0.9, hold=3, lo=0.5, release=2, limit=300.0)
+DEFAULTS = dict(hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate=False)
 GRID = dict(hi=(0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 0.995), hold=(2, 3, 4),
-            lo=(0.3, 0.5, 0.7), release=(1, 2, 4))
+            lo=(0.3, 0.5, 0.7), release=(1, 2, 4), gate=(False, True))
 
 
-def snap(t, blacks, which, before=4.0, after=1.5):
+def black_near(t, blacks, which, before=4.0, after=1.5):
     """The edge of the black stretch nearest to second t, if one is close."""
     near = [b[which] for b in blacks if t - before <= b[which] <= t + after]
-    return float(min(near, key=lambda x: abs(x - t))) if near else float(t)
+    return float(min(near, key=lambda x: abs(x - t))) if near else None
 
 
-def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0):
+def snap(t, blacks, which):
+    edge = black_near(t, blacks, which)
+    return float(t) if edge is None else edge
+
+
+def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate=False):
+    """With `gate`, a mute starts only where a black frame is: a high chance
+    that begins with no black frame beside it is let pass, until the chance
+    has dropped again."""
     out, muted, since, armed = [], False, 0.0, True
     high = low = 0
     for s, p in enumerate(prob):
@@ -45,6 +54,9 @@ def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0):
         low = low + 1 if p <= lo else 0
         if low:
             armed = True
+        if (gate and not muted and armed and high >= hold
+                and black_near(s - hold + 1, blacks, 0) is None):
+            armed = False
         if not muted and armed and high >= hold:
             start = snap(s - hold + 1, blacks, 0)
             out.append(("MUTE", start, float(known)))

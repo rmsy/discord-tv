@@ -15,6 +15,11 @@ import os
 import numpy as np
 
 CUES = 8
+# What "resembles" compares a second with, in seconds back.
+REL_LAGS = (1, 2, 5, 10, 15, 30, 60)             # that one second
+REL_MEANS = (5, 15, 30, 60)                      # the average of the last so many
+REL_NEAR = ((6, 60), (60, 300), (60, 900))       # the closest matches between
+REL = 2 * (len(REL_LAGS) + len(REL_MEANS) + len(REL_NEAR)) + 1
 
 
 def overlap(intervals, seconds):
@@ -41,6 +46,49 @@ def cue_rows(cues, seconds, pic_fps=2):
     ], axis=1).astype(np.float32)
 
 
+def unit(x):
+    return x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-6)
+
+
+def resembles(rows):
+    """How much each second resembles what came before it, never what comes
+    after: 1 is the same, 0 is unrelated. A programme keeps coming back to
+    its own places, faces and voices; a break is a run of short films that
+    match neither the programme nor each other. Unlike the encoder rows
+    themselves, these numbers cannot tell one programme from another, so a
+    model cannot learn "this is that show" from them."""
+    e = unit(np.asarray(rows, np.float32))
+    n = len(e)
+    cols = []
+    for k in REL_LAGS:
+        c = np.zeros(n, np.float32)
+        c[k:] = (e[k:] * e[:-k]).sum(1)
+        cols.append(c)
+    run = np.concatenate([np.zeros((1, e.shape[1])), np.cumsum(e, 0, dtype=np.float64)])
+    at = np.arange(n)
+    for w in REL_MEANS:
+        past = (run[at] - run[np.maximum(at - w, 0)]).astype(np.float32)
+        cols.append((e * unit(past)).sum(1))
+    sim = e @ e.T
+    for near, far in REL_NEAR:
+        c = np.zeros(n, np.float32)
+        for t in range(near + 1, n):
+            row = sim[t, max(t - far, 0):t - near]
+            k = min(5, len(row))
+            c[t] = np.partition(row, -k)[-k:].mean()
+        cols.append(c)
+    return np.stack(cols, 1)
+
+
+def rel_rows(pic, snd):
+    """`resembles` for the picture (the second's two pictures averaged) and
+    for the sound, and how much past there is to compare with."""
+    seconds = len(snd)
+    history = np.minimum(np.arange(seconds), 900) / 900
+    return np.concatenate([resembles(pic.reshape(seconds, 2, -1).mean(1)), resembles(snd),
+                           history[:, None]], axis=1).astype(np.float32)
+
+
 def feature_folder(truth, feat_dir):
     stems = [truth["name"]]
     if truth.get("ts"):
@@ -61,11 +109,11 @@ def load(truth_path, feat_dir, pic, snd):
     frac = overlap(tr["breaks"], seconds)
     weight = ((frac < 0.02) | (frac > 0.98)).astype(np.float32)
     weight[overlap(tr.get("unsure", []), seconds) > 0] = 0
+    pic = np.asarray(p[:seconds * 2], np.float32).reshape(seconds, -1)
+    snd = np.asarray(s[:seconds], np.float32)
     return {
         "name": tr["name"], "channel": str(tr.get("channel", "")), "seconds": seconds,
-        "pic": np.asarray(p[:seconds * 2], np.float32).reshape(seconds, -1),
-        "snd": np.asarray(s[:seconds], np.float32),
-        "cue": cue_rows(cues, seconds),
+        "pic": pic, "snd": snd, "cue": cue_rows(cues, seconds), "rel": rel_rows(pic, snd),
         "y": (frac >= 0.5).astype(np.float32), "w": weight,
         "breaks": [b for b in tr["breaks"] if b[0] < seconds],
         "unsure": [u for u in tr.get("unsure", []) if u[0] < seconds],
