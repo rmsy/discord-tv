@@ -99,6 +99,16 @@ def feature_folder(truth, feat_dir):
     raise SystemExit(f"no features for {truth['name']} under {feat_dir} (tried {stems})")
 
 
+def marks(truth_path, feat_dir, seconds):
+    """What scoring a saved run needs of a recording, without its features."""
+    tr = json.load(open(truth_path))
+    cues = np.load(os.path.join(feature_folder(tr, feat_dir), "cues.npz"))
+    return {"name": tr["name"], "channel": str(tr.get("channel", "")), "seconds": seconds,
+            "breaks": [b for b in tr["breaks"] if b[0] < seconds],
+            "unsure": [u for u in tr.get("unsure", []) if u[0] < seconds],
+            "blacks": cues["blacks"]}
+
+
 def load(truth_path, feat_dir, pic, snd):
     tr = json.load(open(truth_path))
     folder = feature_folder(tr, feat_dir)

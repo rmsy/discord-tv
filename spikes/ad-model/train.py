@@ -116,6 +116,9 @@ def main():
     ap.add_argument("--width", type=int, default=96)
     ap.add_argument("--dilations", default="1,2,4,8,16,32",
                     help="how far back the model reads; 1,2,4 is a quarter minute")
+    ap.add_argument("--models", type=int, default=1,
+                    help="train this many, differing only in their random start, "
+                         "and average their calls")
     ap.add_argument("--drop", type=float, default=0.2)
     ap.add_argument("--in-drop", type=float, default=0.4,
                     help="share of the encoder numbers hidden in training")
@@ -155,29 +158,34 @@ def main():
             inside = [r for i, r in enumerate(train) if fold_of[i] != f]
             print(f"fold {f + 1}/{folds}: held out",
                   [r["name"] for i, r in enumerate(train) if fold_of[i] == f], flush=True)
-            m = fit(inside, a.epochs, a.seed + f, use, quiet=True, **shape)
+            m = [fit(inside, a.epochs, a.seed + f + 1000 * k, use, quiet=True, **shape)
+                 for k in range(a.models)]
             seen = per_second(inside, [predict(m, r) for r in inside])
             print(f"  the recordings it learned from: {seen * 100:.1f}% of seconds right", flush=True)
             for i, r in enumerate(train):
                 if fold_of[i] == f:
                     held[i] = predict(m, r)
-        ranked = decide.sweep(train, held)
+        scored = decide.grid(train, held)
+        ranked = decide.sweep(scored)
         params, cv = ranked[0]
+        front = decide.frontier(scored, [key(r) for r in train])
         print(f"held-out folds: {per_second(train, held) * 100:.1f}% of seconds right")
         print("rules chosen on the folds:", params, "->", cv,
               "(within the wrong-mute budget)" if decide.passes(cv) else "(NOT within budget)")
         table([decide.score_recording(r, p, **params) for r, p in zip(train, held)])
+        decide.print_frontier(front)
     else:
-        params, cv, ranked = dict(decide.DEFAULTS), None, []
+        params, cv, ranked, front = dict(decide.DEFAULTS), None, [], []
         params.pop("limit")
         print("nothing to split into folds: default rules")
 
     print("final model on all training recordings", flush=True)
-    model = fit(train, a.epochs, a.seed + 100, use, **shape)
+    model = [fit(train, a.epochs, a.seed + 100 + 1000 * k, use, **shape) for k in range(a.models)]
     report = {"pic": a.pic, "snd": a.snd, "use": list(use), "lookahead": LOOKAHEAD, **shape,
               "train": [r["name"] for r in train], "exam": [r["name"] for r in exam],
               "rules": params, "folds": cv,
-              "folds_frontier": [{"rules": p, **t} for p, t in ranked[:15]]}
+              "folds_frontier": [{"rules": p, **t} for p, t in ranked[:15]],
+              "allowances": front}
     probs = {f"fold/{r['name']}": p for r, p in zip(train, held) if p is not None}
     if exam:
         scored = [predict(model, r) for r in exam]
@@ -188,7 +196,8 @@ def main():
         print(f"EXAM: {report['exam_seconds_right'] * 100:.1f}% of seconds right")
         table(rows)
         print("EXAM TOTAL", json.dumps(report["exam_total"]))
-    torch.save({"state": model.state_dict(), "cfg": model.cfg, "pic": a.pic, "snd": a.snd,
+    torch.save({"states": [m.state_dict() for m in model], "cfg": model[0].cfg,
+                "pic": a.pic, "snd": a.snd,
                 "lookahead": LOOKAHEAD, "rules": params}, os.path.join(out, "model.pt"))
     np.savez(os.path.join(out, "probs.npz"), **probs)
     json.dump(report, open(os.path.join(out, "report.json"), "w"), indent=1)

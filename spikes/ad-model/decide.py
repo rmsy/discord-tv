@@ -24,9 +24,12 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ad-detection"))
 from score import clip, length, mute_intervals, score, subtract  # noqa: E402
 
-DEFAULTS = dict(hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate=False)
+DEFAULTS = dict(hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate=0)
 GRID = dict(hi=(0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 0.995), hold=(2, 3, 4),
-            lo=(0.3, 0.5, 0.7), release=(1, 2, 4), gate=(False, True))
+            lo=(0.3, 0.5, 0.7), release=(1, 2, 4), gate=(0, 5, 30, 60))
+# Seconds of the programme muted per hour that a setting may cost, for the
+# table of what each allowance buys.
+ALLOWED = (5, 10, 30, 60, 120)
 
 
 def black_near(t, blacks, which, before=4.0, after=1.5):
@@ -40,10 +43,11 @@ def snap(t, blacks, which):
     return float(t) if edge is None else edge
 
 
-def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate=False):
-    """With `gate`, a mute starts only where a black frame is: a high chance
-    that begins with no black frame beside it is let pass, until the chance
-    has dropped again."""
+def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate=0):
+    """With `gate`, a mute also waits for a black frame: it starts only
+    once one has begun within the last `gate` seconds, and while the chance
+    stays high it keeps waiting for one. A break nearly always starts at a
+    black frame; most of what the model mistakes for one does not."""
     out, muted, since, armed = [], False, 0.0, True
     high = low = 0
     for s, p in enumerate(prob):
@@ -54,11 +58,9 @@ def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate
         low = low + 1 if p <= lo else 0
         if low:
             armed = True
-        if (gate and not muted and armed and high >= hold
-                and black_near(s - hold + 1, blacks, 0) is None):
-            armed = False
-        if not muted and armed and high >= hold:
-            start = snap(s - hold + 1, blacks, 0)
+        if (not muted and armed and high >= hold and
+                (not gate or black_near(known, blacks, 0, gate, 0) is not None)):
+            start = snap(s - high + 1, blacks, 0)
             out.append(("MUTE", start, float(known)))
             muted, since = True, start
         elif muted and low >= release:
@@ -113,18 +115,58 @@ def passes(t, longest=5.0, per_10h=10.0):
             and t["false_mute_s"] <= per_10h * max(t["hours"], 1.0) / 10)
 
 
-def sweep(recs, probs):
-    """Every rule setting scored over the recordings, best first: settings
-    within the wrong-mute budget by ad time caught, then the rest by the
-    least show muted."""
-    rows = []
+def grid(recs, probs):
+    """Every rule setting, with its score on each recording."""
+    out = []
     for values in itertools.product(*GRID.values()):
         params = dict(zip(GRID, values))
-        if params["lo"] > params["hi"]:
-            continue
-        t = total([score_recording(r, p, **params) for r, p in zip(recs, probs)])
-        rows.append((params, t))
+        if params["lo"] <= params["hi"]:
+            out.append((params, [score_recording(r, p, **params) for r, p in zip(recs, probs)]))
+    return out
+
+
+def sweep(scored):
+    """The settings best first: those within the wrong-mute budget by ad
+    time caught, then the rest by the least show muted."""
+    rows = [(params, total(per)) for params, per in scored]
     rows.sort(key=lambda x: (not passes(x[1]),
                              -(x[1]["ad_share"] or 0) if passes(x[1]) else x[1]["false_mute_s"],
                              x[1]["false_mute_s"]))
     return rows
+
+
+def best(scored, idx, per_hour):
+    """The setting that catches the most ad time on recordings `idx` while
+    muting at most `per_hour` seconds of the programme an hour; if none
+    keeps to that, the one that mutes the least."""
+    totals = [total([per[i] for i in idx]) for _, per in scored]
+    ok = [k for k, t in enumerate(totals) if t["false_mute_s"] <= per_hour * t["hours"]]
+    if ok:
+        return max(ok, key=lambda k: (totals[k]["ad_share"] or 0, -totals[k]["false_mute_s"]))
+    return min(range(len(totals)), key=lambda k: totals[k]["false_mute_s"])
+
+
+def frontier(scored, groups):
+    """What each allowance buys. "all": the setting chosen on every
+    recording and scored on the same ones, which flatters it. "honest":
+    each group (a channel, or a recording) scored with the setting chosen
+    on the other groups, as a new channel would be."""
+    every = range(len(groups))
+    out = []
+    for per_hour in ALLOWED:
+        k = best(scored, every, per_hour)
+        rows = []
+        for g in sorted(set(groups)):
+            q = best(scored, [i for i in every if groups[i] != g], per_hour)
+            rows += [scored[q][1][i] for i in every if groups[i] == g]
+        out.append({"allowed_per_hour": per_hour, "rules": scored[k][0],
+                    "all": total(scored[k][1]), "honest": total(rows)})
+    return out
+
+
+def print_frontier(rows):
+    print("show muted allowed  |  rules chosen and scored on all        |  chosen without the scored group")
+    f = lambda t: (f"{t['false_mutes']:3d} wrong, {t['false_mute_s']:6.1f} s, longest "
+                   f"{t['longest_false_mute_s']:5.1f} s, ad {100 * (t['ad_share'] or 0):4.1f}%")
+    for r in rows:
+        print(f"  {r['allowed_per_hour']:4d} s an hour    |  {f(r['all'])}  |  {f(r['honest'])}")

@@ -2,6 +2,7 @@
 
     python study.py cuts [--feat DIR] truth/*.json
     python study.py probs <run-dir> truth/*.json
+    python study.py rules <run-dir> [--by channel|recording] [--feat DIR] truth/*.json
 
 `cuts` asks whether black frames mark the breaks: how many breaks start and
 end at one, and how many black frames fall in the programme, where they
@@ -10,14 +11,19 @@ would be false alarms. "Quiet" ones have silence within half a second.
 `probs` asks how sure a run's held-out models were: the share of programme
 seconds, and of ad seconds, given at least each chance of being an ad. A
 model that is wrong and sure cannot be fixed by stricter mute rules.
+
+`rules` tries today's mute rules on a run's saved held-out chances, without
+training again, and prints what each allowance of muted programme buys.
 """
 import argparse
 import json
 import os
+import re
 
 import numpy as np
 
 import dataset
+import decide
 from features import data_dir
 
 SILENT_DB = -50.0
@@ -69,6 +75,21 @@ def probs(a):
     share("all", np.concatenate(show_all), np.concatenate(ad_all), steps)
 
 
+def rules(a):
+    feat = a.feat or os.path.join(data_dir(), "feat")
+    saved = np.load(os.path.join(a.run, "probs.npz"))
+    recs, probs = [], []
+    for path in a.truth:
+        name = json.load(open(path))["name"]
+        key = next((k for k in saved.files if k.split("/", 1)[1] == name), None)
+        if key is not None:
+            probs.append(saved[key])
+            recs.append(dataset.marks(path, feat, len(saved[key])))
+    group = (lambda r: r["channel"]) if a.by == "channel" else \
+        (lambda r: re.sub(r"\.p\d+$", "", r["name"]))
+    decide.print_frontier(decide.frontier(decide.grid(recs, probs), [group(r) for r in recs]))
+
+
 def share(name, show, ad, steps):
     f = lambda x: "  ".join(f"{(x >= s).mean() * 100:5.1f}%" for s in steps) if len(x) else "-"
     print(f"{name:28s} {f(show)}     {f(ad)}")
@@ -85,6 +106,12 @@ def main():
     p.add_argument("run")
     p.add_argument("truth", nargs="+")
     p.set_defaults(run_it=probs)
+    r = sub.add_parser("rules")
+    r.add_argument("run")
+    r.add_argument("--by", choices=("recording", "channel"), default="channel")
+    r.add_argument("--feat", default=None)
+    r.add_argument("truth", nargs="+")
+    r.set_defaults(run_it=rules)
     a = ap.parse_args()
     a.run_it(a)
 

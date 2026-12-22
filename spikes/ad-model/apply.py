@@ -40,8 +40,10 @@ def main():
     a = ap.parse_args()
     feat = a.feat or os.path.join(data_dir(), "feat")
     saved = torch.load(os.path.join(a.run, "model.pt"), map_location="cpu")
-    model = Head(**saved["cfg"])
-    model.load_state_dict(saved["state"])
+    model = []
+    for state in saved.get("states") or [saved["state"]]:
+        model.append(Head(**saved["cfg"]))
+        model[-1].load_state_dict(state)
     rows = []
     for item in a.items:
         if item.endswith(".json"):

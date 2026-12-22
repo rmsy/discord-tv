@@ -69,13 +69,17 @@ class Head(nn.Module):
 
 
 @torch.no_grad()
-def predict(model, rec, device="cpu"):
+def predict(models, rec, device="cpu"):
     """Chance of ad for each second of a recording, as a live run would give
-    it: the value for second s uses nothing after second s + LOOKAHEAD."""
-    model.eval()
+    it: the value for second s uses nothing after second s + LOOKAHEAD.
+    Several models' chances are averaged."""
     t = lambda k: torch.from_numpy(rec[k]).unsqueeze(0).to(device)
-    rel = t("rel") if model.cfg["rel_dim"] else None
-    logits = model(t("pic"), t("snd"), t("cue"), rel)[0].cpu().numpy()
-    prob = 1 / (1 + np.exp(-logits))
+    probs = []
+    for model in models if isinstance(models, (list, tuple)) else [models]:
+        model.eval()
+        rel = t("rel") if model.cfg["rel_dim"] else None
+        logits = model(t("pic"), t("snd"), t("cue"), rel)[0].cpu().numpy()
+        probs.append(1 / (1 + np.exp(-logits)))
+    prob = np.mean(probs, axis=0)
     # Output t judges second t - LOOKAHEAD; the last seconds have no call yet.
     return np.concatenate([prob[LOOKAHEAD:], np.full(LOOKAHEAD, np.nan, np.float32)])
