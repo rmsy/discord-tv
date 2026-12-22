@@ -14,7 +14,8 @@ Viewers come first:
 - a channel starts only if a tuner stays free afterwards, and never more
   than --max at once;
 - every 5 s it reads the device's tuner status, and if no tuner is free it
-  stops its newest recording, so the next viewer always finds one;
+  stops its newest recording, so the next viewer always finds one. That
+  channel is taken up again, as a new part, only after 5 minutes;
 - ffmpeg runs at low priority and encodes on the CPU, leaving the hardware
   encoder to the live app.
 
@@ -38,6 +39,7 @@ import time
 import urllib.request
 
 HOST = os.environ.get("HDHR_HOST", "hdhomerun.local")
+REST_S = float(os.environ.get("AD_REST_S", 300))   # how long a given-back channel rests
 
 
 def data_dir():
@@ -105,7 +107,8 @@ def main():
     waiting = list(a.channels)       # channels not recording now
     running = []                     # [channel, part, process], oldest first
     parts = {c: 0 for c in a.channels}
-    given_up = set()
+    given_up = set()                 # channels that dropped too often
+    rest_until = {}                  # channel: when it may record again
     unreadable = 0                   # status reads failed in a row
 
     def begin(channel):
@@ -116,7 +119,7 @@ def main():
         say(log, f"start {channel} -> {path}")
 
     try:
-        while time.time() < end and (running or waiting):
+        while time.time() < end and (running or set(waiting) - given_up):
             try:
                 free = free_tuners()
                 unreadable = 0
@@ -142,17 +145,19 @@ def main():
                         say(log, f"{item[0]} dropped 20 times: giving it up")
                     else:
                         waiting.insert(0, item[0])
+            ready = [c for c in waiting
+                     if c not in given_up and rest_until.get(c, 0) <= time.time()]
             if free == 0 and running:
                 channel, _, proc = running.pop()      # newest first
                 stop(proc)
-                given_up.add(channel)
-                say(log, f"no tuner free: gave {channel}'s back to viewers, for good")
-            elif waiting and len(running) < a.max and free >= 2:
-                channel = waiting.pop(0)
-                if channel not in given_up:
-                    begin(channel)
-                    time.sleep(3)                     # let the device show the tuner as taken
-                    continue
+                waiting.append(channel)
+                rest_until[channel] = time.time() + REST_S
+                say(log, f"no tuner free: gave {channel}'s back to viewers for {REST_S / 60:.0f} minutes")
+            elif ready and len(running) < a.max and free >= 2:
+                waiting.remove(ready[0])
+                begin(ready[0])
+                time.sleep(3)                         # let the device show the tuner as taken
+                continue
             time.sleep(5)
     except KeyboardInterrupt:
         say(log, "interrupted")
