@@ -49,7 +49,8 @@ def audio_chain(lead, rate):
 
 def pictures(src, blacks, batch=64):
     """Yield (first index, uint8 [n, PIC_SIZE, PIC_SIZE, 3]) batches, PIC_FPS a
-    second: picture i shows second i / PIC_FPS. Every black stretch of the
+    second: picture i is the frame nearest the middle of the half second
+    that starts at i / PIC_FPS. Every black stretch of the
     full-rate video, however short, is added to `blacks` as (start, end)
     seconds; the list is complete once the last batch has been taken."""
     cmd = ["ffmpeg", "-hide_banner", "-nostats", "-loglevel", "info", "-i", src,

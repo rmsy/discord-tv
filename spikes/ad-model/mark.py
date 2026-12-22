@@ -39,9 +39,11 @@ import media
 
 
 def sheets(video, out):
+    # round=up: each picture is the first frame of its slot. With round=down
+    # ffmpeg keeps the last one, and every time read off a sheet is late.
     os.makedirs(out, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-map", "0:v:0", "-vf",
-                    "setpts=PTS-STARTPTS,fps=1/10:round=down,scale=160:90,"
+                    "setpts=PTS-STARTPTS,fps=1/10:round=up,scale=160:90,"
                     "drawbox=w=iw:h=ih:color=white:t=1,tile=10x9",
                     "-q:v", "4", "-start_number", "0", os.path.join(out, "ov-%02d.jpg")],
                    check=True)
@@ -55,7 +57,7 @@ def strip(video, start, end, out, step=0.5):
     rows = -(-count // 6)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{seek:.3f}", "-i", video,
                     "-map", "0:v:0", "-frames:v", "1", "-vf",
-                    f"fps={1 / step}:round=down,scale=256:144,"
+                    f"fps={1 / step}:round=up,scale=256:144,"
                     f"drawbox=w=iw:h=ih:color=white:t=1,tile=6x{rows}",
                     "-q:v", "3", out], check=True)
     print(f"{out}: {count} pictures from {start} s, {step} s apart, six to a row")
