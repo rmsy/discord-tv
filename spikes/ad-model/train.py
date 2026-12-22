@@ -116,6 +116,11 @@ def main():
     ap.add_argument("--width", type=int, default=96)
     ap.add_argument("--dilations", default="1,2,4,8,16,32",
                     help="how far back the model reads; 1,2,4 is a quarter minute")
+    ap.add_argument("--rel-of", choices=("both", "pic", "snd"), default="both",
+                    help="which the rel input is taken from: the picture, the sound, or both")
+    ap.add_argument("--learn-from", type=int, default=0,
+                    help="let each fold's model learn from at most this many of the "
+                         "other groups, to see what more recordings buy")
     ap.add_argument("--models", type=int, default=1,
                     help="train this many, differing only in their random start, "
                          "and average their calls")
@@ -133,6 +138,12 @@ def main():
                  drop=a.drop, in_drop=a.in_drop)
 
     recs = [dataset.load(t, feat, a.pic, a.snd) for t in a.truth]
+    half = (dataset.REL - 1) // 2
+    for r in recs:
+        if a.rel_of == "pic":
+            r["rel"][:, half:2 * half] = 0
+        elif a.rel_of == "snd":
+            r["rel"][:, :half] = 0
     names = {x for x in a.exam.split(",") if x}
     unknown = names - {r["name"] for r in recs}
     if unknown:
@@ -156,6 +167,11 @@ def main():
     if folds >= 2:
         for f in range(folds):
             inside = [r for i, r in enumerate(train) if fold_of[i] != f]
+            if a.learn_from:
+                # The groups after the held-out one, so each fold drops others.
+                allowed = {groups[(g + 1 + k) % len(groups)] for k in range(a.learn_from)
+                           for g in range(len(groups)) if g % folds == f}
+                inside = [r for r in inside if key(r) in allowed]
             print(f"fold {f + 1}/{folds}: held out",
                   [r["name"] for i, r in enumerate(train) if fold_of[i] == f], flush=True)
             m = [fit(inside, a.epochs, a.seed + f + 1000 * k, use, quiet=True, **shape)
