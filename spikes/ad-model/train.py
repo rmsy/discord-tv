@@ -45,11 +45,11 @@ def crops(recs, rng, count):
     return {k: torch.from_numpy(np.stack(v)) for k, v in out.items()}
 
 
-def fit(recs, epochs, seed, use, device="cpu", quiet=False):
+def fit(recs, epochs, seed, use, device="cpu", quiet=False, **shape):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     model = Head(recs[0]["pic"].shape[1], recs[0]["snd"].shape[1], dataset.CUES,
-                 use=use).to(device)
+                 use=use, **shape).to(device)
     steps = max(8, int(sum(r["seconds"] for r in recs) / CROP / 16 * 4))
     opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=0.05)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=epochs * steps)
@@ -103,6 +103,9 @@ def main():
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--width", type=int, default=96)
+    ap.add_argument("--dilations", default="1,2,4,8,16,32",
+                    help="how far back the model reads; 1,2,4 is a quarter minute")
     ap.add_argument("truth", nargs="+")
     a = ap.parse_args()
     feat = a.feat or os.path.join(data_dir(), "feat")
@@ -110,6 +113,7 @@ def main():
     refuse_repo(out)
     os.makedirs(out, exist_ok=True)
     use = tuple(a.use.split(","))
+    shape = dict(width=a.width, dilations=tuple(int(d) for d in a.dilations.split(",")))
 
     recs = [dataset.load(t, feat, a.pic, a.snd) for t in a.truth]
     names = {x for x in a.exam.split(",") if x}
@@ -130,7 +134,7 @@ def main():
         for f in range(folds):
             inside = [r for i, r in enumerate(train) if i % folds != f]
             print(f"fold {f + 1}/{folds}", flush=True)
-            m = fit(inside, a.epochs, a.seed + f, use, quiet=True)
+            m = fit(inside, a.epochs, a.seed + f, use, quiet=True, **shape)
             for i, r in enumerate(train):
                 if i % folds == f:
                     held[i] = predict(m, r)
@@ -146,8 +150,8 @@ def main():
         print("one training recording: default rules, no folds")
 
     print("final model on all training recordings", flush=True)
-    model = fit(train, a.epochs, a.seed + 100, use)
-    report = {"pic": a.pic, "snd": a.snd, "use": list(use), "lookahead": LOOKAHEAD,
+    model = fit(train, a.epochs, a.seed + 100, use, **shape)
+    report = {"pic": a.pic, "snd": a.snd, "use": list(use), "lookahead": LOOKAHEAD, **shape,
               "train": [r["name"] for r in train], "exam": [r["name"] for r in exam],
               "rules": params, "folds": cv,
               "folds_frontier": [{"rules": p, **t} for p, t in ranked[:15]]}

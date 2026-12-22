@@ -21,7 +21,7 @@ from model import LOOKAHEAD
 # The scoring is ticket 384's, read from its spike so both are judged alike.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ad-detection"))
-from score import score  # noqa: E402
+from score import clip, length, mute_intervals, score, subtract  # noqa: E402
 
 DEFAULTS = dict(hi=0.9, hold=3, lo=0.5, release=2, limit=300.0)
 GRID = dict(hi=(0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 0.995), hold=(2, 3, 4),
@@ -61,8 +61,23 @@ def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0):
 
 
 def score_recording(rec, prob, **params):
-    r = score(decide(prob, rec["blacks"], **params), rec["breaks"], 0.0,
-              float(rec["seconds"]), float(rec["seconds"]))
+    """Ticket 384's score, with stretches marked "unsure" counted neither
+    way: a mute there is not a wrong mute, and it is not ad time to catch.
+    `score` takes them as breaks, which keeps them out of the wrong mutes,
+    and their seconds are then taken back out of the ad time."""
+    marks = decide(prob, rec["blacks"], **params)
+    end = float(rec["seconds"])
+    unsure = [tuple(u) for u in rec.get("unsure", [])]
+    r = score(marks, list(rec["breaks"]) + [list(u) for u in unsure], 0.0, end, end)
+    if unsure:
+        own = clip(subtract(unsure, rec["breaks"]), 0.0, end)
+        muted = clip(mute_intervals(marks, end), 0.0, end)
+        r["ad_s"] = round(r["ad_s"] - length(own), 1)
+        r["ad_muted_s"] = round(r["ad_muted_s"] - length(subtract(own, subtract([(0.0, end)], muted))), 1)
+        r["ad_share"] = round(r["ad_muted_s"] / r["ad_s"], 3) if r["ad_s"] else None
+        r["show_s"] = round(r["show_s"] + length(own), 1)
+        starts = {round(u[0], 1) for u in unsure}
+        r["edges"] = [e for e in r["edges"] if e["break"][0] not in starts]
     r["name"], r["channel"] = rec["name"], rec["channel"]
     return r
 

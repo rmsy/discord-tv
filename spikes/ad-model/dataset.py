@@ -68,6 +68,7 @@ def load(truth_path, feat_dir, pic, snd):
         "cue": cue_rows(cues, seconds),
         "y": (frac >= 0.5).astype(np.float32), "w": weight,
         "breaks": [b for b in tr["breaks"] if b[0] < seconds],
+        "unsure": [u for u in tr.get("unsure", []) if u[0] < seconds],
         "boundaries": tr.get("boundaries", []),
         "blacks": cues["blacks"], "levels": cues["levels"],
     }

@@ -28,16 +28,18 @@ class Block(nn.Module):
 
 class Head(nn.Module):
     def __init__(self, pic_dim, snd_dim, cue_dim, width=96, drop=0.2, in_drop=0.4,
-                 use=("pic", "snd", "cue")):
+                 use=("pic", "snd", "cue"), dilations=(1, 2, 4, 8, 16, 32)):
         super().__init__()
         self.cfg = dict(pic_dim=pic_dim, snd_dim=snd_dim, cue_dim=cue_dim, width=width,
-                        drop=drop, in_drop=in_drop, use=list(use))
+                        drop=drop, in_drop=in_drop, use=list(use), dilations=list(dilations))
         self.use = set(use)
         self.pic = nn.Sequential(nn.LayerNorm(pic_dim), nn.Dropout(in_drop), nn.Linear(pic_dim, 64))
         self.snd = nn.Sequential(nn.LayerNorm(snd_dim), nn.Dropout(in_drop), nn.Linear(snd_dim, 64))
         self.cue = nn.Linear(cue_dim, 16)
         self.mix = nn.Conv1d(64 + 64 + 16, width, 1)
-        self.blocks = nn.Sequential(*[Block(width, d, drop) for d in (1, 2, 4, 8, 16, 32)])
+        # Each block looks 2 x dilation seconds further back: 1 to 32 reads
+        # the last two minutes, 1 to 4 the last quarter minute.
+        self.blocks = nn.Sequential(*[Block(width, d, drop) for d in dilations])
         self.out = nn.Conv1d(width, 1, 1)
 
     def forward(self, pic, snd, cue):
