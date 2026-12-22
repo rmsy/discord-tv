@@ -53,11 +53,13 @@ def strip(video, start, end, out, step=0.5):
     # -ss counts from the file's first packet, which is the sound's when the
     # sound leads: add the lead to land on the picture's clock.
     seek = max(start + max(media.audio_lead(video), 0.0), 0.0)
+    # setpts: the first frame after a seek is not stamped exactly 0, and
+    # without it every picture comes up to one step late.
     count = int((end - start) / step) + 1
     rows = -(-count // 6)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{seek:.3f}", "-i", video,
                     "-map", "0:v:0", "-frames:v", "1", "-vf",
-                    f"fps={1 / step}:round=up,scale=256:144,"
+                    f"setpts=PTS-STARTPTS,fps={1 / step}:round=up,scale=256:144,"
                     f"drawbox=w=iw:h=ih:color=white:t=1,tile=6x{rows}",
                     "-q:v", "3", out], check=True)
     print(f"{out}: {count} pictures from {start} s, {step} s apart, six to a row")
