@@ -11,6 +11,7 @@ Its features are the folder named after the recording file (or "name").
 """
 import json
 import os
+import re
 
 import numpy as np
 
@@ -99,18 +100,31 @@ def feature_folder(truth, feat_dir):
     raise SystemExit(f"no features for {truth['name']} under {feat_dir} (tried {stems})")
 
 
-def marks(truth_path, feat_dir, seconds):
-    """What scoring a saved run needs of a recording, without its features."""
-    tr = json.load(open(truth_path))
-    cues = np.load(os.path.join(feature_folder(tr, feat_dir), "cues.npz"))
+def read(truth):
+    """A truth file's contents; a dict already read is passed through."""
+    return truth if isinstance(truth, dict) else json.load(open(truth))
+
+
+def group_key(by):
+    """What a fold never splits: a channel, or the parts of one recording."""
+    if by == "channel":
+        return lambda r: r["channel"]
+    return lambda r: re.sub(r"\.p\d+$", "", r["name"])
+
+
+def marks(truth, feat_dir, seconds, cues=None):
+    """What scoring needs of a recording, without its features."""
+    tr = read(truth)
+    if cues is None:
+        cues = np.load(os.path.join(feature_folder(tr, feat_dir), "cues.npz"))
     return {"name": tr["name"], "channel": str(tr.get("channel", "")), "seconds": seconds,
             "breaks": [b for b in tr["breaks"] if b[0] < seconds],
             "unsure": [u for u in tr.get("unsure", []) if u[0] < seconds],
             "blacks": cues["blacks"]}
 
 
-def load(truth_path, feat_dir, pic, snd):
-    tr = json.load(open(truth_path))
+def load(truth, feat_dir, pic, snd):
+    tr = read(truth)
     folder = feature_folder(tr, feat_dir)
     p = np.load(os.path.join(folder, f"pic-{pic}.npy"), mmap_mode="r")
     s = np.load(os.path.join(folder, f"snd-{snd}.npy"), mmap_mode="r")
@@ -122,11 +136,7 @@ def load(truth_path, feat_dir, pic, snd):
     pic = np.asarray(p[:seconds * 2], np.float32).reshape(seconds, -1)
     snd = np.asarray(s[:seconds], np.float32)
     return {
-        "name": tr["name"], "channel": str(tr.get("channel", "")), "seconds": seconds,
+        **marks(tr, feat_dir, seconds, cues),
         "pic": pic, "snd": snd, "cue": cue_rows(cues, seconds), "rel": rel_rows(pic, snd),
         "y": (frac >= 0.5).astype(np.float32), "w": weight,
-        "breaks": [b for b in tr["breaks"] if b[0] < seconds],
-        "unsure": [u for u in tr.get("unsure", []) if u[0] < seconds],
-        "boundaries": tr.get("boundaries", []),
-        "blacks": cues["blacks"], "levels": cues["levels"],
     }

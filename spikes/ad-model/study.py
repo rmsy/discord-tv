@@ -18,7 +18,6 @@ training again, and prints what each allowance of muted programme buys.
 import argparse
 import json
 import os
-import re
 
 import numpy as np
 
@@ -61,10 +60,9 @@ def probs(a):
     show_all, ad_all = [], []
     for path in a.truth:
         tr = json.load(open(path))
-        key = next((k for k in saved.files if k.split("/", 1)[1] == tr["name"]), None)
-        if key is None:
+        p = saved_chances(saved, tr["name"])
+        if p is None:
             continue
-        p = saved[key]
         ok = ~np.isnan(p)
         frac = dataset.overlap(tr["breaks"], len(p))
         ok &= dataset.overlap(tr.get("unsure", []), len(p)) == 0
@@ -80,14 +78,19 @@ def rules(a):
     saved = np.load(os.path.join(a.run, "probs.npz"))
     recs, probs = [], []
     for path in a.truth:
-        name = json.load(open(path))["name"]
-        key = next((k for k in saved.files if k.split("/", 1)[1] == name), None)
-        if key is not None:
-            probs.append(saved[key])
-            recs.append(dataset.marks(path, feat, len(saved[key])))
-    group = (lambda r: r["channel"]) if a.by == "channel" else \
-        (lambda r: re.sub(r"\.p\d+$", "", r["name"]))
+        tr = json.load(open(path))
+        p = saved_chances(saved, tr["name"])
+        if p is not None:
+            probs.append(p)
+            recs.append(dataset.marks(tr, feat, len(p)))
+    group = dataset.group_key(a.by)
     decide.print_frontier(decide.frontier(decide.grid(recs, probs), [group(r) for r in recs]))
+
+
+def saved_chances(saved, name):
+    """A recording's chances in a run's probs.npz, held out or exam."""
+    key = next((k for k in saved.files if k.split("/", 1)[1] == name), None)
+    return None if key is None else saved[key]
 
 
 def share(name, show, ad, steps):

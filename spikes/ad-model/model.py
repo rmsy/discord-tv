@@ -75,7 +75,7 @@ def predict(models, rec, device="cpu"):
     Several models' chances are averaged."""
     t = lambda k: torch.from_numpy(rec[k]).unsqueeze(0).to(device)
     probs = []
-    for model in models if isinstance(models, (list, tuple)) else [models]:
+    for model in models:
         model.eval()
         rel = t("rel") if model.cfg["rel_dim"] else None
         logits = model(t("pic"), t("snd"), t("cue"), rel)[0].cpu().numpy()

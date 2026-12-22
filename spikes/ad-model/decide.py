@@ -24,7 +24,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ad-detection"))
 from score import clip, length, mute_intervals, score, subtract  # noqa: E402
 
-DEFAULTS = dict(hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate=0)
+DEFAULTS = dict(hi=0.9, hold=3, lo=0.5, release=2, gate=0)
 GRID = dict(hi=(0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 0.995), hold=(2, 3, 4),
             lo=(0.3, 0.5, 0.7), release=(1, 2, 4), gate=(0, 5, 30, 60))
 # Seconds of the programme muted per hour that a setting may cost, for the
@@ -34,8 +34,9 @@ ALLOWED = (5, 10, 30, 60, 120)
 
 def black_near(t, blacks, which, before=4.0, after=1.5):
     """The edge of the black stretch nearest to second t, if one is close."""
-    near = [b[which] for b in blacks if t - before <= b[which] <= t + after]
-    return float(min(near, key=lambda x: abs(x - t))) if near else None
+    edges = np.asarray(blacks, np.float64).reshape(-1, 2)[:, which]
+    near = edges[(edges >= t - before) & (edges <= t + after)]
+    return float(near[np.abs(near - t).argmin()]) if len(near) else None
 
 
 def snap(t, blacks, which):
@@ -50,12 +51,14 @@ def decide(prob, blacks=(), hi=0.9, hold=3, lo=0.5, release=2, limit=300.0, gate
     black frame; most of what the model mistakes for one does not."""
     out, muted, since, armed = [], False, 0.0, True
     high = low = 0
-    for s, p in enumerate(prob):
-        if np.isnan(p):
-            break
+    prob = np.asarray(prob)
+    unknown = np.flatnonzero(np.isnan(prob))
+    prob = prob[:unknown[0]] if len(unknown) else prob
+    # Plain lists: this loop runs for every setting in the grid.
+    for s, (hot, cold) in enumerate(zip((prob >= hi).tolist(), (prob <= lo).tolist())):
         known = s + 1 + LOOKAHEAD            # when second s's call is in hand
-        high = high + 1 if p >= hi else 0
-        low = low + 1 if p <= lo else 0
+        high = high + 1 if hot else 0
+        low = low + 1 if cold else 0
         if low:
             armed = True
         if (not muted and armed and high >= hold and
@@ -81,16 +84,16 @@ def score_recording(rec, prob, **params):
     and their seconds are then taken back out of the ad time."""
     marks = decide(prob, rec["blacks"], **params)
     end = float(rec["seconds"])
-    unsure = [tuple(u) for u in rec.get("unsure", [])]
-    r = score(marks, list(rec["breaks"]) + [list(u) for u in unsure], 0.0, end, end)
-    if unsure:
-        own = clip(subtract(unsure, rec["breaks"]), 0.0, end)
+    # The unsure time that is not also inside a marked break.
+    own = clip(subtract([tuple(u) for u in rec.get("unsure", [])], rec["breaks"]), 0.0, end)
+    r = score(marks, list(rec["breaks"]) + [list(u) for u in own], 0.0, end, end)
+    if own:
         muted = clip(mute_intervals(marks, end), 0.0, end)
         r["ad_s"] = round(r["ad_s"] - length(own), 1)
         r["ad_muted_s"] = round(r["ad_muted_s"] - length(subtract(own, subtract([(0.0, end)], muted))), 1)
         r["ad_share"] = round(r["ad_muted_s"] / r["ad_s"], 3) if r["ad_s"] else None
         r["show_s"] = round(r["show_s"] + length(own), 1)
-        starts = {round(u[0], 1) for u in unsure}
+        starts = {round(u[0], 1) for u in own}
         r["edges"] = [e for e in r["edges"] if e["break"][0] not in starts]
     r["name"], r["channel"] = rec["name"], rec["channel"]
     return r

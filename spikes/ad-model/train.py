@@ -17,7 +17,6 @@ $AD_DATA/runs/<time> unless --out says otherwise. Never the repo.
 import argparse
 import json
 import os
-import re
 import time
 
 import numpy as np
@@ -46,7 +45,7 @@ def crops(recs, rng, count):
     return {k: torch.from_numpy(np.stack(v)) for k, v in out.items()}
 
 
-def fit(recs, epochs, seed, use, device="cpu", quiet=False, **shape):
+def fit(recs, epochs, seed, use, device="cpu", quiet=False, rel_of="both", **shape):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     model = Head(recs[0]["pic"].shape[1], recs[0]["snd"].shape[1], dataset.CUES, use=use,
@@ -55,6 +54,14 @@ def fit(recs, epochs, seed, use, device="cpu", quiet=False, **shape):
         rel = np.concatenate([r["rel"] for r in recs])
         model.rel_mean.copy_(torch.from_numpy(rel.mean(0)))
         model.rel_std.copy_(torch.from_numpy(rel.std(0) + 1e-3))
+        # Picture columns first, then sound, then how much past there is.
+        # An endless spread turns the half left out into zeros, here and
+        # wherever the saved model is run.
+        half = (dataset.REL - 1) // 2
+        if rel_of == "pic":
+            model.rel_std[half:2 * half] = float("inf")
+        elif rel_of == "snd":
+            model.rel_std[:half] = float("inf")
     steps = max(8, int(sum(r["seconds"] for r in recs) / CROP / 16 * 4))
     opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=0.05)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=epochs * steps)
@@ -135,15 +142,9 @@ def main():
     os.makedirs(out, exist_ok=True)
     use = tuple(a.use.split(","))
     shape = dict(width=a.width, dilations=tuple(int(d) for d in a.dilations.split(",")),
-                 drop=a.drop, in_drop=a.in_drop)
+                 drop=a.drop, in_drop=a.in_drop, rel_of=a.rel_of)
 
     recs = [dataset.load(t, feat, a.pic, a.snd) for t in a.truth]
-    half = (dataset.REL - 1) // 2
-    for r in recs:
-        if a.rel_of == "pic":
-            r["rel"][:, half:2 * half] = 0
-        elif a.rel_of == "snd":
-            r["rel"][:, :half] = 0
     names = {x for x in a.exam.split(",") if x}
     unknown = names - {r["name"] for r in recs}
     if unknown:
@@ -158,8 +159,7 @@ def main():
     # Each training recording scored by a model that never saw it, nor the
     # other parts of the same recording (or, with --by channel, anything
     # else from its channel).
-    key = (lambda r: r["channel"]) if a.by == "channel" else \
-        (lambda r: re.sub(r"\.p\d+$", "", r["name"]))
+    key = dataset.group_key(a.by)
     groups = sorted({key(r) for r in train})
     folds = min(a.folds, len(groups))
     fold_of = [groups.index(key(r)) % folds for r in train] if folds else []
@@ -192,12 +192,12 @@ def main():
         decide.print_frontier(front)
     else:
         params, cv, ranked, front = dict(decide.DEFAULTS), None, [], []
-        params.pop("limit")
         print("nothing to split into folds: default rules")
 
     print("final model on all training recordings", flush=True)
     model = [fit(train, a.epochs, a.seed + 100 + 1000 * k, use, **shape) for k in range(a.models)]
-    report = {"pic": a.pic, "snd": a.snd, "use": list(use), "lookahead": LOOKAHEAD, **shape,
+    report = {"args": vars(a), "pic": a.pic, "snd": a.snd, "use": list(use),
+              "lookahead": LOOKAHEAD, **shape,
               "train": [r["name"] for r in train], "exam": [r["name"] for r in exam],
               "rules": params, "folds": cv,
               "folds_frontier": [{"rules": p, **t} for p, t in ranked[:15]],

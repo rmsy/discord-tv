@@ -22,14 +22,9 @@ from train import table
 
 
 def unmarked(folder, pic, snd):
-    name = os.path.basename(os.path.normpath(folder))
-    stub = {"name": name, "breaks": []}
-    path = os.path.join(folder, "_none.json")
-    json.dump(stub, open(path, "w"))
-    try:
-        return dataset.load(path, os.path.dirname(os.path.normpath(folder)), pic, snd)
-    finally:
-        os.remove(path)
+    folder = os.path.normpath(folder)
+    return dataset.load({"name": os.path.basename(folder), "breaks": []},
+                        os.path.dirname(folder), pic, snd)
 
 
 def main():
